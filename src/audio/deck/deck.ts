@@ -1,0 +1,163 @@
+import { PitchShifter } from 'soundtouchjs';
+import {
+  initialCueState,
+  pressCue,
+  pressPause,
+  pressPlay,
+  releaseCue,
+  type CueResult,
+  type CueState,
+} from './cue';
+import { tempoRatio } from './tempo';
+
+export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'error';
+
+export interface DeckPlayer {
+  load(file: File): Promise<void>;
+  play(): void;
+  pause(): void;
+  cueDown(): void;
+  cueUp(): void;
+  seek(seconds: number): void;
+  setTempo(percent: number): void;
+  getPosition(): number;
+  getDuration(): number;
+  getCuePoint(): number;
+  getBuffer(): AudioBuffer | null;
+  readonly state: DeckState;
+  /** Returns an unsubscribe function. */
+  onChange(listener: () => void): () => void;
+}
+
+/** The slice of PitchShifter the deck uses; lets tests inject a fake. */
+export interface Shifter {
+  tempo: number;
+  pitch: number;
+  percentagePlayed: number;
+  readonly timePlayed: number;
+  connect(node: AudioNode): void;
+  disconnect(): void;
+}
+
+export type ShifterFactory = (
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  onEnd: () => void,
+) => Shifter;
+
+const BUFFER_SIZE = 4096;
+
+const soundtouchFactory: ShifterFactory = (ctx, buffer, onEnd) =>
+  new PitchShifter(ctx, buffer, BUFFER_SIZE, onEnd);
+
+export function createDeckPlayer(
+  ctx: AudioContext,
+  output: AudioNode,
+  createShifter: ShifterFactory = soundtouchFactory,
+): DeckPlayer {
+  let state: DeckState = 'empty';
+  let buffer: AudioBuffer | null = null;
+  let shifter: Shifter | null = null;
+  let connected = false;
+  let cue: CueState = initialCueState;
+  let tempoPercent = 0;
+  let loadId = 0;
+  const listeners = new Set<() => void>();
+
+  const emit = () => listeners.forEach((l) => l());
+  const setState = (next: DeckState) => {
+    if (next === state) return;
+    state = next;
+    emit();
+  };
+
+  const duration = () => buffer?.duration ?? 0;
+  const position = () => shifter?.timePlayed ?? 0;
+
+  function setAudio(on: boolean) {
+    if (!shifter || connected === on) return;
+    if (on) shifter.connect(output);
+    else shifter.disconnect();
+    connected = on;
+  }
+
+  function seekTo(seconds: number) {
+    if (!shifter || duration() <= 0) return;
+    const clamped = Math.min(Math.max(seconds, 0), duration());
+    shifter.percentagePlayed = clamped / duration(); // setter takes a fraction
+  }
+
+  function apply({ state: next, effect }: CueResult) {
+    cue = next;
+    if (effect.seekTo !== undefined) seekTo(effect.seekTo);
+    if (effect.audio) setAudio(effect.audio === 'play');
+    setState(cue.transport === 'paused' ? 'ready' : 'playing');
+  }
+
+  function unload() {
+    setAudio(false);
+    shifter = null;
+    buffer = null;
+    cue = initialCueState;
+  }
+
+  function onEnd() {
+    // Pause at the end of the track.
+    cue = { ...cue, transport: 'paused' };
+    setAudio(false);
+    setState('ready');
+  }
+
+  const isReady = () => shifter !== null;
+
+  return {
+    async load(file) {
+      const id = ++loadId;
+      unload();
+      setState('loading');
+      try {
+        const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+        if (id !== loadId) return; // a newer load superseded this one
+        buffer = decoded;
+        shifter = createShifter(ctx, decoded, onEnd);
+        shifter.tempo = tempoRatio(tempoPercent);
+        shifter.pitch = 1;
+        setState('ready');
+      } catch {
+        if (id !== loadId) return;
+        unload();
+        setState('error');
+      }
+    },
+    play() {
+      if (!isReady()) return;
+      if (duration() > 0 && position() >= duration()) seekTo(0);
+      apply(pressPlay(cue));
+    },
+    pause() {
+      if (isReady()) apply(pressPause(cue));
+    },
+    cueDown() {
+      if (isReady()) apply(pressCue(cue, position()));
+    },
+    cueUp() {
+      if (isReady()) apply(releaseCue(cue));
+    },
+    seek: seekTo,
+    setTempo(percent) {
+      tempoPercent = percent;
+      if (shifter) shifter.tempo = tempoRatio(percent);
+    },
+    getPosition: position,
+    getDuration: duration,
+    getCuePoint: () => cue.cuePoint,
+    getBuffer: () => buffer,
+    get state() {
+      return state;
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}

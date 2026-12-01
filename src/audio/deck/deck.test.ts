@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { createDeckPlayer, type Shifter } from './deck';
+
+class FakeShifter implements Shifter {
+  tempo = 1;
+  pitch = 1;
+  timePlayed = 0;
+  connected = false;
+  constructor(readonly duration: number, readonly onEnd: () => void) {}
+  set percentagePlayed(fraction: number) {
+    this.timePlayed = fraction * this.duration;
+  }
+  get percentagePlayed() {
+    return (100 * this.timePlayed) / this.duration;
+  }
+  connect() {
+    this.connected = true;
+  }
+  disconnect() {
+    this.connected = false;
+  }
+}
+
+function setup() {
+  const shifters: FakeShifter[] = [];
+  const ctx = {
+    decodeAudioData: async (data: ArrayBuffer) => {
+      if (new Uint8Array(data)[0] !== 1) throw new Error('not audio');
+      return { duration: 100 } as AudioBuffer;
+    },
+  } as unknown as AudioContext;
+  const deck = createDeckPlayer(ctx, {} as AudioNode, (_c, b, onEnd) => {
+    const s = new FakeShifter(b.duration, onEnd);
+    shifters.push(s);
+    return s;
+  });
+  return { deck, shifters };
+}
+
+const audio = new File([new Uint8Array([1])], 'a.wav');
+const text = new File([new Uint8Array([0])], 'a.txt');
+
+describe('deck player', () => {
+  it('cue preview from 0:42 plays while held and returns paused on release', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.seek(42);
+    deck.cueDown();
+    expect(shifters[0].connected).toBe(true);
+    expect(deck.state).toBe('playing');
+    shifters[0].timePlayed = 45;
+    deck.cueUp();
+    expect(shifters[0].connected).toBe(false);
+    expect(deck.getPosition()).toBe(42);
+    expect(deck.getCuePoint()).toBe(42);
+    expect(deck.state).toBe('ready');
+  });
+
+  it('cue while playing returns to the cue point and pauses', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.seek(42);
+    deck.cueDown();
+    deck.cueUp();
+    deck.play();
+    shifters[0].timePlayed = 70;
+    deck.cueDown();
+    expect(deck.getPosition()).toBe(42);
+    expect(shifters[0].connected).toBe(false);
+    expect(deck.state).toBe('ready');
+  });
+
+  it('maps tempo without touching pitch', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.setTempo(8);
+    expect(shifters[0].tempo).toBeCloseTo(1.08);
+    expect(shifters[0].pitch).toBe(1);
+    deck.setTempo(20);
+    expect(shifters[0].tempo).toBeCloseTo(1.08);
+    deck.setTempo(0);
+    expect(shifters[0].tempo).toBe(1);
+  });
+
+  it('pauses at the end of the track', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.play();
+    shifters[0].onEnd();
+    expect(deck.state).toBe('ready');
+    expect(shifters[0].connected).toBe(false);
+  });
+
+  it('errors on a non-audio file and recovers on the next load', async () => {
+    const { deck } = setup();
+    await deck.load(audio);
+    await deck.load(text);
+    expect(deck.state).toBe('error');
+    expect(deck.getBuffer()).toBeNull();
+    await deck.load(audio);
+    expect(deck.state).toBe('ready');
+  });
+});

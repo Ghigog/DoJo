@@ -18,3 +18,4 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 - All runtime dependencies (`soundtouchjs`, `@fontsource/nunito`) are already installed; waveforms are a custom canvas.
 - `src/` — app code. `src/styles/tokens.css` holds the design tokens; `src/styles/global.css` the base styles and `.glass` panel; `src/main.ts` the entry.
 - When you add a main directory (e.g. `src/`, `tests/`), add it here with one representative file or function.
+- `src/audio/` — Web Audio code. `src/audio/deck/deck.ts` is `createDeckPlayer(ctx, output)` (decode, play, pause, cue, seek, tempo via soundtouchjs); `cue.ts` is the pure cue state machine.
