@@ -29,12 +29,18 @@ function setup() {
       return { duration: 100 } as AudioBuffer;
     },
   } as unknown as AudioContext;
-  const deck = createDeckPlayer(ctx, {} as AudioNode, (_c, b, onEnd) => {
-    const s = new FakeShifter(b.duration, onEnd);
-    shifters.push(s);
-    return s;
-  });
-  return { deck, shifters };
+  const moves: [number, number][] = [];
+  const deck = createDeckPlayer(
+    ctx,
+    {} as AudioNode,
+    (_c, b, onEnd) => {
+      const s = new FakeShifter(b.duration, onEnd);
+      shifters.push(s);
+      return s;
+    },
+    () => ({ move: (from, to) => void moves.push([from, to]) }),
+  );
+  return { deck, shifters, moves };
 }
 
 const audio = new File([new Uint8Array([1])], 'a.wav');
@@ -135,5 +141,41 @@ describe('deck player', () => {
     deck.setTempo(2);
     deck.setNudge(0);
     expect(shifters[0].tempo).toBe(1.02);
+  });
+
+  it('scratching back while playing sounds a reversed grain and resumes from there', async () => {
+    const { deck, shifters, moves } = setup();
+    await deck.load(audio);
+    deck.seek(30);
+    deck.play();
+    deck.scratch(-0.5);
+    expect(shifters[0].connected).toBe(false);
+    expect(moves).toEqual([[30, 29.5]]);
+    expect(deck.getPosition()).toBe(29.5);
+    deck.endScratch();
+    expect(shifters[0].timePlayed).toBe(29.5);
+    expect(shifters[0].connected).toBe(true);
+    expect(deck.state).toBe('playing');
+  });
+
+  it('scratching a paused deck moves the playhead and stays paused', async () => {
+    const { deck, shifters, moves } = setup();
+    await deck.load(audio);
+    deck.seek(10);
+    deck.scratch(0.3);
+    deck.endScratch();
+    expect(moves).toEqual([[10, 10.3]]);
+    expect(deck.getPosition()).toBeCloseTo(10.3);
+    expect(shifters[0].connected).toBe(false);
+    expect(deck.state).toBe('ready');
+  });
+
+  it('clamps the scratch position at 0 and never schedules a negative offset', async () => {
+    const { deck, moves } = setup();
+    await deck.load(audio);
+    deck.seek(0.2);
+    deck.scratch(-1);
+    expect(deck.getPosition()).toBe(0);
+    expect(moves).toEqual([[0.2, 0]]);
   });
 });

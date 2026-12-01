@@ -9,6 +9,7 @@ import {
   type CueResult,
   type CueState,
 } from './cue';
+import { createScratchVoice, type ScratchVoice, type ScratchVoiceFactory } from './scratch';
 import { tempoRatio } from './tempo';
 
 export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'error';
@@ -25,6 +26,10 @@ export interface DeckPlayer {
   setTempo(percent: number): void;
   /** Temporary tempo bend in percent on top of the slider; 0 restores it. */
   setNudge(percent: number): void;
+  /** Move the record by deltaSeconds of track (negative = backwards) and sound it. */
+  scratch(deltaSeconds: number): void;
+  /** Let go of the record; playback resumes from where it was scratched to. */
+  endScratch(): void;
   getPosition(): number;
   getDuration(): number;
   getCuePoint(): number;
@@ -59,6 +64,7 @@ export function createDeckPlayer(
   ctx: AudioContext,
   output: AudioNode,
   createShifter: ShifterFactory = soundtouchFactory,
+  createVoice: ScratchVoiceFactory = createScratchVoice,
 ): DeckPlayer {
   let state: DeckState = 'empty';
   let buffer: AudioBuffer | null = null;
@@ -68,6 +74,10 @@ export function createDeckPlayer(
   let tempoPercent = 0;
   let nudgePercent = 0;
   let loadId = 0;
+  let voice: ScratchVoice | null = null;
+  let scratching = false;
+  let scratchPosition = 0;
+  let resumeAfterScratch = false;
   const listeners = new Set<() => void>();
 
   const emit = () => listeners.forEach((l) => l());
@@ -78,7 +88,8 @@ export function createDeckPlayer(
   };
 
   const duration = () => buffer?.duration ?? 0;
-  const position = () => shifter?.timePlayed ?? 0;
+  const position = () =>
+    scratching ? scratchPosition : (shifter?.timePlayed ?? 0);
 
   function setAudio(on: boolean) {
     if (!shifter || connected === on) return;
@@ -101,6 +112,8 @@ export function createDeckPlayer(
   }
 
   function unload() {
+    scratching = false;
+    voice = null;
     setAudio(false);
     shifter = null;
     buffer = null;
@@ -162,6 +175,25 @@ export function createDeckPlayer(
     setNudge(percent) {
       nudgePercent = percent;
       if (shifter) shifter.tempo = shifterTempo();
+    },
+    scratch(deltaSeconds) {
+      if (!shifter || !buffer) return;
+      if (!scratching) {
+        scratching = true;
+        scratchPosition = shifter.timePlayed;
+        resumeAfterScratch = connected;
+        setAudio(false);
+        voice = createVoice(ctx, buffer, output);
+      }
+      const from = scratchPosition;
+      scratchPosition = Math.min(Math.max(from + deltaSeconds, 0), duration());
+      voice?.move(from, scratchPosition);
+    },
+    endScratch() {
+      if (!scratching) return;
+      scratching = false;
+      seekTo(scratchPosition);
+      if (resumeAfterScratch) setAudio(true);
     },
     getPosition: position,
     getDuration: duration,
