@@ -114,3 +114,92 @@ describe('ui sounds mute', () => {
     expect(() => playBlip('press')).not.toThrow();
   });
 });
+
+const wheel = (el: HTMLElement, deltaY: number, init: WheelEventInit = {}) => {
+  const e = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true, ...init });
+  el.dispatchEvent(e);
+  return e;
+};
+
+describe('wheel', () => {
+  const opts = (onInput = vi.fn()) => ({
+    label: 'W', min: -1, max: 1, step: 0.02, wheelStep: 0.1, value: 0, defaultValue: 0,
+    tool: 'volume' as const, onInput,
+  });
+
+  it('turns a knob one wheelStep per notch and prevents page scroll', () => {
+    const onInput = vi.fn();
+    const knob = createKnob(opts(onInput));
+    const e = wheel(knob.el, -100);
+    expect(e.defaultPrevented).toBe(true);
+    expect(knob.getValue()).toBe(0.1);
+    expect(onInput).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses step with Shift held', () => {
+    const knob = createKnob(opts());
+    wheel(knob.el, 100, { shiftKey: true });
+    expect(knob.getValue()).toBe(-0.02);
+  });
+
+  it('moves a slider exactly one wheelStep when trackpad deltas add up', () => {
+    const onInput = vi.fn();
+    const slider = createSlider({ ...opts(onInput), orientation: 'horizontal' });
+    for (let i = 0; i < 4; i++) wheel(slider.el, -25);
+    expect(slider.getValue()).toBe(0.1);
+    expect(onInput).toHaveBeenCalledTimes(1);
+    expect(onInput).toHaveBeenCalledWith(0.1);
+  });
+
+  it('does not call onInput when clamped, and ignores disabled controls', () => {
+    const onInput = vi.fn();
+    const knob = createKnob({ ...opts(onInput), value: 1 });
+    wheel(knob.el, -100);
+    expect(onInput).not.toHaveBeenCalled();
+    knob.setDisabled(true);
+    const e = wheel(knob.el, 100);
+    expect(e.defaultPrevented).toBe(false);
+    expect(knob.getValue()).toBe(1);
+  });
+
+  it('knob arrow keys move by wheelStep', () => {
+    const knob = createKnob(opts());
+    key(knob.el, 'ArrowUp');
+    expect(knob.getValue()).toBe(0.1);
+  });
+});
+
+describe('programmatic press and held', () => {
+  it('setHeld toggles is-dragging on knob and slider', () => {
+    const knob = createKnob(knobOptions());
+    const slider = createSlider({ ...knobOptions(), orientation: 'vertical' });
+    for (const c of [knob, slider]) {
+      c.setHeld(true);
+      expect(c.el.classList.contains('is-dragging')).toBe(true);
+      c.setHeld(false);
+      expect(c.el.classList.contains('is-dragging')).toBe(false);
+    }
+  });
+
+  it('button press()/release() mirror a pointer press', () => {
+    const onPress = vi.fn();
+    const onRelease = vi.fn();
+    const b = createButton({ label: 'Cue', tool: 'cue', onPress, onRelease });
+    b.press();
+    b.press();
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(b.el.classList.contains('is-pressed')).toBe(true);
+    b.release();
+    b.release();
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(b.el.classList.contains('is-pressed')).toBe(false);
+  });
+
+  it('press() is a no-op when disabled', () => {
+    const onPress = vi.fn();
+    const b = createButton({ label: 'Cue', tool: 'cue', onPress });
+    b.setDisabled(true);
+    b.press();
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,5 @@
 import { playBlip } from '../ui-sounds';
+import { createWheelAccumulator } from './wheel';
 
 export type Tool = 'cue' | 'tempo' | 'volume' | 'eq-low' | 'eq-mid' | 'eq-high' | 'crossfader';
 
@@ -7,6 +8,8 @@ export interface RangeOptions {
   min: number;
   max: number;
   step: number;
+  /** Change per mouse-wheel notch (and knob arrow key). Defaults to `step`; Shift uses `step`. */
+  wheelStep?: number;
   value: number;
   defaultValue: number;
   tool: Tool;
@@ -20,6 +23,8 @@ export interface RangeControl {
   /** Sets the value without calling onInput. */
   setValue(value: number): void;
   setDisabled(disabled: boolean): void;
+  /** Shows the pressed (is-dragging) look, for moves driven from outside the pointer. */
+  setHeld(held: boolean): void;
 }
 
 /** Clamp to [min, max] and snap to the step grid. */
@@ -68,4 +73,25 @@ export function makeReset(
     apply(defaultValue);
     playBlip('reset');
   };
+}
+
+/** Wheel over a control: turns by whole notches, Shift for fine `step`. Page never scrolls over it. */
+export function onWheelNotches(
+  el: HTMLElement,
+  options: { step: number; wheelStep?: number },
+  isDisabled: () => boolean,
+  turn: (delta: number) => void,
+): void {
+  const wheel = createWheelAccumulator();
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (isDisabled()) return;
+      e.preventDefault();
+      // Browsers turn Shift+wheel into a horizontal scroll (deltaX), so read that too.
+      const notches = wheel.add({ deltaY: e.deltaY || (e.shiftKey ? e.deltaX : 0), deltaMode: e.deltaMode });
+      if (notches) turn(notches * (e.shiftKey ? options.step : (options.wheelStep ?? options.step)));
+    },
+    { passive: false },
+  );
 }

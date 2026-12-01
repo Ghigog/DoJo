@@ -12,6 +12,9 @@ export interface ButtonOptions {
 
 export interface ButtonControl {
   el: HTMLButtonElement;
+  /** Programmatic press/release, same as a pointer or key press. */
+  press(): void;
+  release(): void;
   setDisabled(disabled: boolean): void;
 }
 
@@ -75,6 +78,8 @@ export function createButton(options: ButtonOptions): ButtonControl {
 
   return {
     el,
+    press,
+    release,
     setDisabled(disabled) {
       if (disabled) release();
       el.disabled = disabled;
