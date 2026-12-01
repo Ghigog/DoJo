@@ -1,6 +1,7 @@
 import {
   createBubble,
   makeReset,
+  onWheelNotches,
   onDoubleActivate,
   snap,
   toolAttr,
@@ -67,6 +68,12 @@ export function createSlider(options: SliderOptions): RangeControl {
     input.addEventListener(type, () => el.classList.remove('is-dragging'));
   }
 
+  onWheelNotches(el, options, () => input.disabled, (delta) => {
+    const before = Number(input.value);
+    set(before + delta);
+    if (Number(input.value) !== before) options.onInput(Number(input.value));
+  });
+
   const reset = makeReset(
     () => Number(input.value),
     (value) => {
@@ -81,6 +88,7 @@ export function createSlider(options: SliderOptions): RangeControl {
     el,
     getValue: () => Number(input.value),
     setValue: set,
+    setHeld: (held) => el.classList.toggle('is-dragging', held),
     setDisabled(disabled) {
       input.disabled = disabled;
       el.classList.toggle('is-disabled', disabled);
