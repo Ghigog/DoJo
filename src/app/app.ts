@@ -6,6 +6,8 @@ import { createCharacter } from '../ui/character/character';
 import { createDeck } from '../ui/deck/deck';
 import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
+import { createShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
+import { createShortcuts, SHORTCUTS } from './shortcuts';
 import { unlockOnFirstGesture } from './unlock';
 
 const SOUND_ON_ICON =
@@ -27,11 +29,22 @@ export function createApp(root: HTMLElement): void {
     A: createDeckPlayer(ctx, mixer.channel('A').input),
     B: createDeckPlayer(ctx, mixer.channel('B').input),
   };
-  const deckA = createDeck({ id: 'A', player: players.A });
-  const deckB = createDeck({ id: 'B', player: players.B });
+  // Decks report clicks before `shortcuts` exists; the closure resolves it later.
+  // eslint-disable-next-line prefer-const
+  let shortcuts: ReturnType<typeof createShortcuts>;
+  const deckA = createDeck({ id: 'A', player: players.A, onActivate: () => shortcuts.activate('A') });
+  const deckB = createDeck({ id: 'B', player: players.B, onActivate: () => shortcuts.activate('B') });
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
   const mixerPanel = createMixerPanel({ mixer });
+
+  const sheet = createShortcutSheet({ rows: SHORTCUTS });
+  shortcuts = createShortcuts({
+    decks: { A: deckA, B: deckB },
+    crossfader: mixerPanel.crossfader,
+    sheet,
+  });
+  shortcuts.install();
 
   const muted = () => isUiSoundsMuted();
   const sounds = createButton({
@@ -77,5 +90,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage);
+  root.replaceChildren(header, stage, sheet.el);
 }
