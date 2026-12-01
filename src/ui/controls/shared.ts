@@ -1,0 +1,71 @@
+import { playBlip } from '../ui-sounds';
+
+export type Tool = 'cue' | 'tempo' | 'volume' | 'eq-low' | 'eq-mid' | 'eq-high' | 'crossfader';
+
+export interface RangeOptions {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  defaultValue: number;
+  tool: Tool;
+  format?: (value: number) => string;
+  onInput: (value: number) => void;
+}
+
+export interface RangeControl {
+  el: HTMLElement;
+  getValue(): number;
+  /** Sets the value without calling onInput. */
+  setValue(value: number): void;
+  setDisabled(disabled: boolean): void;
+}
+
+/** Clamp to [min, max] and snap to the step grid. */
+export function snap(value: number, min: number, max: number, step: number): number {
+  const snapped = min + Math.round((value - min) / step) * step;
+  const decimals = (String(step).split('.')[1] ?? '').length;
+  return Math.min(max, Math.max(min, Number(snapped.toFixed(decimals))));
+}
+
+export function toolAttr(el: HTMLElement, tool: Tool): void {
+  el.dataset.tool = tool;
+}
+
+const DOUBLE_TAP_MS = 300;
+
+/** Double-click for a mouse, double-tap for touch and pen. Calls `reset` once per gesture. */
+export function onDoubleActivate(el: HTMLElement, reset: () => void): void {
+  let lastTap = 0;
+  el.addEventListener('dblclick', reset);
+  el.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    if (e.timeStamp - lastTap < DOUBLE_TAP_MS) {
+      lastTap = 0;
+      reset();
+    } else {
+      lastTap = e.timeStamp;
+    }
+  });
+}
+
+export function createBubble(): HTMLOutputElement {
+  const bubble = document.createElement('output');
+  bubble.className = 'dojo-bubble';
+  bubble.setAttribute('aria-hidden', 'true');
+  return bubble;
+}
+
+/** Shared reset: returns to defaultValue only when it changes something. */
+export function makeReset(
+  get: () => number,
+  apply: (value: number) => void,
+  defaultValue: number,
+): () => void {
+  return () => {
+    if (get() === defaultValue) return;
+    apply(defaultValue);
+    playBlip('reset');
+  };
+}
