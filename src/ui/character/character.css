@@ -1,8 +1,9 @@
 /* Paper cutout: flat fills, ink outline, hard offset shadow. Never a control. */
 .dojo-character {
-  width: clamp(110px, 30vw, 150px);
+  height: 100%;
+  width: auto;
   aspect-ratio: 160 / 180;
-  filter: drop-shadow(6px 6px 0 var(--color-ink));
+  filter: drop-shadow(4px 4px 0 var(--color-ink));
   transform-origin: 50% 100%;
   will-change: transform;
   pointer-events: none;

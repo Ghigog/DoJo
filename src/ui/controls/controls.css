@@ -116,7 +116,7 @@
   --along: 28px;
   --across: 44px;
   width: 64px;
-  height: 176px;
+  height: clamp(88px, 19dvh, 176px);
 }
 .dojo-slider input {
   position: relative;
@@ -235,8 +235,8 @@
 /* Knob: a flat paper disc with an ink pointer. */
 .dojo-knob {
   --angle: 0deg;
-  width: 56px;
-  height: 56px;
+  width: clamp(44px, 7.5dvh, 56px);
+  height: clamp(44px, 7.5dvh, 56px);
   flex: 0 0 auto;
   border-radius: var(--radius-full);
   cursor: grab;
