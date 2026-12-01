@@ -37,7 +37,13 @@ const mute = createButton({
     mute.el.querySelector('.dojo-button-label')!.textContent = isUiSoundsMuted() ? 'Sounds off' : 'Sounds on';
   },
 });
-panel('UI sounds').append(mute.el);
+const sounds = panel('UI sounds');
+sounds.append(mute.el);
+const hint = document.createElement('p');
+hint.textContent = 'Scroll over a knob or slider to turn it. Shift + scroll = fine steps.';
+hint.style.flexBasis = '100%';
+hint.style.fontSize = 'var(--text-3)';
+sounds.append(hint);
 
 const buttons = panel('Buttons');
 const sliders = panel('Sliders');
