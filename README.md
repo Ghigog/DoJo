@@ -35,45 +35,43 @@ Run it locally: `npm install`, then `npm run dev` (dev server), `npm run build` 
 
 ## Deploy
 
-DoJo is a static, client-side build with no backend, so deploying means copying `dist/` to the Lightsail box, where the existing nginx serves it.
+**Live at:** https://dojo.52.200.209.60.sslip.io/
 
-**Prerequisites:** SSH access to the box, `rsync` on both machines, and nginx on the box.
+DoJo is a static, client-side build with no backend, so deploying means copying `dist/` to the Lightsail box. The box runs [Caddy](https://caddyserver.com), which also serves Formic (`52-200-209-60.sslip.io`) and FUM (`fum.52.200.209.60.sslip.io`). [sslip.io](https://sslip.io) resolves any name ending in the box's IP to that IP, so each app gets its own host name with no DNS setup, and Caddy picks the app by host name and handles HTTPS by itself.
 
-**Environment variables** (nothing is committed):
+### Deploy (from your computer, every time)
 
-- `DOJO_DEPLOY_HOST`: the Lightsail host name or IP.
-- `DOJO_DEPLOY_USER`: the SSH user.
-- `DOJO_DEPLOY_PATH`: the remote web root, e.g. `/var/www/dojo` (it must match `root` in the nginx snippet and be writable by that user).
-
-**Deploy in one command:**
+You need the DoJo repo cloned, `rsync`, and SSH access to the box as `ubuntu`. For SSH, download the region's default key from the Lightsail console (**Account → SSH keys → Default keys**, Virginia us-east-1) and load it once per login:
 
 ```sh
-deploy/deploy.sh            # npm ci, npm run build, rsync dist/ to the box
-deploy/deploy.sh --dry-run  # same build, but rsync only prints what it would send
-deploy/deploy.sh --skip-build  # reuse the existing dist/
+chmod 600 ~/Downloads/LightsailDefaultKey-us-east-1.pem
+ssh-add ~/Downloads/LightsailDefaultKey-us-east-1.pem
+ssh ubuntu@52.200.209.60 echo ok   # should print ok
 ```
 
-Files are uploaded with `--delay-updates`, so visitors never see an `index.html` that points at assets not yet uploaded.
-
-DoJo shares the Lightsail box with Formic (`52-200-209-60.sslip.io`) and FUM (`fum.52.200.209.60.sslip.io`). [sslip.io](https://sslip.io) resolves any name ending in the box's IP to that IP, so each app gets its own host name with no DNS setup, and nginx picks the app by `server_name`.
-
-**One-time setup on the box:**
+Then, from the DoJo folder on an up-to-date `main`:
 
 ```sh
-sudo mkdir -p /var/www/dojo && sudo chown "$USER" /var/www/dojo
-sudo cp deploy/nginx/dojo.conf /etc/nginx/sites-available/dojo
-sudo ln -s /etc/nginx/sites-available/dojo /etc/nginx/sites-enabled/dojo
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d dojo.52.200.209.60.sslip.io   # HTTPS, as for Formic and FUM
+DOJO_DEPLOY_HOST=52.200.209.60 DOJO_DEPLOY_USER=ubuntu DOJO_DEPLOY_PATH=/var/www/dojo deploy/deploy.sh
 ```
 
-Then deploy from your machine with `DOJO_DEPLOY_HOST=52.200.209.60`, `DOJO_DEPLOY_PATH=/var/www/dojo` and your SSH user (`ubuntu` on a default Lightsail Ubuntu image).
+`deploy/deploy.sh` runs `npm ci` and `npm run build`, then rsyncs `dist/` to the box. Options: `--dry-run` (rsync only prints what it would send), `--skip-build` (reuse the existing `dist/`). Files go up with `--delay-updates`, so visitors never get an `index.html` that points at assets not yet uploaded. Nothing about the host is committed; the three `DOJO_DEPLOY_*` variables are required.
 
-The snippet maps `.wasm` to `application/wasm` and `.mjs` to `text/javascript`, caches `assets/` (content-hashed) for a year as immutable, serves `index.html` with `no-cache`, gzips js/css/svg/wasm, and returns 404 for unknown paths (the app has no client-side routing, so there is no `index.html` fallback).
+**Roll back:** check out the previous commit and deploy again.
 
-**Roll back:** check out the previous commit and run `deploy/deploy.sh` again.
+### One-time setup on the box (already done)
 
-**Served at:** https://dojo.52.200.209.60.sslip.io/
+Kept for rebuilding the box. Run these in the Lightsail browser terminal (**Connect using SSH**):
+
+```sh
+sudo mkdir -p /var/www/dojo && sudo chown ubuntu /var/www/dojo
+sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak
+# append the contents of deploy/caddy/dojo.caddy to /etc/caddy/Caddyfile, then:
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
+If `caddy validate` reports an error, restore the backup (`sudo cp /etc/caddy/Caddyfile.bak /etc/caddy/Caddyfile`) before reloading; Formic and FUM keep running either way. The block in [`deploy/caddy/dojo.caddy`](deploy/caddy/dojo.caddy) gzips responses, caches `assets/` (content-hashed) for a year as immutable, serves everything else with `no-cache`, and returns 404 for unknown paths (no client-side routing, so no `index.html` fallback).
 
 ## More
 

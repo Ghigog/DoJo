@@ -1,0 +1,18 @@
+# DoJo site block for the Caddy server on the Lightsail box (Formic and FUM live in the same
+# Caddyfile). Append it to /etc/caddy/Caddyfile: see "Deploy" in README.md.
+# Caddy gets and renews the HTTPS certificate itself and redirects HTTP to HTTPS.
+# Its built-in MIME table already covers .wasm and .mjs.
+
+dojo.52.200.209.60.sslip.io {
+	root * /var/www/dojo
+	encode gzip
+
+	# Vite's content-hashed assets are safe to cache for a year; everything else revalidates.
+	@notassets not path /assets/*
+	header @notassets Cache-Control "no-cache"
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	# No client-side routing (single index.html, vite base './'), so file_server's
+	# plain 404 for unknown paths is correct: no index.html fallback on purpose.
+	file_server
+}
