@@ -1,0 +1,70 @@
+/* DoJo design tokens, defined once. Source of truth for meaning: DESIGN.md. */
+:root {
+  /* Colour */
+  --color-bg-sky-top: #bde9ff;
+  --color-bg-sky-bottom: #e9fbff;
+  --color-bg-sky: linear-gradient(180deg, var(--color-bg-sky-top), var(--color-bg-sky-bottom));
+  --color-glass: rgba(255, 255, 255, 0.35);
+  --color-glass-edge: rgba(255, 255, 255, 0.7);
+  --color-ink: #16324f;
+  --color-ink-soft: #4a6682;
+  --color-paper: #ffffff;
+  --color-tool-crossfader: #ff5c8a;
+  --color-tool-volume: #ffb020;
+  --color-tool-tempo: #2fbf71;
+  --color-tool-eq: #8a5cff;
+  --color-tool-eq-low: #6a35f0;
+  --color-tool-eq-mid: #8a5cff;
+  --color-tool-eq-high: #b79cff;
+  --color-tool-cue: #17b8e0;
+  --color-good: #2fbf71;
+  --color-warn: #ffb020;
+  --color-bad: #ff4d4d;
+  --color-star: #ffd43b;
+
+  /* Type */
+  --font-display: 'Nunito', system-ui, sans-serif;
+  --font-body: 'Nunito', system-ui, sans-serif;
+  --text-1: 12px;
+  --text-2: 14px;
+  --text-3: 16px;
+  --text-4: 20px;
+  --text-5: 28px;
+  --text-6: 40px;
+  --line-body: 1.4;
+  --line-heading: 1.15;
+
+  /* Spacing (4 px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Radii */
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 32px;
+  --radius-full: 9999px;
+
+  /* Glass */
+  --glass-blur: blur(20px) saturate(140%);
+  --glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 45%);
+
+  /* Shadows */
+  --shadow-panel: 0 8px 24px rgba(22, 50, 79, 0.15);
+  --shadow-gloss: inset 0 1px 0 var(--color-glass-edge);
+
+  /* Motion */
+  --motion-fast: 120ms;
+  --motion-base: 240ms;
+  --motion-slow: 480ms;
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Focus */
+  --focus-ring: 3px solid var(--color-tool-cue);
+}

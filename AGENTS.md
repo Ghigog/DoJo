@@ -1,6 +1,6 @@
 # AGENTS.md
 
-DoJo is currently a nearly empty repository: there is no application code, build, or test setup yet.
+DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), no UI framework.
 
 ## Where things are
 
@@ -11,5 +11,10 @@ DoJo is currently a nearly empty repository: there is no application code, build
 
 ## Conventions
 
-- No build, lint, or test commands exist yet. When you add some, list them here.
+- Commands: `npm install`, `npm run dev` (dev server), `npm run build` (`tsc --noEmit && vite build`, output in `dist/`), `npm test` (Vitest, jsdom), `npm run lint` (ESLint flat config).
+- Components are plain functions `createX(options) => { el: HTMLElement, ...methods }`. No UI framework.
+- Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource/nunito`); the app makes no network requests.
+- Each component previews on its own Vite dev page, `src/ui/<name>/demo.html`, served by `npm run dev` at `/src/ui/<name>/demo.html`.
+- All runtime dependencies (`soundtouchjs`, `@fontsource/nunito`) are already installed; waveforms are a custom canvas.
+- `src/` — app code. `src/styles/tokens.css` holds the design tokens; `src/styles/global.css` the base styles and `.glass` panel; `src/main.ts` the entry.
 - When you add a main directory (e.g. `src/`, `tests/`), add it here with one representative file or function.
