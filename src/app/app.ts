@@ -2,7 +2,6 @@ import { getAudioContext, unlockAudio } from '../audio/context';
 import { createDeckPlayer } from '../audio/deck/deck';
 import { createMixer } from '../audio/mixer/mixer';
 import { createButton } from '../ui/controls';
-import { createCharacter } from '../ui/character/character';
 import { createDeck } from '../ui/deck/deck';
 import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
@@ -13,7 +12,7 @@ const SOUND_ON_ICON =
 const SOUND_OFF_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 
-/** Builds the trainer page into `root`: deck A | mixer | deck B, with the coach and a tip underneath. */
+/** Builds the trainer page into `root`: deck A | mixer | deck B. */
 export function createApp(root: HTMLElement): void {
   const ctx = getAudioContext();
   initUiSounds(() => ctx);
@@ -29,10 +28,6 @@ export function createApp(root: HTMLElement): void {
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
   const mixerPanel = createMixerPanel({ mixer });
-  const character = createCharacter({
-    getLevel: () => mixer.getLevel(),
-    isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
-  });
 
   const muted = () => isUiSoundsMuted();
   const sounds = createButton({
@@ -71,13 +66,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  const tip = document.createElement('p');
-  tip.className = 'app-tip';
-  tip.textContent = 'Drop a track on each deck. Then bring B in with the crossfader.';
-  const coach = document.createElement('aside');
-  coach.className = 'app-coach';
-  coach.setAttribute('aria-label', 'Coach');
-  coach.append(character.el, tip);
-
-  root.replaceChildren(header, stage, coach);
+  root.replaceChildren(header, stage);
 }

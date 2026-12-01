@@ -29,7 +29,7 @@ DoJo should feel like a game, not pro DJ software: flat paper-cutout characters 
 
 ## Status
 
-The Phase 1 MVP runs in the browser: two decks, mixer, EQ, crossfader, waveforms, the character and BPM detection with Sync. Training modes and later phases are not built yet.
+The Phase 1 MVP runs in the browser: two decks, mixer, EQ, crossfader, waveforms and BPM detection with Sync. Training modes and later phases are not built yet.
 
 Run it locally: `npm install`, then `npm run dev` (dev server), `npm run build` (output in `dist/`), `npm run preview` (serve the build), `npm test`, `npm run lint`.
 
