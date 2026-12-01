@@ -6,12 +6,21 @@ export interface WheelAccumulator {
   add(event: { deltaY: number; deltaMode: number }): number;
 }
 
-export function createWheelAccumulator(): WheelAccumulator {
+/**
+ * +1 when a negative deltaY means "up" (classic wheel), -1 under natural scrolling,
+ * where swiping fingers up gives a positive deltaY. Safari's flag wins; otherwise macOS is assumed natural.
+ */
+export function wheelDirection({ invertedFromDevice, isMac }: { invertedFromDevice?: boolean; isMac: boolean }): 1 | -1 {
+  return (invertedFromDevice ?? isMac) ? -1 : 1;
+}
+
+export function createWheelAccumulator(pixelsPerNotch = PER_NOTCH[0]): WheelAccumulator {
+  const perNotch = [pixelsPerNotch, PER_NOTCH[1], PER_NOTCH[2]];
   let pending = 0;
   return {
     add({ deltaY, deltaMode }) {
       // Accumulate in raw wheel units (not notches) so integer deltas sum exactly.
-      const size = PER_NOTCH[deltaMode] ?? PER_NOTCH[0];
+      const size = perNotch[deltaMode] ?? perNotch[0];
       pending += -deltaY;
       const notches = Math.trunc(pending / size);
       pending -= notches * size;

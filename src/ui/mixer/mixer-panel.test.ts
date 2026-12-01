@@ -66,7 +66,7 @@ describe('mixer panel', () => {
   it('turns an EQ knob by 0.10 per wheel notch', () => {
     const { channels, find } = setup();
     const knob = find('Deck A Mid');
-    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }));
     expect(knob.getAttribute('aria-valuetext')).toBe('0.10');
     expect(channels.A.setEq).toHaveBeenLastCalledWith('mid', 0.1);
   });

@@ -1,5 +1,5 @@
 import { playBlip } from '../ui-sounds';
-import { createWheelAccumulator } from './wheel';
+import { createWheelAccumulator, wheelDirection } from './wheel';
 
 export type Tool = 'cue' | 'tempo' | 'volume' | 'eq-low' | 'eq-mid' | 'eq-high' | 'crossfader';
 
@@ -75,6 +75,13 @@ export function makeReset(
   };
 }
 
+/** Pixel-mode scroll that turns a range control by one notch (a trackpad swipe covers the range quickly). */
+const RANGE_PIXELS_PER_NOTCH = 40;
+
+const isMac =
+  (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform === 'macOS' ||
+  /Mac/.test(navigator.platform);
+
 /** Wheel over a control: turns by whole notches, Shift for fine `step`. Page never scrolls over it. */
 export function onWheelNotches(
   el: HTMLElement,
@@ -82,14 +89,17 @@ export function onWheelNotches(
   isDisabled: () => boolean,
   turn: (delta: number) => void,
 ): void {
-  const wheel = createWheelAccumulator();
+  const wheel = createWheelAccumulator(RANGE_PIXELS_PER_NOTCH);
   el.addEventListener(
     'wheel',
     (e) => {
       if (isDisabled()) return;
       e.preventDefault();
       // Browsers turn Shift+wheel into a horizontal scroll (deltaX), so read that too.
-      const notches = wheel.add({ deltaY: e.deltaY || (e.shiftKey ? e.deltaX : 0), deltaMode: e.deltaMode });
+      const inverted = 'webkitDirectionInvertedFromDevice' in e ? Boolean(e.webkitDirectionInvertedFromDevice) : undefined;
+      const direction = wheelDirection({ invertedFromDevice: inverted, isMac });
+      const deltaY = (e.deltaY || (e.shiftKey ? e.deltaX : 0)) * direction;
+      const notches = wheel.add({ deltaY, deltaMode: e.deltaMode });
       if (notches) turn(notches * (e.shiftKey ? options.step : (options.wheelStep ?? options.step)));
     },
     { passive: false },
