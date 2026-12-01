@@ -29,7 +29,46 @@ DoJo should feel like a game, not pro DJ software: flat, colorful paper-cutout c
 
 ## Status
 
-The Phase 1 MVP runs in the browser: two decks, mixer, EQ, crossfader, waveforms and the character. Run `npm install` then `npm run dev`. Beat sync, training modes and later phases are not built yet.
+The Phase 1 MVP runs in the browser: two decks, mixer, EQ, crossfader, waveforms, the character and BPM detection with Sync. Training modes and later phases are not built yet.
+
+Run it locally: `npm install`, then `npm run dev` (dev server), `npm run build` (output in `dist/`), `npm run preview` (serve the build), `npm test`, `npm run lint`.
+
+## Deploy
+
+DoJo is a static, client-side build with no backend, so deploying means copying `dist/` to the Lightsail box, where the existing nginx serves it.
+
+**Prerequisites:** SSH access to the box, `rsync` on both machines, and nginx on the box.
+
+**Environment variables** (nothing is committed):
+
+- `DOJO_DEPLOY_HOST`: the Lightsail host name or IP.
+- `DOJO_DEPLOY_USER`: the SSH user.
+- `DOJO_DEPLOY_PATH`: the remote web root, e.g. `/var/www/dojo` (it must match `root` in the nginx snippet and be writable by that user).
+
+**Deploy in one command:**
+
+```sh
+deploy/deploy.sh            # npm ci, npm run build, rsync dist/ to the box
+deploy/deploy.sh --dry-run  # same build, but rsync only prints what it would send
+deploy/deploy.sh --skip-build  # reuse the existing dist/
+```
+
+Files are uploaded with `--delay-updates`, so visitors never see an `index.html` that points at assets not yet uploaded.
+
+**One-time nginx setup on the box:**
+
+```sh
+# edit server_name and root in deploy/nginx/dojo.conf first
+sudo cp deploy/nginx/dojo.conf /etc/nginx/sites-available/dojo
+sudo ln -s /etc/nginx/sites-available/dojo /etc/nginx/sites-enabled/dojo
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The snippet maps `.wasm` to `application/wasm` and `.mjs` to `text/javascript`, caches `assets/` (content-hashed) for a year as immutable, serves `index.html` with `no-cache`, gzips js/css/svg/wasm, and returns 404 for unknown paths (the app has no client-side routing, so there is no `index.html` fallback).
+
+**Roll back:** check out the previous commit and run `deploy/deploy.sh` again.
+
+**Served at:** `http://<server_name>/` (placeholder: fill in the real URL once the host name is known).
 
 ## More
 
