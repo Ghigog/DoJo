@@ -1,6 +1,7 @@
 import {
   createBubble,
   makeReset,
+  onWheelNotches,
   onDoubleActivate,
   snap,
   toolAttr,
@@ -17,6 +18,7 @@ export type KnobOptions = RangeOptions;
 
 export function createKnob(options: KnobOptions): RangeControl {
   const { min, max, step } = options;
+  const wheelStep = options.wheelStep ?? step;
   const format = options.format ?? String;
   const pageStep = Math.max(step, ((max - min) / PAGE_STEPS) || step);
 
@@ -62,10 +64,10 @@ export function createKnob(options: KnobOptions): RangeControl {
   el.addEventListener('keydown', (e) => {
     if (disabled) return;
     const keys: Record<string, () => number> = {
-      ArrowUp: () => value + step,
-      ArrowRight: () => value + step,
-      ArrowDown: () => value - step,
-      ArrowLeft: () => value - step,
+      ArrowUp: () => value + wheelStep,
+      ArrowRight: () => value + wheelStep,
+      ArrowDown: () => value - wheelStep,
+      ArrowLeft: () => value - wheelStep,
       PageUp: () => value + pageStep,
       PageDown: () => value - pageStep,
       Home: () => min,
@@ -76,6 +78,8 @@ export function createKnob(options: KnobOptions): RangeControl {
     e.preventDefault();
     change(next());
   });
+
+  onWheelNotches(el, options, () => disabled, (delta) => change(value + delta));
 
   // Vertical drag, 1:1 with the pointer: no easing between pointer and value.
   let drag: { y: number; value: number } | null = null;
@@ -105,6 +109,7 @@ export function createKnob(options: KnobOptions): RangeControl {
     el,
     getValue: () => value,
     setValue: set,
+    setHeld: (held) => el.classList.toggle('is-dragging', held),
     setDisabled(next) {
       disabled = next;
       if (next) endDrag();
