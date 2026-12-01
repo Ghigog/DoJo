@@ -100,8 +100,9 @@ body::before {
 /* Phones: deck A / mixer / deck B stacked, compact enough to share 100dvh. */
 @media (max-width: 759px) {
   #app { gap: var(--space-2); }
-  .app-header { padding-bottom: var(--space-2); align-items: center; }
-  .app-coach { height: 44px; }
+  .app-header { padding-bottom: var(--space-1); align-items: center; }
+  .app-coach { height: 40px; }
+  .app-sounds { min-height: 44px; }
   .app-mark { padding: 0 12px 0 8px; }
   .app-stage {
     grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);

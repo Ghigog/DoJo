@@ -100,3 +100,18 @@
   .dojo-mixer-cross { padding: var(--space-1) var(--space-4) var(--space-2); gap: 0; }
   .dojo-mixer-cross .dojo-slider.is-horizontal { height: 44px; }
 }
+
+/* Phone portrait: EQ knobs stacked beside the deck letter and a short fader, one slim crossfader. */
+@media (max-width: 759px) {
+  .dojo-mixer-bar { min-height: 28px; }
+  .dojo-mixer-channel {
+    grid-template-rows: auto auto;
+    padding: var(--space-1) var(--space-2);
+  }
+  .dojo-mixer-eq { grid-column: 1; grid-row: 1 / span 2; }
+  .dojo-mixer-deck { grid-column: 2; grid-row: 1; }
+  .dojo-mixer-volume { grid-column: 2; grid-row: 2; gap: 0; }
+  .dojo-mixer .dojo-slider.is-vertical { height: 88px; width: 56px; }
+  .dojo-mixer-cross { padding: var(--space-1) var(--space-4); }
+  .dojo-mixer-cross > .dojo-mixer-label { display: none; }
+}
