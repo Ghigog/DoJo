@@ -2,6 +2,7 @@ import { getAudioContext, unlockAudio } from '../audio/context';
 import { createDeckPlayer } from '../audio/deck/deck';
 import { createMixer } from '../audio/mixer/mixer';
 import { createButton } from '../ui/controls';
+import { createCharacter } from '../ui/character/character';
 import { createDeck } from '../ui/deck/deck';
 import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
@@ -12,7 +13,10 @@ const SOUND_ON_ICON =
 const SOUND_OFF_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 
-/** Builds the trainer page into `root`: deck A | mixer | deck B. */
+/**
+ * Builds the one-screen trainer page into `root`: a header band (brand, coach, UI sounds)
+ * above the stage (deck A | mixer | deck B). Nothing sits below the stage; the page never scrolls.
+ */
 export function createApp(root: HTMLElement): void {
   const ctx = getAudioContext();
   initUiSounds(() => ctx);
@@ -60,7 +64,14 @@ export function createApp(root: HTMLElement): void {
   subtitle.className = 'app-subtitle';
   subtitle.innerHTML = 'DJ trainer<br>Free play';
   brand.append(mark, subtitle);
-  header.append(brand, sounds.el);
+  const coach = createCharacter({
+    getLevel: () => mixer.getLevel(),
+    isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
+  });
+  const coachSlot = document.createElement('div');
+  coachSlot.className = 'app-coach';
+  coachSlot.append(coach.el);
+  header.append(brand, coachSlot, sounds.el);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';

@@ -3,19 +3,20 @@
   flex-direction: column;
   width: 100%;
   min-width: 0;
+  min-height: 0;
   transition: box-shadow var(--motion-base) var(--ease-out);
 }
 .dojo-deck.is-dragover { box-shadow: var(--shadow-lg), 0 0 0 6px var(--color-tool-cue); }
 
 /* Bar */
-.dojo-deck-header { min-height: 72px; }
+.dojo-deck-header { min-height: clamp(48px, 9dvh, 72px); }
 .dojo-deck-title {
   display: grid;
   place-items: center;
-  flex: 0 0 72px;
+  flex: 0 0 clamp(48px, 9dvh, 72px);
   background: var(--color-brand);
   color: var(--color-ink);
-  font-size: 60px;
+  font-size: clamp(36px, 7dvh, 60px);
   line-height: 1;
 }
 .dojo-deck-meta {
@@ -51,8 +52,10 @@
 .dojo-deck-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: clamp(var(--space-2), 1.6dvh, var(--space-4));
+  padding: clamp(var(--space-3), 2dvh, var(--space-5));
 }
 .dojo-deck [hidden] { display: none !important; }
 .dojo-deck-stage { position: relative; }
@@ -78,8 +81,8 @@
 .dojo-deck-zone {
   display: grid;
   justify-items: center;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-4);
+  gap: var(--space-2);
+  padding: clamp(var(--space-3), 3dvh, var(--space-6)) var(--space-4);
   border: var(--line) dashed var(--color-ink);
   background: var(--color-ground);
   text-align: center;
@@ -118,14 +121,14 @@
   gap: var(--space-4);
 }
 .dojo-deck-play {
-  width: 88px;
-  height: 88px;
+  width: clamp(56px, 11dvh, 88px);
+  height: clamp(56px, 11dvh, 88px);
   padding: 0;
 }
 .dojo-deck-play .dojo-button-icon { font-size: 30px; }
 .dojo-deck-cue {
-  width: 72px;
-  height: 72px;
+  width: clamp(48px, 9dvh, 72px);
+  height: clamp(48px, 9dvh, 72px);
   padding: 0;
   font-size: var(--text-5);
   font-stretch: var(--stretch-display);
@@ -182,9 +185,29 @@
   font-size: 11px;
 }
 
-@media (max-width: 420px) {
-  .dojo-deck-body { padding: var(--space-4); }
-  .dojo-deck-play { width: 72px; height: 72px; }
-  .dojo-deck-cue { width: 60px; height: 60px; }
+/* Short windows: step the deck down so it always fits the stage. */
+@media (max-height: 760px) {
+  .dojo-deck-bpm-value { font-size: var(--text-5); }
+  .dojo-deck-time { margin-top: 0; }
+  .dojo-deck-arrow { width: 28px; height: 28px; }
+  .dojo-deck-tempo-scale { display: none; }
+}
+@media (max-width: 759px), (min-width: 760px) and (max-width: 1099px) and (max-height: 820px) {
+  .dojo-deck-title { font-size: 28px; flex-basis: 40px; }
+  .dojo-deck-header { min-height: 40px; }
+  .dojo-deck-track { font-size: var(--text-3); }
+  .dojo-deck-bpm { padding: 0 var(--space-3); }
+  .dojo-deck-body { padding: var(--space-2) var(--space-3); gap: var(--space-1); }
+  .dojo-deck-play { width: 56px; height: 56px; }
+  .dojo-deck-cue { width: 56px; height: 56px; }
   .dojo-deck-transport { gap: var(--space-3); }
+  .dojo-deck-tempo-scale,
+  .dojo-deck-time,
+  .dojo-deck-tempo-chip { display: none; }
+  /* Tempo readout + reset beside the slider instead of above it. */
+  .dojo-deck-tempo { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
+  .dojo-deck-tempo .dojo-slider.is-horizontal { height: 44px; min-width: 0; }
+  .dojo-deck-sync-note { margin: 0; font-size: var(--text-1); }
+  .dojo-deck-zone { padding: var(--space-1) var(--space-3); grid-auto-flow: column; justify-content: center; }
+  .dojo-deck-arrow { display: none; }
 }

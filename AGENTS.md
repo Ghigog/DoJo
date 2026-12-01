@@ -13,6 +13,7 @@ DoJo is a browser DJ trainer built with Vite + TypeScript (strict), no UI framew
 ## Conventions
 
 - Commands: `npm install`, `npm run dev` (dev server), `npm run build` (`tsc --noEmit && vite build`, output in `dist/`), `npm test` (Vitest, jsdom), `npm run lint` (ESLint flat config), `deploy/deploy.sh [--dry-run] [--skip-build]` (build and rsync `dist/` to Lightsail; needs `DOJO_DEPLOY_HOST`, `DOJO_DEPLOY_USER`, `DOJO_DEPLOY_PATH`).
+- One-screen rule: the page never scrolls (html/body/#app are 100dvh). New features go into the one-screen layout (header, stage columns or a panel), never into rows below the stage; panels shrink with dvh clamps and height media queries.
 - Components are plain functions `createX(options) => { el: HTMLElement, ...methods }`. No UI framework.
 - Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource-variable/archivo`, `@fontsource/space-mono`, imported once via `src/styles/fonts.ts`); the Phase 1 app makes no network requests (see the note at the top — later phases will).
 - Each component previews on its own Vite dev page, `src/ui/<name>/demo.html`, served by `npm run dev` at `/src/ui/<name>/demo.html`.
@@ -25,6 +26,6 @@ DoJo is a browser DJ trainer built with Vite + TypeScript (strict), no UI framew
 - `src/ui/mixer/` — `createMixerPanel({ mixer })` in `mixer-panel.ts`: one panel with per-deck volume faders, 3-band EQ knobs and the crossfader.
 - `src/ui/deck/` — `createDeck({ id, player })` in `deck.ts`: deck panel (drop/pick a file, waveform, play/cue, tempo slider + Reset) driven by a `DeckPlayer`.
 - `src/ui/character/` — `createCharacter({ getLevel, isPlaying })` in `character.ts`: decorative paper-cutout SVG that bobs to the level; `pose.ts` is the pure `poseForLevel` / `reducedPose`.
-- `src/app/` — page composition. `src/app/app.ts` is `createApp(root)`: two decks, mixer panel and the 'UI sounds' toggle (the character component is currently not mounted); `unlock.ts` is `unlockOnFirstGesture`. Layout lives in `src/styles/layout.css` (desktop deck A | mixer | deck B; stacked on phones).
+- `src/app/` — page composition. `src/app/app.ts` is `createApp(root)`: header (brand, the coach character, 'UI sounds' toggle) above the stage of two decks and the mixer panel; `unlock.ts` is `unlockOnFirstGesture`. Layout lives in `src/styles/layout.css` (desktop deck A | mixer | deck B; stacked on phones).
 - `src/audio/beat/` — `beat.ts`: `analyseBpm(buffer)` (web-audio-beat-detector `guess`) and the pure `syncTempoPercent(ownBpm, otherBpm, otherTempoPercent)` (±8%). Decks show BPM and a Sync button via `deck.setPeer(otherDeck)`.
 - `deploy/` — static deploy to Lightsail. `deploy/deploy.sh` builds and rsyncs `dist/`; `deploy/caddy/dojo.caddy` is the site block for the box's Caddyfile (HTTPS, caching, 404 not SPA fallback); live at https://dojo.52.200.209.60.sslip.io/. See README 'Deploy'.

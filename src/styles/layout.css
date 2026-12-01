@@ -1,3 +1,6 @@
+/* ONE-SCREEN RULE: the trainer is a single-viewport app shell and the page never scrolls.
+   New features go into this layout (the header, a stage column or a panel), never into rows
+   below the stage. Panels shrink with height (dvh clamps and max-height queries) instead. */
 /* Page layout. Body padding (global.css) already keeps everything inside the safe areas,
    with at least --space-4 from every edge, so no fader sits on a screen edge. */
 body::before {
@@ -17,10 +20,13 @@ body::before {
 
 #app {
   display: grid;
-  gap: var(--space-6);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  height: 100%;
   max-width: 1376px;
   margin: 0 auto;
   min-width: 0;
+  min-height: 0;
 }
 
 .app-header {
@@ -44,7 +50,7 @@ body::before {
 }
 .app-mark h1 {
   transform: skewX(10deg);
-  font-size: clamp(52px, 9vw, var(--text-8));
+  font-size: clamp(32px, 8dvh, var(--text-8));
   letter-spacing: -1px;
   color: var(--color-ink);
 }
@@ -56,30 +62,52 @@ body::before {
   text-transform: uppercase;
 }
 .app-sounds { padding: 0; width: 48px; }
+/* The coach lives in the header band; its box is fixed by height so the bob never moves layout. */
+.app-coach {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-width: 0;
+  height: clamp(44px, 9dvh, 96px);
+  overflow: visible;
+}
 
 .app-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
-  padding-bottom: var(--space-7);
+  gap: var(--space-4);
+  align-items: stretch;
+  min-height: 0;
 }
-.app-stage > * { min-width: 0; }
+.app-stage > * { min-width: 0; min-height: 0; }
 
 /* Desktop: deck A | mixer | deck B. */
 @media (min-width: 1100px) {
-  .app-stage {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 360px) minmax(0, 1fr);
-    align-items: stretch;
-  }
+  .app-stage { grid-template-columns: minmax(0, 1fr) minmax(320px, 360px) minmax(0, 1fr); }
 }
 /* Tablet: decks side by side, mixer centred underneath. */
 @media (min-width: 760px) and (max-width: 1099px) {
-  .app-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .app-stage > .dojo-mixer { grid-column: 1 / -1; justify-self: center; max-width: 420px; }
+  .app-stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app-stage > .dojo-mixer { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 420px; }
+  .app-stage > .dojo-deck:first-child { grid-column: 1; grid-row: 1; }
+  .app-stage > .dojo-deck:last-child { grid-column: 2; grid-row: 1; }
 }
 
+/* Phones: deck A / mixer / deck B stacked, compact enough to share 100dvh. */
+@media (max-width: 759px) {
+  #app { gap: var(--space-2); }
+  .app-header { padding-bottom: var(--space-2); align-items: center; }
+  .app-coach { height: 44px; }
+  .app-mark { padding: 0 12px 0 8px; }
+  .app-stage {
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}
 @media (max-width: 480px) {
   .app-subtitle { display: none; }
-  .app-stage { padding-bottom: var(--space-6); }
 }
