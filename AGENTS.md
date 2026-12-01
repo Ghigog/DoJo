@@ -20,3 +20,4 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 - When you add a main directory (e.g. `src/`, `tests/`), add it here with one representative file or function.
 - `src/audio/` — Web Audio code. `src/audio/deck/deck.ts` is `createDeckPlayer(ctx, output)` (decode, play, pause, cue, seek, tempo via soundtouchjs); `cue.ts` is the pure cue state machine. `src/audio/mixer/mixer.ts` is `createMixer(ctx)` (per-deck 3-band EQ, volume, crossfader, master level); `context.ts` holds the shared AudioContext.
 - `src/ui/controls/` — glass controls kit. `createButton`, `createSlider`, `createKnob` from `index.ts` (import it once for `controls.css`). `src/ui/ui-sounds.ts` has `playBlip` and the persisted mute.
+- `src/ui/mixer/` — `createMixerPanel({ mixer })` in `mixer-panel.ts`: one glass panel with per-deck volume faders, 3-band EQ knobs and the crossfader.
