@@ -1,6 +1,6 @@
 # AGENTS.md
 
-DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), no UI framework.
+DoJo is a browser DJ trainer built with Vite + TypeScript (strict), no UI framework. The Phase 1 MVP as built today is local-only: it runs entirely in the browser and makes no network requests. That describes the current build, not a permanent rule — per `README.md` and `docs/design-document.md`, Phase 2 adds social rooms with YouTube embeds and Phase 3 adds licensed streaming, so DoJo is expected to grow networked features. Treat "local-only / offline" as a property of today's code to preserve where nothing asks otherwise, not as a product principle a networked feature would violate.
 
 ## Where things are
 
@@ -13,7 +13,7 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 
 - Commands: `npm install`, `npm run dev` (dev server), `npm run build` (`tsc --noEmit && vite build`, output in `dist/`), `npm test` (Vitest, jsdom), `npm run lint` (ESLint flat config), `deploy/deploy.sh [--dry-run] [--skip-build]` (build and rsync `dist/` to Lightsail; needs `DOJO_DEPLOY_HOST`, `DOJO_DEPLOY_USER`, `DOJO_DEPLOY_PATH`).
 - Components are plain functions `createX(options) => { el: HTMLElement, ...methods }`. No UI framework.
-- Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource-variable/archivo`, `@fontsource/space-mono`, imported once via `src/styles/fonts.ts`); the app makes no network requests.
+- Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource-variable/archivo`, `@fontsource/space-mono`, imported once via `src/styles/fonts.ts`); the Phase 1 app makes no network requests (see the note at the top — later phases will).
 - Each component previews on its own Vite dev page, `src/ui/<name>/demo.html`, served by `npm run dev` at `/src/ui/<name>/demo.html`.
 - All runtime dependencies (`soundtouchjs`, `web-audio-beat-detector` and the two font packages) are already installed; waveforms are a custom canvas.
 - `src/` — app code. `src/styles/tokens.css` holds the design tokens; `src/styles/global.css` the base styles, `.panel` card and `.panel-bar` header band; `src/styles/fonts.ts` the font imports; `src/main.ts` the entry.
