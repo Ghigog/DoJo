@@ -1,6 +1,4 @@
-import '@fontsource/nunito/500.css';
-import '@fontsource/nunito/700.css';
-import '@fontsource/nunito/800.css';
+import '../../styles/fonts';
 import '../../styles/tokens.css';
 import '../../styles/global.css';
 import { createButton, createKnob, createSlider, type Tool } from './index';
@@ -17,7 +15,7 @@ root.style.gap = 'var(--space-4)';
 
 function panel(title: string): HTMLElement {
   const section = document.createElement('section');
-  section.className = 'glass';
+  section.className = 'panel';
   section.style.display = 'flex';
   section.style.flexWrap = 'wrap';
   section.style.alignItems = 'center';

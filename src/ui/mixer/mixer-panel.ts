@@ -12,16 +12,16 @@ export interface MixerPanel {
 
 const DECKS: DeckId[] = ['A', 'B'];
 const BANDS: { band: EqBand; label: string; tool: Tool }[] = [
-  { band: 'low', label: 'Low', tool: 'eq-low' },
-  { band: 'mid', label: 'Mid', tool: 'eq-mid' },
   { band: 'high', label: 'High', tool: 'eq-high' },
+  { band: 'mid', label: 'Mid', tool: 'eq-mid' },
+  { band: 'low', label: 'Low', tool: 'eq-low' },
 ];
 
 function labelled(text: string, control: RangeControl, className: string): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = className;
   const caption = document.createElement('span');
-  caption.className = 'dojo-mixer-label';
+  caption.className = 'label dojo-mixer-label';
   caption.textContent = text;
   caption.setAttribute('aria-hidden', 'true');
   wrap.append(control.el, caption);
@@ -30,8 +30,15 @@ function labelled(text: string, control: RangeControl, className: string): HTMLE
 
 export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
   const el = document.createElement('section');
-  el.className = 'glass dojo-mixer';
+  el.className = 'panel dojo-mixer';
   el.setAttribute('aria-label', 'Mixer');
+
+  const bar = document.createElement('div');
+  bar.className = 'panel-bar dojo-mixer-bar';
+  const heading = document.createElement('h2');
+  heading.textContent = 'Mixer';
+  heading.setAttribute('aria-hidden', 'true');
+  bar.append(heading);
 
   const channels = document.createElement('div');
   channels.className = 'dojo-mixer-channels';
@@ -53,28 +60,46 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
         format: (v) => (v === 0 ? 'Flat' : v.toFixed(1)),
         onInput: (v) => channel.setEq(band, v),
       });
-      knobs.append(labelled(label, knob, 'dojo-mixer-item'));
+      knobs.append(labelled(label, knob, 'dojo-mixer-item dojo-mixer-knob'));
     }
 
     const volume = createSlider({
       label: `Deck ${id} Volume`, orientation: 'vertical', min: 0, max: 1, step: 0.01,
-      value: 0.8, defaultValue: 0.8, tool: 'volume',
+      value: 0.8, defaultValue: 0.8, tool: 'volume', ticks: 11,
       format: (v) => `${Math.round(v * 100)}%`,
       onInput: (v) => channel.setVolume(v),
     });
     channel.setVolume(0.8);
 
-    strip.append(title, knobs, labelled('Volume', volume, 'dojo-mixer-item'));
+    strip.append(title, knobs, labelled('Volume', volume, 'dojo-mixer-item dojo-mixer-volume'));
     channels.append(strip);
   }
 
   const crossfader = createSlider({
     label: 'Crossfader', orientation: 'horizontal', min: -1, max: 1, step: 0.01,
-    value: 0, defaultValue: 0, tool: 'crossfader',
+    value: 0, defaultValue: 0, tool: 'crossfader', ticks: 11,
     format: (v) => (v === 0 ? 'Centre' : v < 0 ? `A ${Math.round(-v * 100)}%` : `B ${Math.round(v * 100)}%`),
     onInput: (v) => mixer.setCrossfader(v),
   });
 
-  el.append(channels, labelled('Crossfader', crossfader, 'dojo-mixer-cross'));
+  const cross = document.createElement('div');
+  cross.className = 'dojo-mixer-cross';
+  const caption = document.createElement('span');
+  caption.className = 'label dojo-mixer-label';
+  caption.textContent = 'Crossfader';
+  caption.setAttribute('aria-hidden', 'true');
+  const track = document.createElement('div');
+  track.className = 'dojo-mixer-cross-track';
+  const end = (letter: string) => {
+    const node = document.createElement('span');
+    node.className = 'dojo-mixer-cross-end';
+    node.textContent = letter;
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  };
+  track.append(end('A'), crossfader.el, end('B'));
+  cross.append(caption, track);
+
+  el.append(bar, channels, cross);
   return { el };
 }

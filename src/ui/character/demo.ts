@@ -1,5 +1,4 @@
-import '@fontsource/nunito/500.css';
-import '@fontsource/nunito/700.css';
+import '../../styles/fonts';
 import '../../styles/tokens.css';
 import '../../styles/global.css';
 import { createButton } from '../controls';

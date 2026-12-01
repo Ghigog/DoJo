@@ -6,8 +6,7 @@
 
 html {
   min-height: 100%;
-  background: var(--color-bg-sky);
-  background-attachment: fixed;
+  background: var(--color-ground);
 }
 
 body {
@@ -17,7 +16,6 @@ body {
   font-weight: 500;
   font-size: var(--text-3);
   line-height: var(--line-body);
-  font-variant-numeric: tabular-nums;
   color: var(--color-ink);
   background: transparent;
   padding:
@@ -32,29 +30,47 @@ h2,
 h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 900;
+  font-stretch: var(--stretch-display);
   line-height: var(--line-heading);
+  text-transform: uppercase;
 }
 
-h1 {
-  font-size: var(--text-6);
+/* Numbers are mono so readouts never jitter. */
+output,
+.mono {
+  font-family: var(--font-mono);
 }
 
-.glass {
+/* A cut-paper card: ink border, hard shadow, square corners. */
+.panel {
   position: relative;
-  padding: var(--space-5);
-  border: 1px solid var(--color-glass-edge);
-  border-radius: var(--radius-lg);
-  background: var(--glass-gloss), var(--color-glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-panel), var(--shadow-gloss);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-lg);
   color: var(--color-ink);
+}
+
+/* The black band across the top of a panel. */
+.panel-bar {
+  display: flex;
+  align-items: stretch;
+  min-height: 64px;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+/* Small uppercase label used across controls. */
+.label {
+  font-size: var(--text-2);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
 }
 
 :focus-visible {
   outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

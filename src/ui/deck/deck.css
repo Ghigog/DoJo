@@ -1,42 +1,74 @@
 .dojo-deck {
-  display: grid;
-  gap: var(--space-4);
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 480px;
-  padding: var(--space-4);
-  transition: box-shadow 0.2s var(--ease-out);
-}
-.dojo-deck.is-dragover {
-  box-shadow: 0 0 0 4px var(--color-tool-cue);
-}
-.dojo-deck-header {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+  flex-direction: column;
+  width: 100%;
   min-width: 0;
+  transition: box-shadow var(--motion-base) var(--ease-out);
 }
+/* A strip of tape holding the card down. */
+.dojo-deck::before {
+  content: '';
+  position: absolute;
+  top: -14px;
+  left: 42%;
+  z-index: 1;
+  width: 96px;
+  height: 26px;
+  background: var(--color-tape);
+  transform: rotate(-6deg);
+  pointer-events: none;
+}
+.dojo-deck[data-deck='B']::before { left: 30%; transform: rotate(5deg); }
+.dojo-deck.is-dragover { box-shadow: var(--shadow-lg), 0 0 0 6px var(--color-tool-cue); }
+
+/* Bar */
+.dojo-deck-header { min-height: 72px; }
 .dojo-deck-title {
-  margin: 0;
-  font-size: var(--text-5);
-  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex: 0 0 72px;
+  background: var(--color-brand);
+  color: var(--color-ink);
+  font-size: 60px;
   line-height: 1;
 }
-.dojo-deck-track {
-  flex: 1;
+.dojo-deck-meta {
+  flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+}
+.dojo-deck-track {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 700;
-  color: var(--color-ink-soft);
+  font-size: var(--text-5);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
 }
-.dojo-deck-time,
-.dojo-deck-tempo-value {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: var(--text-2);
+.dojo-deck-track.is-empty { color: var(--color-on-ink-soft); }
+.dojo-deck-bpm {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  padding: var(--space-2) var(--space-4);
+  border-left: var(--line-thin) solid var(--color-ink-soft);
 }
+.dojo-deck-bpm-value { font-size: var(--text-6); font-weight: 700; line-height: 1; }
+.dojo-deck-bpm-unit { display: block; font-size: 11px; color: var(--color-on-ink-soft); }
+
+/* Body */
+.dojo-deck-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+.dojo-deck [hidden] { display: none !important; }
 .dojo-deck-stage { position: relative; }
 .dojo-deck-loading {
   position: absolute;
@@ -44,63 +76,129 @@
   display: grid;
   place-items: center;
   margin: 0;
-  font-weight: 700;
-  color: var(--color-ink);
+  font-weight: 800;
   pointer-events: none;
 }
-.dojo-deck-loading[hidden],
-.dojo-deck [hidden] { display: none; }
+.dojo-deck-time {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(-1 * var(--space-2));
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Empty, error and change-track zone */
 .dojo-deck-zone {
   display: grid;
   justify-items: center;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border: 2px dashed var(--color-glass-edge);
-  border-radius: var(--radius-md);
+  padding: var(--space-6) var(--space-4);
+  border: var(--line) dashed var(--color-ink);
+  background: var(--color-ground);
   text-align: center;
 }
+/* Loaded: the zone shrinks to a 'Change track' button at the bottom of the card. */
 .dojo-deck[data-state='ready'] .dojo-deck-zone,
 .dojo-deck[data-state='playing'] .dojo-deck-zone {
+  order: 1;
+  justify-items: start;
   padding: 0;
   border: 0;
+  background: none;
 }
 .dojo-deck.is-dragover .dojo-deck-zone { border-color: var(--color-tool-cue); }
 .dojo-deck-zone.is-error { border-color: var(--color-bad); }
-.dojo-deck-message { margin: 0; font-weight: 700; color: var(--color-ink); }
-.dojo-deck-zone.is-error .dojo-deck-message { color: var(--color-bad); }
-.dojo-deck-arrow {
-  font-size: var(--text-6);
-  line-height: 1;
-  color: var(--color-tool-cue);
+.dojo-deck-message {
+  margin: 0;
+  font-size: var(--text-5);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  text-transform: uppercase;
 }
-.dojo-deck-transport {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-}
-.dojo-deck-tempo {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: var(--space-3);
-}
-.dojo-deck-tempo-value { min-width: 5ch; text-align: end; }
-.dojo-deck-sync {
-  display: grid;
-  grid-template-columns: auto auto 1fr;
-  align-items: center;
-  gap: var(--space-3);
-}
-.dojo-deck-bpm {
-  min-width: 7ch;
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
+.dojo-deck-zone.is-error .dojo-deck-message {
   font-size: var(--text-3);
+  font-stretch: 100%;
+  text-transform: none;
+  color: var(--color-bad);
+}
+.dojo-deck-arrow { display: block; width: 40px; height: 40px; }
+.dojo-deck-arrow svg { display: block; width: 100%; height: 100%; }
+
+/* Transport: round play, square cue, sync pushed right */
+.dojo-deck-transport {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.dojo-deck-play {
+  width: 88px;
+  height: 88px;
+  padding: 0;
+}
+.dojo-deck-play .dojo-button-icon { font-size: 30px; }
+.dojo-deck-cue {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  font-size: var(--text-5);
+  font-stretch: var(--stretch-display);
+}
+.dojo-deck-sync { margin-left: auto; }
+.dojo-deck-sync-target {
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 400;
+  text-transform: none;
 }
 .dojo-deck-sync-note {
-  margin: 0;
-  font-size: var(--text-1);
+  margin: calc(-1 * var(--space-2)) 0 0;
+  font-size: var(--text-2);
   font-weight: 700;
   color: var(--color-ink-soft);
 }
+.dojo-deck-sync-note:empty { display: none; }
 .dojo-deck-sync-note.is-warn { color: var(--color-bad); }
+
+/* Tempo */
+.dojo-deck-tempo { display: grid; gap: var(--space-1); }
+.dojo-deck-tempo-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dojo-deck-tempo-chip {
+  margin-right: auto;
+  padding: 2px 6px;
+  background: var(--color-tool-tempo);
+  color: var(--color-on-tempo);
+}
+.dojo-deck-tempo-value {
+  min-width: 6ch;
+  text-align: end;
+  font-size: var(--text-4);
+  font-weight: 700;
+}
+.dojo-deck-reset {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border-width: var(--line-thin);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 400;
+  font-stretch: 100%;
+}
+.dojo-deck-tempo-scale {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+@media (max-width: 420px) {
+  .dojo-deck-body { padding: var(--space-4); }
+  .dojo-deck-play { width: 72px; height: 72px; }
+  .dojo-deck-cue { width: 60px; height: 60px; }
+  .dojo-deck-transport { gap: var(--space-3); }
+}

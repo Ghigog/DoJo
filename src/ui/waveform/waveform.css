@@ -2,11 +2,9 @@
   position: relative;
   display: block;
   width: 100%;
-  height: 96px;
-  border-radius: var(--radius-md);
-  background: var(--color-glass);
-  border: 1px solid var(--color-glass-edge);
-  box-shadow: var(--shadow-gloss);
+  height: 112px;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-ground);
   overflow: hidden;
   cursor: pointer;
   touch-action: manipulation;
@@ -26,16 +24,15 @@
   height: 100%;
 }
 
+/* Loading: ink stripes march across, like a print run. */
 .waveform__skeleton {
   position: absolute;
   inset: var(--space-3);
   display: none;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(
+  background: repeating-linear-gradient(
     90deg,
-    var(--color-glass) 0%,
-    var(--color-glass-edge) 50%,
-    var(--color-glass) 100%
+    var(--color-ink-faint) 0 3px,
+    transparent 3px 8px
   );
   background-size: 200% 100%;
   animation: waveform-shimmer 1.4s linear infinite;
@@ -51,10 +48,10 @@
 
 @keyframes waveform-shimmer {
   from {
-    background-position: 200% 0;
+    background-position: 0 0;
   }
   to {
-    background-position: -200% 0;
+    background-position: 80px 0;
   }
 }
 

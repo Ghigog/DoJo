@@ -10,6 +10,20 @@ import {
 
 export interface SliderOptions extends RangeOptions {
   orientation: 'horizontal' | 'vertical';
+  /** Tick marks drawn along the track (first, middle and last are long). 0 for none. */
+  ticks?: number;
+}
+
+function createTicks(count: number): HTMLElement {
+  const ticks = document.createElement('div');
+  ticks.className = 'dojo-slider-ticks';
+  ticks.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < count; i++) {
+    const tick = document.createElement('span');
+    if (i === 0 || i === count - 1 || i * 2 === count - 1) tick.className = 'is-major';
+    ticks.append(tick);
+  }
+  return ticks;
 }
 
 export function createSlider(options: SliderOptions): RangeControl {
@@ -28,6 +42,7 @@ export function createSlider(options: SliderOptions): RangeControl {
   input.setAttribute('aria-label', options.label);
   input.setAttribute('aria-orientation', orientation);
   const bubble = createBubble();
+  if (options.ticks) el.append(createTicks(options.ticks));
   el.append(input, bubble);
 
   const render = () => {

@@ -6,23 +6,33 @@ export interface CharacterOptions {
   isPlaying: () => boolean;
 }
 
-// Original character: a round paper "bean" with ears, eyes and a smile.
-// Flat fills only, white edge via stroke; the shadow is CSS drop-shadow.
+// Original character: the coach, a paper-cutout cat in a bucket hat, hoodie and headphones.
+// Flat fills with ink outlines; the hard cut-paper shadow is a CSS drop-shadow.
 const SVG = `
-<svg viewBox="0 0 120 140" width="100%" height="100%" aria-hidden="true" focusable="false">
-  <g class="dojo-character__body" stroke="var(--color-paper)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M22 52 L14 14 L48 34 Z" fill="var(--color-tool-crossfader)"/>
-    <path d="M98 52 L106 14 L72 34 Z" fill="var(--color-tool-crossfader)"/>
-    <path d="M36 128 Q30 112 44 108 L50 126 Z" fill="var(--color-tool-volume)"/>
-    <path d="M84 128 Q90 112 76 108 L70 126 Z" fill="var(--color-tool-volume)"/>
-    <path d="M60 22 C98 22 112 52 108 84 C104 116 84 130 60 130 C36 130 16 116 12 84 C8 52 22 22 60 22 Z" fill="var(--color-tool-tempo)"/>
-    <path d="M34 92 C40 118 80 118 86 92 C70 100 50 100 34 92 Z" fill="var(--color-tool-cue)"/>
+<svg viewBox="0 0 160 180" width="100%" height="100%" aria-hidden="true" focusable="false">
+  <g transform="rotate(-4 80 100)" stroke="var(--color-ink)" stroke-width="3" stroke-linejoin="round">
+    <path d="M28 180 Q32 126 80 120 Q128 126 132 180 Z" fill="var(--color-tool-tempo)"/>
+    <path d="M66 128 L62 160 M94 128 L98 160" stroke="var(--color-card)" stroke-linecap="round"/>
+    <rect x="60" y="150" width="40" height="18" fill="var(--color-tool-volume)"/>
+    <ellipse cx="80" cy="82" rx="54" ry="46" fill="var(--color-card)"/>
+    <path d="M46 50 Q50 14 80 12 Q110 14 114 50 Z" fill="var(--color-brand)"/>
+    <path d="M24 52 Q80 34 136 52 Q80 66 24 52 Z" fill="var(--color-brand)"/>
+    <path d="M26 58 L24 16 L58 42 Z" fill="var(--color-card)"/>
+    <path d="M32 50 L31 28 L48 42 Z" fill="var(--color-tool-eq)" stroke-width="2"/>
+    <path d="M134 58 L136 16 L102 42 Z" fill="var(--color-card)"/>
+    <path d="M128 50 L129 28 L112 42 Z" fill="var(--color-tool-eq)" stroke-width="2"/>
+    <rect x="18" y="72" width="16" height="28" fill="var(--color-tool-volume)"/>
+    <rect x="126" y="72" width="16" height="28" fill="var(--color-tool-volume)"/>
+    <g stroke="none">
+      <ellipse cx="62" cy="86" rx="6" ry="8" fill="var(--color-ink)"/>
+      <ellipse cx="98" cy="86" rx="6" ry="8" fill="var(--color-ink)"/>
+      <circle cx="64" cy="83" r="2" fill="var(--color-card)"/>
+      <circle cx="100" cy="83" r="2" fill="var(--color-card)"/>
+      <ellipse cx="50" cy="102" rx="8" ry="4.5" fill="var(--color-tool-eq)"/>
+      <ellipse cx="110" cy="102" rx="8" ry="4.5" fill="var(--color-tool-eq)"/>
+    </g>
+    <path d="M72 100 Q76 106 80 100 Q84 106 88 100" fill="none" stroke-linecap="round"/>
   </g>
-  <circle cx="44" cy="64" r="10" fill="var(--color-paper)"/>
-  <circle cx="76" cy="64" r="10" fill="var(--color-paper)"/>
-  <circle cx="46" cy="66" r="5" fill="var(--color-ink)"/>
-  <circle cx="74" cy="66" r="5" fill="var(--color-ink)"/>
-  <path d="M50 84 Q60 94 70 84" fill="none" stroke="var(--color-ink)" stroke-width="4" stroke-linecap="round"/>
 </svg>`;
 
 function toTransform(p: Pose): string {

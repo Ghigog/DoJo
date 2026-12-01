@@ -35,6 +35,13 @@ export function formatTempo(percent: number): string {
   return `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
 }
 
+const PLAY_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
+const PAUSE_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" fill="currentColor"/><rect x="14" y="4" width="5" height="16" fill="currentColor"/></svg>';
+const DROP_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v14M5 11l7 7 7-7M4 21h16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></svg>';
+
 function text(tag: string, className: string, content: string): HTMLElement {
   const node = document.createElement(tag);
   node.className = className;
@@ -44,7 +51,7 @@ function text(tag: string, className: string, content: string): HTMLElement {
 
 export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   const el = document.createElement('section');
-  el.className = 'glass dojo-deck';
+  el.className = 'panel dojo-deck';
   el.setAttribute('aria-label', `Deck ${id}`);
   el.dataset.deck = id;
 
@@ -60,13 +67,20 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 
-  // Header: deck letter, track name, time
+  // Bar: deck letter, track name, BPM
   const title = text('h2', 'dojo-deck-title', id);
   const track = text('span', 'dojo-deck-track', '');
-  const time = text('span', 'dojo-deck-time', '');
+  const meta = document.createElement('div');
+  meta.className = 'dojo-deck-meta';
+  meta.append(track);
+  const bpmValue = text('span', 'dojo-deck-bpm-value', '–');
+  const bpmUnit = text('span', 'dojo-deck-bpm-unit', ' BPM');
+  const bpmReadout = document.createElement('output');
+  bpmReadout.className = 'dojo-deck-bpm';
+  bpmReadout.append(bpmValue, bpmUnit);
   const header = document.createElement('div');
-  header.className = 'dojo-deck-header';
-  header.append(title, track, time);
+  header.className = 'panel-bar dojo-deck-header';
+  header.append(title, meta, bpmReadout);
 
   // Picker
   const input = document.createElement('input');
@@ -76,7 +90,7 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   input.setAttribute('aria-label', `Choose a track for deck ${id}`);
   const pick = document.createElement('button');
   pick.type = 'button';
-  pick.className = 'dojo-control dojo-button dojo-deck-pick';
+  pick.className = 'dojo-control dojo-button is-ghost dojo-deck-pick';
   pick.dataset.tool = 'cue';
   pick.append(text('span', 'dojo-button-label', 'Choose a track'));
   pick.addEventListener('click', () => input.click());
@@ -90,8 +104,10 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   const message = document.createElement('p');
   message.className = 'dojo-deck-message';
   message.setAttribute('role', 'status');
-  const arrow = text('span', 'dojo-deck-arrow', '⬇');
+  const arrow = document.createElement('span');
+  arrow.className = 'dojo-deck-arrow';
   arrow.setAttribute('aria-hidden', 'true');
+  arrow.innerHTML = DROP_ICON;
   const zone = document.createElement('div');
   zone.className = 'dojo-deck-zone';
   zone.append(arrow, message, pick, input);
@@ -109,6 +125,11 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   const stage = document.createElement('div');
   stage.className = 'dojo-deck-stage';
   stage.append(waveform.el, loadingText);
+  const elapsed = text('span', '', '');
+  const remaining = text('span', '', '');
+  const time = document.createElement('div');
+  time.className = 'dojo-deck-time';
+  time.append(elapsed, remaining);
 
   // Transport
   const play = createButton({
@@ -117,7 +138,7 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     tool: 'cue',
     onPress: () => (player.state === 'playing' ? player.pause() : player.play()),
   });
-  play.el.classList.add('dojo-deck-play');
+  play.el.classList.add('dojo-deck-play', 'is-round');
   const cue = createButton({
     label: 'Cue',
     tool: 'cue',
@@ -125,12 +146,11 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     onRelease: () => player.cueUp(),
   });
   cue.el.classList.add('dojo-deck-cue');
-  const transport = document.createElement('div');
-  transport.className = 'dojo-deck-transport';
-  transport.append(play.el, cue.el);
 
   // Tempo
   const tempoReadout = text('output', 'dojo-deck-tempo-value', formatTempo(0));
+  const tempoChip = text('span', 'label dojo-deck-tempo-chip', 'Tempo');
+  tempoChip.setAttribute('aria-hidden', 'true');
   tempoReadout.setAttribute('aria-hidden', 'true');
   const applyTempo = (percent: number) => {
     player.setTempo(percent);
@@ -147,6 +167,7 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     min: -8,
     max: 8,
     step: 0.1,
+    ticks: 9,
     value: 0,
     defaultValue: 0,
     format: formatTempo,
@@ -161,12 +182,19 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     },
   });
   reset.el.setAttribute('aria-label', `Reset deck ${id} tempo`);
+  reset.el.classList.add('is-ghost', 'dojo-deck-reset');
+  const tempoHead = document.createElement('div');
+  tempoHead.className = 'dojo-deck-tempo-head';
+  tempoHead.append(tempoChip, tempoReadout, reset.el);
+  const scale = document.createElement('div');
+  scale.className = 'dojo-deck-tempo-scale';
+  scale.setAttribute('aria-hidden', 'true');
+  for (const mark of ['−8', '0', '+8']) scale.append(text('span', '', mark));
   const tempoRow = document.createElement('div');
   tempoRow.className = 'dojo-deck-tempo';
-  tempoRow.append(tempo.el, tempoReadout, reset.el);
+  tempoRow.append(tempoHead, tempo.el, scale);
 
   // Beat sync
-  const bpmReadout = text('output', 'dojo-deck-bpm', '');
   const syncButton = createButton({
     label: 'Sync',
     tool: 'tempo',
@@ -183,16 +211,28 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     },
   });
   syncButton.el.setAttribute('aria-label', `Sync deck ${id} to the other deck`);
+  syncButton.el.classList.add('is-ghost');
+  const target = text('span', 'dojo-deck-sync-target', `→ ${id === 'A' ? 'B' : 'A'}`);
+  target.setAttribute('aria-hidden', 'true');
+  syncButton.el.append(target);
   const syncNote = text('p', 'dojo-deck-sync-note', '');
   syncNote.setAttribute('role', 'status');
   const syncRow = document.createElement('div');
   syncRow.className = 'dojo-deck-sync';
-  syncRow.append(bpmReadout, syncButton.el, syncNote);
+  syncRow.append(syncButton.el);
 
-  el.append(header, stage, zone, transport, tempoRow, syncRow);
+  const transport = document.createElement('div');
+  transport.className = 'dojo-deck-transport';
+  transport.append(play.el, cue.el, syncRow);
+
+  const body = document.createElement('div');
+  body.className = 'dojo-deck-body';
+  body.append(stage, zone, time, transport, syncNote, tempoRow);
+
+  el.append(header, body);
 
   function renderSync() {
-    bpmReadout.textContent = bpm ? `${Math.round(bpm * (1 + tempoPercent / 100))} BPM` : '– BPM';
+    bpmValue.textContent = bpm ? String(Math.round(bpm * (1 + tempoPercent / 100))) : '–';
     const canSync = !!bpm && !!peer?.getBpm();
     syncButton.setDisabled(!canSync);
     const reason = !bpm
@@ -229,14 +269,15 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
 
   function setPlayIcon(playing: boolean) {
     play.el.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    play.el.querySelector('.dojo-button-icon')!.textContent = playing ? '⏸' : '▶';
+    play.el.querySelector('.dojo-button-icon')!.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
   }
 
   function sync() {
     const position = player.getPosition();
     waveform.setProgress(position);
     waveform.setCue(player.getCuePoint());
-    time.textContent = `${formatTime(position)} / ${formatTime(player.getDuration())}`;
+    elapsed.textContent = formatTime(position);
+    remaining.textContent = `−${formatTime(player.getDuration() - position)}`;
   }
 
   function tick() {
@@ -265,7 +306,8 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     }
 
     detectBpm(loaded ? player.getBuffer() : null);
-    track.textContent = loaded ? fileName : '';
+    track.textContent = loaded ? fileName : 'No track';
+    track.classList.toggle('is-empty', !loaded);
     time.hidden = !loaded;
     loadingText.hidden = state !== 'loading';
     waveform.el.hidden = state === 'empty' || state === 'error';
