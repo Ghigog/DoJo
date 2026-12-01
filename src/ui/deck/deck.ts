@@ -2,6 +2,7 @@ import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
 import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/beat';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { createButton, createSlider } from '../controls';
+import { createDisc } from '../disc/disc';
 import { computePeaks } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
 import './deck.css';
@@ -125,6 +126,22 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   const stage = document.createElement('div');
   stage.className = 'dojo-deck-stage';
   stage.append(waveform.el, loadingText);
+  // Disc: scrolling over it scratches the track; the waveform and disc follow the scratch.
+  const disc = createDisc({
+    label: `Deck ${id} disc`,
+    onScratch(delta) {
+      player.scratch(delta);
+      sync();
+      if (!frame) frame = requestAnimationFrame(tick);
+    },
+    onScratchEnd() {
+      player.endScratch();
+      sync();
+    },
+  });
+  const platter = document.createElement('div');
+  platter.className = 'dojo-deck-platter';
+  platter.append(stage, disc.el);
   const elapsed = text('span', '', '');
   const remaining = text('span', '', '');
   const time = document.createElement('div');
@@ -227,7 +244,7 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
 
   const body = document.createElement('div');
   body.className = 'dojo-deck-body';
-  body.append(stage, zone, time, transport, syncNote, tempoRow);
+  body.append(platter, zone, time, transport, syncNote, tempoRow);
 
   el.append(header, body);
 
@@ -278,11 +295,17 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
     waveform.setCue(player.getCuePoint());
     elapsed.textContent = formatTime(position);
     remaining.textContent = `−${formatTime(player.getDuration() - position)}`;
+    disc.setPosition(position);
+    disc.setPlaying(player.state === 'playing');
   }
+
+  const discHeld = () => disc.el.classList.contains('is-dragging');
 
   function tick() {
     sync();
-    frame = player.state === 'playing' ? requestAnimationFrame(tick) : 0;
+    // Keep following while playing, and while the disc is held (a paused deck being scratched).
+    const following = player.state === 'playing' || discHeld();
+    frame = following ? requestAnimationFrame(tick) : 0;
   }
 
   function render() {
@@ -320,6 +343,7 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
       ? 'Change track'
       : 'Choose a track';
 
+    disc.setDisabled(!loaded);
     play.setDisabled(!loaded);
     cue.setDisabled(!loaded);
     setPlayIcon(state === 'playing');
