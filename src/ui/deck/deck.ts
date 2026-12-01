@@ -2,6 +2,7 @@ import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
 import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/beat';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { createButton, createSlider } from '../controls';
+import { playBlip } from '../ui-sounds';
 import { createDisc } from '../disc/disc';
 import { computePeaks } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
@@ -10,6 +11,8 @@ import './deck.css';
 export interface DeckOptions {
   id: 'A' | 'B';
   player: DeckPlayer;
+  /** Called on pointerdown anywhere in the deck, so the app can make it the active deck. */
+  onActivate?: () => void;
   /** Finds a track's BPM; defaults to web-audio-beat-detector. */
   analyse?: (buffer: AudioBuffer) => Promise<number | null>;
 }
@@ -50,11 +53,14 @@ function text(tag: string, className: string, content: string): HTMLElement {
   return node;
 }
 
-export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
+export const NUDGE_PERCENT = 3;
+
+export function createDeck({ id, player, onActivate, analyse = analyseBpm }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
   el.setAttribute('aria-label', `Deck ${id}`);
   el.dataset.deck = id;
+  el.addEventListener('pointerdown', () => onActivate?.());
 
   let fileName = '';
   let peaksFor: AudioBuffer | null = null;
@@ -390,6 +396,35 @@ export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
       peer = other;
       unsubscribePeer = other.onChange(renderSync);
       renderSync();
+    },
+    /** Marks this deck as the one the keyboard shortcuts act on. */
+    setActive(active: boolean) {
+      el.toggleAttribute('data-active', active);
+      if (active) el.setAttribute('aria-current', 'true');
+      else el.removeAttribute('aria-current');
+    },
+    cueDown: () => cue.press(),
+    cueUp: () => cue.release(),
+    /** Starts playing from the cue point, showing the Play button pressed for a moment. */
+    playFromCue() {
+      if (play.el.disabled) return;
+      play.el.classList.add('is-pressed');
+      setTimeout(() => play.el.classList.remove('is-pressed'), 120);
+      playBlip('press');
+      player.playFromCue();
+    },
+    togglePlay() {
+      play.press();
+      play.release();
+    },
+    sync() {
+      syncButton.press();
+      syncButton.release();
+    },
+    /** Holds the tempo nudge while direction is -1 or 1; 0 lets go. */
+    nudge(direction: -1 | 0 | 1) {
+      player.setNudge(direction * NUDGE_PERCENT);
+      tempo.setHeld(direction !== 0);
     },
     destroy() {
       unsubscribePeer();

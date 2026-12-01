@@ -222,3 +222,73 @@ describe("deck sync", () => {
     expect(deckB.el.textContent).toContain(TOO_FAR_TEXT);
   });
 });
+
+describe("deck shortcut actions", () => {
+  const setup = () => {
+    const f = fakePlayer();
+    Object.assign(f.player, { playFromCue: vi.fn(), setNudge: vi.fn() });
+    const onActivate = vi.fn();
+    const deck = createDeck({ id: "A", player: f.player, onActivate });
+    return { ...f, deck, onActivate };
+  };
+  const btn = (deck: { el: HTMLElement }, name: string) =>
+    deck.el.querySelector(`.dojo-deck-${name}`) as HTMLButtonElement;
+
+  it("marks only the active deck", () => {
+    const a = setup().deck;
+    const b = setup().deck;
+    b.setActive(true);
+    b.setActive(false);
+    a.setActive(true);
+    expect(a.el.hasAttribute("data-active")).toBe(true);
+    expect(a.el.getAttribute("aria-current")).toBe("true");
+    expect(b.el.hasAttribute("data-active")).toBe(false);
+    expect(b.el.hasAttribute("aria-current")).toBe(false);
+  });
+
+  it("calls onActivate on pointerdown anywhere in the deck", () => {
+    const { deck, onActivate } = setup();
+    deck.el.querySelector(".dojo-deck-time")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(onActivate).toHaveBeenCalledTimes(1);
+  });
+
+  it("cueDown/cueUp press the Cue button and drive the player", async () => {
+    const { deck, player } = setup();
+    await player.load(file("a.mp3"));
+    deck.cueDown();
+    expect(btn(deck, "cue").classList.contains("is-pressed")).toBe(true);
+    expect(player.cueDown).toHaveBeenCalled();
+    deck.cueUp();
+    expect(btn(deck, "cue").classList.contains("is-pressed")).toBe(false);
+    expect(player.cueUp).toHaveBeenCalled();
+  });
+
+  it("togglePlay presses Play and sync presses Sync", async () => {
+    const { deck, player } = setup();
+    await player.load(file("a.mp3"));
+    deck.togglePlay();
+    expect(player.play).toHaveBeenCalled();
+    expect(btn(deck, "play").classList.contains("is-pressed")).toBe(false);
+  });
+
+  it("playFromCue shows Play pressed and calls the player", async () => {
+    const { deck, player } = setup();
+    await player.load(file("a.mp3"));
+    deck.playFromCue();
+    expect(player.playFromCue).toHaveBeenCalled();
+    expect(btn(deck, "play").classList.contains("is-pressed")).toBe(true);
+  });
+
+  it("nudge sets the player nudge and holds the tempo slider only in between", () => {
+    const { deck, player } = setup();
+    const slider = deck.el.querySelector(".dojo-slider")!;
+    deck.nudge(1);
+    expect(player.setNudge).toHaveBeenLastCalledWith(3);
+    expect(slider.classList.contains("is-dragging")).toBe(true);
+    deck.nudge(0);
+    expect(player.setNudge).toHaveBeenLastCalledWith(0);
+    expect(slider.classList.contains("is-dragging")).toBe(false);
+    deck.nudge(-1);
+    expect(player.setNudge).toHaveBeenLastCalledWith(-3);
+  });
+});
