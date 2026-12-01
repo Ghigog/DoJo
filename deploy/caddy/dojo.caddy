@@ -12,33 +12,6 @@ dojo.52.200.209.60.sslip.io {
 	header @notassets Cache-Control "no-cache"
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
 
-	# Only connect-src is set, so fonts, styles and scripts are unaffected. The Koofr
-	# relay below is same-origin, which is all the app needs.
-	header Content-Security-Policy "connect-src 'self'"
-
-	# Koofr relay: forward-only, stores and caches nothing, and is not an open proxy.
-	# Only GET to the three Koofr API paths the app uses is forwarded to app.koofr.net
-	# (the Authorization header passes through); cookies are stripped both ways and the
-	# upstream WWW-Authenticate is dropped so the browser never shows a login prompt.
-	# Every other /koofr/* request (other method or path) is a 404 and goes nowhere.
-	@koofr_allowed {
-		method GET
-		path /koofr/api/v2/mounts /koofr/api/v2/mounts/*/files/list /koofr/content/api/v2/mounts/*/files/get
-	}
-	handle @koofr_allowed {
-		uri strip_prefix /koofr
-		reverse_proxy https://app.koofr.net {
-			header_up Host app.koofr.net
-			header_up -Cookie
-			header_down -Set-Cookie
-			header_down -WWW-Authenticate
-			flush_interval -1
-		}
-	}
-	handle /koofr/* {
-		respond 404
-	}
-
 	# No client-side routing (single index.html, vite base './'), so file_server's
 	# plain 404 for unknown paths is correct: no index.html fallback on purpose.
 	file_server

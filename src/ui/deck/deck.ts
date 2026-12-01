@@ -13,6 +13,8 @@ export interface DeckOptions {
   player: DeckPlayer;
   /** Called on pointerdown anywhere in the deck, so the app can make it the active deck. */
   onActivate?: () => void;
+  /** When set, the zone shows a 'From cloud' button that calls this (the app opens the source sheet). */
+  onFromCloud?: () => void;
   /** Finds a track's BPM; defaults to web-audio-beat-detector. */
   analyse?: (buffer: AudioBuffer) => Promise<number | null>;
 }
@@ -27,6 +29,11 @@ export interface SyncPeer {
 export const ERROR_TEXT = "Couldn't read that file. Try an MP3, WAV or OGG.";
 export const NO_PEER_BPM_TEXT = "Load a track with a BPM on the other deck to sync.";
 export const TOO_FAR_TEXT = 'Tracks are too far apart in tempo to sync.';
+export const OFFLINE_TEXT = 'Offline';
+export const fetchingText = (source: string, percent: number | null) =>
+  `Fetching from ${source}...${percent === null ? '' : ` ${percent}%`}`;
+export const unreachableText = (source: string) =>
+  `Can't reach ${source}. Your local files still work.`;
 const PEAK_BUCKETS = 1200;
 
 export function formatTime(seconds: number): string {
@@ -55,7 +62,7 @@ function text(tag: string, className: string, content: string): HTMLElement {
 
 export const NUDGE_PERCENT = 3;
 
-export function createDeck({ id, player, onActivate, analyse = analyseBpm }: DeckOptions) {
+export function createDeck({ id, player, onActivate, onFromCloud, analyse = analyseBpm }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
   el.setAttribute('aria-label', `Deck ${id}`);
@@ -107,6 +114,25 @@ export function createDeck({ id, player, onActivate, analyse = analyseBpm }: Dec
     if (file) void loadFile(file);
   });
 
+  // From cloud: ghost button next to 'Choose a track'; 'Offline' and disabled without a connection.
+  const cloud = document.createElement('button');
+  cloud.type = 'button';
+  cloud.className = 'dojo-control dojo-button is-ghost dojo-deck-cloud';
+  cloud.dataset.tool = 'tempo';
+  const cloudLabel = text('span', 'dojo-button-label', 'From cloud');
+  cloud.append(cloudLabel);
+  cloud.hidden = !onFromCloud;
+  cloud.addEventListener('click', () => onFromCloud?.());
+  const renderOnline = () => {
+    const online = navigator.onLine !== false;
+    cloud.disabled = !online;
+    cloudLabel.textContent = online ? 'From cloud' : OFFLINE_TEXT;
+  };
+  renderOnline();
+  window.addEventListener('online', renderOnline);
+  window.addEventListener('offline', renderOnline);
+  el.classList.toggle('has-cloud', !!onFromCloud);
+
   // Drop zone (empty / error message)
   const message = document.createElement('p');
   message.className = 'dojo-deck-message';
@@ -117,7 +143,18 @@ export function createDeck({ id, player, onActivate, analyse = analyseBpm }: Dec
   arrow.innerHTML = DROP_ICON;
   const zone = document.createElement('div');
   zone.className = 'dojo-deck-zone';
-  zone.append(arrow, message, pick, input);
+  zone.append(arrow, message, pick, cloud, input);
+
+  // Remote download status: the current track keeps playing while this shows.
+  const remoteText = text('p', 'dojo-deck-remote-text', '');
+  const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void startRemote() });
+  retry.el.classList.add('is-ghost');
+  retry.el.hidden = true;
+  const remote = document.createElement('div');
+  remote.className = 'dojo-deck-remote';
+  remote.setAttribute('role', 'status');
+  remote.hidden = true;
+  remote.append(remoteText, retry.el);
 
   // Waveform
   const waveform = createWaveform({
@@ -250,7 +287,7 @@ export function createDeck({ id, player, onActivate, analyse = analyseBpm }: Dec
 
   const body = document.createElement('div');
   body.className = 'dojo-deck-body';
-  body.append(platter, zone, time, transport, syncNote, tempoRow);
+  body.append(platter, remote, zone, time, transport, syncNote, tempoRow);
 
   el.append(header, body);
 
@@ -285,7 +322,55 @@ export function createDeck({ id, player, onActivate, analyse = analyseBpm }: Dec
     });
   }
 
-  async function loadFile(file: File) {
+  let pending: AbortController | null = null;
+  let remoteJob: {
+    name: string;
+    download: (onProgress: (loaded: number, total: number | null) => void, signal: AbortSignal) => Promise<Blob>;
+    source: string;
+  } | null = null;
+
+  function cancelRemote() {
+    pending?.abort();
+    pending = null;
+    remoteJob = null;
+    remote.hidden = true;
+  }
+
+  async function startRemote() {
+    const job = remoteJob;
+    if (!job) return;
+    pending?.abort();
+    const ctl = new AbortController();
+    pending = ctl;
+    const show = (percent: number | null) => {
+      remoteText.textContent = fetchingText(job.source, percent);
+    };
+    remote.classList.remove('is-error');
+    retry.el.hidden = true;
+    remote.hidden = false;
+    show(null);
+    let blob: Blob;
+    try {
+      blob = await job.download((loaded, total) => {
+        if (pending !== ctl || !total) return;
+        show(Math.min(100, Math.floor((loaded / total) * 100)));
+      }, ctl.signal);
+    } catch {
+      if (pending !== ctl) return; // superseded: the newer pick owns the status
+      remoteText.textContent = unreachableText(job.source);
+      remote.classList.add('is-error');
+      retry.el.hidden = false;
+      return;
+    }
+    if (pending !== ctl) return;
+    pending = null;
+    remoteJob = null;
+    remote.hidden = true;
+    await loadFile(new File([blob], job.name), true);
+  }
+
+  async function loadFile(file: File, fromRemote = false) {
+    if (!fromRemote) cancelRemote();
     fileName = file.name;
     await player.load(file);
   }
@@ -397,6 +482,18 @@ export function createDeck({ id, player, onActivate, analyse = analyseBpm }: Dec
       unsubscribePeer = other.onChange(renderSync);
       renderSync();
     },
+    /**
+     * Downloads a remote track while the current one keeps playing, then loads it like a local
+     * file. A newer loadRemote, a local pick or a drop aborts and supersedes it.
+     */
+    loadRemote(
+      name: string,
+      download: (onProgress: (loaded: number, total: number | null) => void, signal: AbortSignal) => Promise<Blob>,
+      source = 'cloud',
+    ) {
+      remoteJob = { name, download, source };
+      return startRemote();
+    },
     /** Marks this deck as the one the keyboard shortcuts act on. */
     setActive(active: boolean) {
       el.toggleAttribute('data-active', active);
@@ -429,6 +526,9 @@ export function createDeck({ id, player, onActivate, analyse = analyseBpm }: Dec
     destroy() {
       unsubscribePeer();
       unsubscribe();
+      cancelRemote();
+      window.removeEventListener('online', renderOnline);
+      window.removeEventListener('offline', renderOnline);
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
     },
