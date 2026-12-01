@@ -1,40 +1,61 @@
 /* DoJo design tokens, defined once. Source of truth for meaning: DESIGN.md. */
 :root {
-  /* Colour */
-  --color-bg-sky-top: #bde9ff;
-  --color-bg-sky-bottom: #e9fbff;
-  --color-bg-sky: linear-gradient(180deg, var(--color-bg-sky-top), var(--color-bg-sky-bottom));
-  --color-glass: rgba(255, 255, 255, 0.35);
-  --color-glass-edge: rgba(255, 255, 255, 0.7);
-  --color-ink: #16324f;
-  --color-ink-soft: #4a6682;
-  --color-paper: #ffffff;
-  --color-tool-crossfader: #ff5c8a;
-  --color-tool-volume: #ffb020;
-  --color-tool-tempo: #2fbf71;
-  --color-tool-eq: #8a5cff;
-  --color-tool-eq-low: #6a35f0;
-  --color-tool-eq-mid: #8a5cff;
-  --color-tool-eq-high: #b79cff;
-  --color-tool-cue: #17b8e0;
-  --color-good: #2fbf71;
-  --color-warn: #ffb020;
-  --color-bad: #ff4d4d;
-  --color-star: #ffd43b;
+  /* Ground and ink */
+  --color-ground: #f1ece2;
+  --color-card: #fffdf8;
+  --color-ink: #111111;
+  --color-ink-soft: #5a5550;
+  --color-on-ink: #fffdf8;
+  --color-on-ink-soft: #cfc8bc;
+  --color-ink-faint: rgba(17, 17, 17, 0.28);
+
+  /* Tools: one colour, one tool. `--color-on-*` is the text colour that passes on it. */
+  --color-tool-crossfader: #ff3b1f;
+  --color-on-crossfader: var(--color-ink);
+  --color-tool-volume: #ffd000;
+  --color-on-volume: var(--color-ink);
+  --color-tool-tempo: #2340ff;
+  --color-on-tempo: var(--color-card);
+  --color-tool-eq: #ff5ca8;
+  --color-on-eq: var(--color-ink);
+  --color-tool-eq-low: var(--color-tool-eq);
+  --color-tool-eq-mid: var(--color-tool-eq);
+  --color-tool-eq-high: var(--color-tool-eq);
+  --color-tool-cue: #00b86b;
+  --color-on-cue: var(--color-ink);
+
+  /* Brand red shares the crossfader hue; it only marks identity (wordmark, deck letters, playhead). */
+  --color-brand: var(--color-tool-crossfader);
+
+  /* Status */
+  --color-good: #00b86b;
+  --color-warn: #ffd000;
+  --color-bad: #c21807;
+  --color-star: #ffd000;
+
+  /* Decoration */
+  --color-tape: rgba(255, 208, 0, 0.75);
+  --halftone: radial-gradient(var(--color-ink) 1.2px, transparent 1.6px) 0 0 / 9px 9px;
 
   /* Type */
-  --font-display: 'Nunito', system-ui, sans-serif;
-  --font-body: 'Nunito', system-ui, sans-serif;
+  --font-display: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
+  --font-body: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+  --stretch-display: 62%;
+  --stretch-title: 75%;
   --text-1: 12px;
-  --text-2: 14px;
+  --text-2: 13px;
   --text-3: 16px;
-  --text-4: 20px;
-  --text-5: 28px;
-  --text-6: 40px;
-  --line-body: 1.4;
-  --line-heading: 1.15;
+  --text-4: 18px;
+  --text-5: 24px;
+  --text-6: 28px;
+  --text-7: 40px;
+  --text-8: 88px;
+  --line-body: 1.35;
+  --line-heading: 0.9;
+  --tracking-label: 0.5px;
 
-  /* Spacing (4 px base) */
+  /* Spacing (8 px grid, 4 px half-step) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -44,19 +65,16 @@
   --space-7: 48px;
   --space-8: 64px;
 
-  /* Radii */
-  --radius-sm: 12px;
-  --radius-md: 20px;
-  --radius-lg: 32px;
+  /* Lines and corners: ink draws the structure; corners are square, controls that turn are round. */
+  --line-thin: 2px;
+  --line: 3px;
+  --line-rule: 4px;
   --radius-full: 9999px;
 
-  /* Glass */
-  --glass-blur: blur(20px) saturate(140%);
-  --glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 45%);
-
-  /* Shadows */
-  --shadow-panel: 0 8px 24px rgba(22, 50, 79, 0.15);
-  --shadow-gloss: inset 0 1px 0 var(--color-glass-edge);
+  /* Cut-paper shadows: hard offsets, never blur. */
+  --shadow-sm: 3px 3px 0 var(--color-ink);
+  --shadow-md: 5px 5px 0 var(--color-ink);
+  --shadow-lg: 8px 8px 0 var(--color-ink);
 
   /* Motion */
   --motion-fast: 120ms;
@@ -66,5 +84,5 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Focus */
-  --focus-ring: 3px solid var(--color-tool-cue);
+  --focus-ring: 3px solid var(--color-tool-tempo);
 }

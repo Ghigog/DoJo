@@ -1,8 +1,8 @@
-/* Paper cutout: flat fills, white edge, soft shadow. Deliberately not glass. */
+/* Paper cutout: flat fills, ink outline, hard offset shadow. Never a control. */
 .dojo-character {
-  width: clamp(120px, 40vw, 180px);
-  aspect-ratio: 120 / 140;
-  filter: drop-shadow(0 6px 8px rgba(22, 50, 79, 0.25));
+  width: clamp(110px, 30vw, 150px);
+  aspect-ratio: 160 / 180;
+  filter: drop-shadow(6px 6px 0 var(--color-ink));
   transform-origin: 50% 100%;
   will-change: transform;
   pointer-events: none;

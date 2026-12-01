@@ -54,12 +54,13 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     if (state === 'loading' || w === 0) return;
 
     const mid = h / 2;
-    const soft = color('--color-ink-soft');
-    const played = color('--color-tool-cue');
     const ink = color('--color-ink');
+    const faint = color('--color-ink-faint');
+    const cueColor = color('--color-tool-cue');
+    const playhead = color('--color-brand');
 
     if (!seekable() || peaks.length === 0) {
-      ctx.fillStyle = soft;
+      ctx.fillStyle = faint;
       ctx.fillRect(0, mid - 1, w, 2);
       return;
     }
@@ -72,27 +73,28 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       let peak = 0;
       for (let p = from; p < to && p < peaks.length; p++) peak = Math.max(peak, peaks[p]);
       const x = i * (BAR_WIDTH + BAR_GAP);
-      const barH = Math.max(2, peak * (h - 12));
-      ctx.fillStyle = x + BAR_WIDTH / 2 <= playX ? played : soft;
-      ctx.beginPath();
-      ctx.roundRect(x, mid - barH / 2, BAR_WIDTH, barH, BAR_WIDTH / 2);
-      ctx.fill();
+      const barH = Math.max(2, Math.round(peak * (h - 16)));
+      ctx.fillStyle = x + BAR_WIDTH / 2 <= playX ? ink : faint;
+      ctx.fillRect(x, Math.round(mid - barH / 2), BAR_WIDTH, barH);
     }
 
     if (cue !== null) {
       const cx = Math.round((cue / duration) * w);
-      ctx.fillStyle = played;
+      ctx.fillStyle = cueColor;
       ctx.fillRect(cx - 1, 0, 2, h);
-      ctx.beginPath(); // flag
-      ctx.moveTo(cx + 1, 0);
-      ctx.lineTo(cx + 13, 5);
-      ctx.lineTo(cx + 1, 10);
+      ctx.beginPath(); // flag, outlined in ink like every cutout
+      ctx.moveTo(cx - 8, 0);
+      ctx.lineTo(cx + 8, 0);
+      ctx.lineTo(cx, 12);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
 
-    ctx.fillStyle = ink;
-    ctx.fillRect(Math.round(playX) - 1, 0, 2, h);
+    ctx.fillStyle = playhead;
+    ctx.fillRect(Math.round(playX) - 2, 0, 4, h);
   }
 
   function syncAria() {

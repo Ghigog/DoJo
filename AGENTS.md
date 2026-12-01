@@ -13,16 +13,16 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 
 - Commands: `npm install`, `npm run dev` (dev server), `npm run build` (`tsc --noEmit && vite build`, output in `dist/`), `npm test` (Vitest, jsdom), `npm run lint` (ESLint flat config), `deploy/deploy.sh [--dry-run] [--skip-build]` (build and rsync `dist/` to Lightsail; needs `DOJO_DEPLOY_HOST`, `DOJO_DEPLOY_USER`, `DOJO_DEPLOY_PATH`).
 - Components are plain functions `createX(options) => { el: HTMLElement, ...methods }`. No UI framework.
-- Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource/nunito`); the app makes no network requests.
+- Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource-variable/archivo`, `@fontsource/space-mono`, imported once via `src/styles/fonts.ts`); the app makes no network requests.
 - Each component previews on its own Vite dev page, `src/ui/<name>/demo.html`, served by `npm run dev` at `/src/ui/<name>/demo.html`.
-- All runtime dependencies (`soundtouchjs`, `@fontsource/nunito`) are already installed; waveforms are a custom canvas.
-- `src/` — app code. `src/styles/tokens.css` holds the design tokens; `src/styles/global.css` the base styles and `.glass` panel; `src/main.ts` the entry.
+- All runtime dependencies (`soundtouchjs`, `web-audio-beat-detector` and the two font packages) are already installed; waveforms are a custom canvas.
+- `src/` — app code. `src/styles/tokens.css` holds the design tokens; `src/styles/global.css` the base styles, `.panel` card and `.panel-bar` header band; `src/styles/fonts.ts` the font imports; `src/main.ts` the entry.
 - When you add a main directory (e.g. `src/`, `tests/`), add it here with one representative file or function.
 - `src/ui/` — components, one folder each. `src/ui/waveform/waveform.ts` is `createWaveform({ label, onSeek })` (canvas waveform, role=slider); `peaks.ts` is the pure `computePeaks`.
 - `src/audio/` — Web Audio code. `src/audio/deck/deck.ts` is `createDeckPlayer(ctx, output)` (decode, play, pause, cue, seek, tempo via soundtouchjs); `cue.ts` is the pure cue state machine. `src/audio/mixer/mixer.ts` is `createMixer(ctx)` (per-deck 3-band EQ, volume, crossfader, master level); `context.ts` holds the shared AudioContext.
-- `src/ui/controls/` — glass controls kit. `createButton`, `createSlider`, `createKnob` from `index.ts` (import it once for `controls.css`). `src/ui/ui-sounds.ts` has `playBlip` and the persisted mute.
-- `src/ui/mixer/` — `createMixerPanel({ mixer })` in `mixer-panel.ts`: one glass panel with per-deck volume faders, 3-band EQ knobs and the crossfader.
-- `src/ui/deck/` — `createDeck({ id, player })` in `deck.ts`: glass deck panel (drop/pick a file, waveform, play/cue, tempo slider + Reset) driven by a `DeckPlayer`.
+- `src/ui/controls/` — paper-and-ink controls kit. `createButton`, `createSlider` (optional `ticks`), `createKnob` from `index.ts` (import it once for `controls.css`). `src/ui/ui-sounds.ts` has `playBlip` and the persisted mute.
+- `src/ui/mixer/` — `createMixerPanel({ mixer })` in `mixer-panel.ts`: one panel with per-deck volume faders, 3-band EQ knobs and the crossfader.
+- `src/ui/deck/` — `createDeck({ id, player })` in `deck.ts`: deck panel (drop/pick a file, waveform, play/cue, tempo slider + Reset) driven by a `DeckPlayer`.
 - `src/ui/character/` — `createCharacter({ getLevel, isPlaying })` in `character.ts`: decorative paper-cutout SVG that bobs to the level; `pose.ts` is the pure `poseForLevel` / `reducedPose`.
 - `src/app/` — page composition. `src/app/app.ts` is `createApp(root)`: two decks, mixer panel, character and the 'UI sounds' toggle; `unlock.ts` is `unlockOnFirstGesture`. Layout lives in `src/styles/layout.css` (desktop deck A | mixer | deck B; stacked on phones).
 - `src/audio/beat/` — `beat.ts`: `analyseBpm(buffer)` (web-audio-beat-detector `guess`) and the pure `syncTempoPercent(ownBpm, otherBpm, otherTempoPercent)` (±8%). Decks show BPM and a Sync button via `deck.setPeer(otherDeck)`.

@@ -25,7 +25,7 @@ Phase 1 uses Web Audio, SoundTouchJS and a custom canvas waveform. Beat detectio
 
 ## Visual style
 
-DoJo should feel like a game, not pro DJ software: flat, colorful paper-cutout characters on a clean, glossy, glassy Frutiger Aero interface with big, color-coded controls.
+DoJo should feel like a game, not pro DJ software: flat paper-cutout characters on a strict paper-and-ink interface: condensed grotesk type, hard cut-paper shadows and big controls in five flat tool colours. Colourful, urban, a little punk, mostly cute.
 
 ## Status
 

@@ -1,43 +1,115 @@
 /* Page layout. Body padding (global.css) already keeps everything inside the safe areas,
    with at least --space-4 from every edge, so no fader sits on a screen edge. */
+body::before {
+  /* Halftone dot field: print texture behind everything, never over a control. */
+  content: '';
+  position: fixed;
+  top: 120px;
+  right: -120px;
+  z-index: -1;
+  width: 520px;
+  height: 520px;
+  border-radius: var(--radius-full);
+  background: var(--halftone);
+  opacity: 0.12;
+  pointer-events: none;
+}
+
 #app {
   display: grid;
-  gap: var(--space-4);
-  max-width: 1400px;
+  gap: var(--space-6);
+  max-width: 1376px;
   margin: 0 auto;
   min-width: 0;
 }
 
 .app-header {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--line-rule) solid var(--color-ink);
 }
+.app-brand {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.app-mark {
+  padding: 2px 18px 0 14px;
+  background: var(--color-brand);
+  box-shadow: var(--shadow-md);
+  transform: skewX(-10deg);
+}
+.app-mark h1 {
+  transform: skewX(10deg);
+  font-size: clamp(52px, 9vw, var(--text-8));
+  letter-spacing: -1px;
+  color: var(--color-ink);
+}
+.app-subtitle {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+.app-sounds { padding: 0; width: 48px; }
 
 .app-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-6);
   align-items: start;
-  justify-items: center;
 }
-
-.app-stage > *,
-.app-middle > * {
-  min-width: 0;
-}
-
-.app-middle {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-4);
-  width: 100%;
-}
+.app-stage > * { min-width: 0; }
 
 /* Desktop: deck A | mixer | deck B. */
-@media (min-width: 1000px) {
+@media (min-width: 1100px) {
   .app-stage {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 420px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 360px) minmax(0, 1fr);
+    align-items: stretch;
   }
+}
+/* Tablet: decks side by side, mixer centred underneath. */
+@media (min-width: 760px) and (max-width: 1099px) {
+  .app-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-stage > .dojo-mixer { grid-column: 1 / -1; justify-self: center; max-width: 420px; }
+}
+
+.app-coach {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.app-coach .dojo-character { flex: 0 0 auto; }
+.app-tip {
+  position: relative;
+  max-width: 460px;
+  margin: 0 0 var(--space-7);
+  padding: var(--space-4) var(--space-5);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-4);
+  font-weight: 700;
+}
+/* Speech-bubble tail */
+.app-tip::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  bottom: 14px;
+  width: 18px;
+  height: 18px;
+  background: var(--color-card);
+  border-left: var(--line) solid var(--color-ink);
+  border-bottom: var(--line) solid var(--color-ink);
+  transform: rotate(45deg);
+}
+
+@media (max-width: 480px) {
+  .app-subtitle { display: none; }
+  .app-tip { font-size: var(--text-3); margin-bottom: var(--space-6); }
 }

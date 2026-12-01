@@ -8,7 +8,12 @@ import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
 import { unlockOnFirstGesture } from './unlock';
 
-/** Builds the trainer page into `root`: deck A | mixer | deck B, with the character beside the mixer. */
+const SOUND_ON_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
+const SOUND_OFF_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
+
+/** Builds the trainer page into `root`: deck A | mixer | deck B, with the coach and a tip underneath. */
 export function createApp(root: HTMLElement): void {
   const ctx = getAudioContext();
   initUiSounds(() => ctx);
@@ -31,34 +36,48 @@ export function createApp(root: HTMLElement): void {
 
   const muted = () => isUiSoundsMuted();
   const sounds = createButton({
-    label: 'UI sounds: on',
+    label: 'UI sounds',
+    icon: '♪',
     tool: 'volume',
     onPress: () => {
       setUiSoundsMuted(!muted());
       render();
     },
   });
-  sounds.el.setAttribute('aria-pressed', String(!muted()));
-  const label = sounds.el.querySelector('.dojo-button-label')!;
+  sounds.el.classList.add('app-sounds');
+  const soundsIcon = sounds.el.querySelector('.dojo-button-icon')!;
   function render() {
-    label.textContent = muted() ? 'UI sounds: off' : 'UI sounds: on';
+    soundsIcon.innerHTML = muted() ? SOUND_OFF_ICON : SOUND_ON_ICON;
     sounds.el.setAttribute('aria-pressed', String(!muted()));
   }
   render();
 
   const header = document.createElement('header');
   header.className = 'app-header';
+  const brand = document.createElement('div');
+  brand.className = 'app-brand';
+  const mark = document.createElement('div');
+  mark.className = 'app-mark';
   const title = document.createElement('h1');
   title.textContent = 'DoJo';
-  header.append(title, sounds.el);
-
-  const middle = document.createElement('div');
-  middle.className = 'app-middle';
-  middle.append(mixerPanel.el, character.el);
+  mark.append(title);
+  const subtitle = document.createElement('p');
+  subtitle.className = 'app-subtitle';
+  subtitle.innerHTML = 'DJ trainer<br>Free play';
+  brand.append(mark, subtitle);
+  header.append(brand, sounds.el);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';
-  stage.append(deckA.el, middle, deckB.el);
+  stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage);
+  const tip = document.createElement('p');
+  tip.className = 'app-tip';
+  tip.textContent = 'Drop a track on each deck. Then bring B in with the crossfader.';
+  const coach = document.createElement('aside');
+  coach.className = 'app-coach';
+  coach.setAttribute('aria-label', 'Coach');
+  coach.append(character.el, tip);
+
+  root.replaceChildren(header, stage, coach);
 }
