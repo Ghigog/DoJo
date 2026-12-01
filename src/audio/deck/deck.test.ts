@@ -100,4 +100,40 @@ describe('deck player', () => {
     await deck.load(audio);
     expect(deck.state).toBe('ready');
   });
+
+  it('play from cue jumps to the cue point and plays', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.seek(12);
+    deck.cueDown();
+    deck.cueUp();
+    deck.seek(40);
+    deck.playFromCue();
+    expect(deck.getPosition()).toBe(12);
+    expect(deck.state).toBe('playing');
+    expect(shifters[0].connected).toBe(true);
+  });
+
+  it('play from cue with no cue set plays from 0:00', async () => {
+    const { deck } = setup();
+    await deck.load(audio);
+    deck.seek(40);
+    deck.play();
+    deck.playFromCue();
+    expect(deck.getPosition()).toBe(0);
+    expect(deck.state).toBe('playing');
+  });
+
+  it('nudge multiplies the slider tempo and restores it exactly', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.setTempo(2);
+    deck.setNudge(3);
+    expect(shifters[0].tempo).toBeCloseTo(1.02 * 1.03);
+    deck.setTempo(8);
+    expect(shifters[0].tempo).toBeCloseTo(1.08 * 1.03);
+    deck.setTempo(2);
+    deck.setNudge(0);
+    expect(shifters[0].tempo).toBe(1.02);
+  });
 });
