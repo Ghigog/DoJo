@@ -1,0 +1,434 @@
+import { formatSize } from '../../cloud/listing';
+import {
+  SourceError,
+  type Credentials,
+  type Listing,
+  type MusicSource,
+  type SourceDescriptor,
+} from '../../cloud/source';
+import type { LastBrowsed } from '../../cloud/credentials';
+import { createButton } from '../controls';
+import { playBlip } from '../ui-sounds';
+import './source-sheet.css';
+
+/** One provider in the picker. Without `create` (or with `comingSoon`) it is shown disabled. */
+export interface SourceEntry {
+  descriptor: SourceDescriptor;
+  comingSoon?: boolean;
+  create?: (credentials: Credentials) => MusicSource;
+}
+
+/** Same shape as the exports of src/cloud/credentials.ts, so `import * as store` fits. */
+export interface SourceStore {
+  saveCredentials(sourceId: string, creds: Credentials, remember: boolean): void;
+  loadCredentials(sourceId: string): Credentials | null;
+  clearCredentials(sourceId: string): void;
+  saveLastBrowsed(sourceId: string, last: LastBrowsed): void;
+  loadLastBrowsed(sourceId: string): LastBrowsed | null;
+}
+
+export interface SourcePick {
+  sourceId: string;
+  name: string;
+  size: number;
+  mountId: string;
+  /** Port path of the file, as `MusicSource.download` expects it. */
+  path: string;
+  deckId: 'A' | 'B';
+}
+
+export interface SourceSheetOptions {
+  sources: SourceEntry[];
+  store: SourceStore;
+  onPick: (pick: SourcePick) => void;
+}
+
+export interface SourceSheet {
+  el: HTMLElement;
+  open(deckId: 'A' | 'B'): void;
+  close(): void;
+}
+
+let sheetCount = 0;
+
+const mountOf = (path: string): string => path.split('/')[1] ?? '';
+const parentOf = (path: string): string => {
+  const parts = path.split('/').filter(Boolean);
+  parts.pop();
+  return `/${parts.join('/')}`;
+};
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+export function createSourceSheet({ sources, store, onPick }: SourceSheetOptions): SourceSheet {
+  const titleId = `dojo-source-title-${sheetCount++}`;
+
+  const el = h('div', 'dojo-source');
+  el.hidden = true;
+  const card = h('section', 'panel dojo-source-card');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-labelledby', titleId);
+  const bar = h('header', 'panel-bar dojo-source-bar');
+  const title = h('h2', 'dojo-source-title');
+  title.id = titleId;
+  const barActions = h('div', 'dojo-source-actions');
+  bar.append(title, barActions);
+  const body = h('div', 'dojo-source-body');
+  card.append(bar, body);
+  el.append(card);
+
+  let opened = false;
+  let deckId: 'A' | 'B' = 'A';
+  let returnTo: HTMLElement | null = null;
+  let entry: SourceEntry | null = null;
+  let source: MusicSource | null = null;
+  /** Bumped on every view change so stale async results are dropped. */
+  let token = 0;
+
+  const deckName = () => `Deck ${deckId}`;
+
+  function setView(name: string, heading: string, actions: HTMLElement[] = []): void {
+    token++;
+    el.dataset.view = name;
+    title.textContent = heading;
+    barActions.replaceChildren(...actions);
+    body.replaceChildren();
+  }
+
+  function barButton(label: string, onPress: () => void) {
+    const b = createButton({ label, tool: 'crossfader', onPress });
+    b.el.classList.add('dojo-source-barbtn');
+    return b;
+  }
+
+  function rows(): HTMLButtonElement[] {
+    return [...body.querySelectorAll<HTMLButtonElement>('.dojo-source-row:not(:disabled)')];
+  }
+  function focusFirst(): void {
+    (rows()[0] ?? body.querySelector<HTMLElement>('input, button'))?.focus();
+  }
+
+  function makeRow(label: string, className: string, onActivate?: () => void): HTMLButtonElement {
+    const row = h('button', `dojo-source-row ${className}`);
+    row.type = 'button';
+    if (!onActivate) {
+      row.disabled = true;
+    } else {
+      row.addEventListener('click', onActivate);
+      row.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        onActivate();
+      });
+    }
+    row.setAttribute('aria-label', label);
+    return row;
+  }
+
+  // ---- Picker ----
+  function showPicker(): void {
+    entry = null;
+    source = null;
+    setView('picker', 'Choose a source', [barButton('Close', close).el]);
+    const list = h('ul', 'dojo-source-list');
+    for (const s of sources) {
+      const live = !!s.create && !s.comingSoon;
+      const row = makeRow(
+        live ? s.descriptor.displayName : `${s.descriptor.displayName}, coming soon`,
+        'dojo-source-pick',
+        live ? () => chooseSource(s) : undefined,
+      );
+      const icon = h('span', 'dojo-source-icon', s.descriptor.displayName.charAt(0).toUpperCase());
+      icon.dataset.icon = s.descriptor.icon;
+      icon.setAttribute('aria-hidden', 'true');
+      const name = h('span', 'dojo-source-name', s.descriptor.displayName);
+      row.append(icon, name);
+      if (!live) row.append(h('span', 'dojo-source-tag', 'Coming soon'));
+      const li = h('li');
+      li.append(row);
+      list.append(li);
+    }
+    body.append(list);
+    focusFirst();
+  }
+
+  async function chooseSource(s: SourceEntry): Promise<void> {
+    playBlip('press');
+    entry = s;
+    const saved = store.loadCredentials(s.descriptor.id);
+    if (!saved) return showConnect();
+    // Stored credentials: connect silently, fall back to the form on a wrong password.
+    const mine = ++token;
+    body.setAttribute('aria-busy', 'true');
+    try {
+      const next = s.create!(saved);
+      await next.connect();
+      if (mine !== token) return;
+      source = next;
+      void showBrowse();
+    } catch (err) {
+      if (mine !== token) return;
+      showConnect(err instanceof SourceError && err.kind === 'unreachable' ? err.message : undefined);
+    } finally {
+      body.removeAttribute('aria-busy');
+    }
+  }
+
+  // ---- Connect ----
+  function showConnect(initialError?: string): void {
+    const s = entry!;
+    const name = s.descriptor.displayName;
+    setView('connect', `Connect ${name}`, [barButton('Back', showPicker).el]);
+
+    const form = h('form', 'dojo-source-form');
+    form.noValidate = true;
+    const field = (label: string, type: string, autocomplete: string) => {
+      const wrap = h('label', 'dojo-source-field');
+      wrap.append(h('span', 'label', label));
+      const input = h('input', 'dojo-source-input');
+      input.type = type;
+      input.autocomplete = autocomplete as AutoFill;
+      input.spellcheck = false;
+      wrap.append(input);
+      form.append(wrap);
+      return input;
+    };
+    const email = field('Email', 'email', 'username');
+    const password = field('App password', 'password', 'current-password');
+    form.append(h('p', 'dojo-source-hint', `Use a dedicated app password; you can revoke it in ${name} anytime`));
+
+    const rememberWrap = h('label', 'dojo-source-remember');
+    const remember = h('input');
+    remember.type = 'checkbox';
+    remember.checked = false;
+    rememberWrap.append(remember, h('span', undefined, 'Remember on this device'));
+    form.append(rememberWrap);
+
+    const message = h('p', 'dojo-source-message');
+    message.setAttribute('role', 'alert');
+    const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void submit() });
+    retry.el.hidden = true;
+    const showMessage = (text: string, canRetry: boolean) => {
+      message.textContent = text;
+      retry.el.hidden = !canRetry;
+    };
+    if (initialError) showMessage(initialError, true);
+
+    let busy = false;
+    const connectBtn = createButton({ label: 'Connect', tool: 'cue', onPress: () => void submit() });
+
+    async function submit(): Promise<void> {
+      if (busy) return;
+      const creds = { email: email.value.trim(), password: password.value };
+      if (!creds.email || !creds.password) {
+        showMessage('Enter your email and app password', false);
+        return;
+      }
+      busy = true;
+      connectBtn.setDisabled(true);
+      showMessage('Connecting…', false);
+      const mine = token;
+      try {
+        const next = s.create!(creds);
+        await next.connect();
+        if (mine !== token) return;
+        store.saveCredentials(s.descriptor.id, creds, remember.checked);
+        source = next;
+        void showBrowse();
+      } catch (err) {
+        if (mine !== token) return;
+        if (err instanceof SourceError && err.kind === 'auth') showMessage(err.message, false);
+        else showMessage(err instanceof SourceError ? err.message : `Can't reach ${name}`, true);
+      } finally {
+        busy = false;
+        connectBtn.setDisabled(false);
+      }
+    }
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void submit();
+    });
+    form.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') {
+        e.preventDefault();
+        void submit();
+      }
+    });
+
+    const actions = h('div', 'dojo-source-formactions');
+    actions.append(connectBtn.el, retry.el);
+    body.append(form, message, actions);
+    email.focus();
+  }
+
+  // ---- Browse ----
+  const mountNames = new Map<string, string>();
+
+  async function showBrowse(startPath?: string): Promise<void> {
+    const s = entry!;
+    const id = s.descriptor.id;
+    const last = store.loadLastBrowsed(id);
+    const path = startPath ?? (last && last.path !== '/' ? last.path : '/');
+    await browseTo(path, true);
+  }
+
+  /** `root` is the shallowest path Up may reach: '/' or the only mount. */
+  let rootPath = '/';
+
+  async function browseTo(path: string, first = false, fromFolder = false): Promise<void> {
+    const s = entry!;
+    const src = source!;
+    const name = s.descriptor.displayName;
+    if (first) rootPath = '/';
+    setView('browse', `${name} -> ${deckName()}`);
+    const mine = token;
+
+    const up = barButton('Up', () => void browseTo(parentOf(path), false, true));
+    up.setDisabled(path === rootPath || path === '/');
+    const disconnect = barButton('Disconnect', () => {
+      store.clearCredentials(s.descriptor.id);
+      store.saveLastBrowsed(s.descriptor.id, { mountId: '', path: '/' });
+      source = null;
+      showConnect();
+    });
+    barActions.replaceChildren(up.el, disconnect.el);
+
+    const crumbs = h('nav', 'dojo-source-crumbs');
+    crumbs.setAttribute('aria-label', 'Folder path');
+    const segs = path.split('/').filter(Boolean);
+    crumbs.textContent = '/' + segs.map((seg, i) => (i === 0 ? (mountNames.get(seg) ?? seg) : seg)).join('/');
+    const status = h('p', 'dojo-source-status', 'Loading…');
+    body.append(crumbs, status);
+    body.setAttribute('aria-busy', 'true');
+    if (fromFolder) playBlip('press');
+
+    let listing: Listing;
+    try {
+      listing = await src.list(path);
+    } catch (err) {
+      if (mine !== token) return;
+      body.removeAttribute('aria-busy');
+      if (first && path !== '/') return browseTo('/', true); // last folder is gone: start over
+      status.textContent = err instanceof Error ? err.message : `Can't reach ${name}`;
+      status.setAttribute('role', 'alert');
+      const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void browseTo(path, first) });
+      body.append(retry.el);
+      return;
+    }
+    if (mine !== token) return;
+    body.removeAttribute('aria-busy');
+
+    if (path === '/') {
+      for (const f of listing.folders) mountNames.set(mountOf(f.path), f.name);
+      if (listing.folders.length === 1 && listing.files.length === 0) {
+        rootPath = listing.folders[0].path; // a single mount opens directly
+        return browseTo(rootPath, false);
+      }
+    }
+
+    store.saveLastBrowsed(s.descriptor.id, { mountId: mountOf(path), path });
+    status.remove();
+    const list = h('ul', 'dojo-source-list');
+    for (const f of listing.folders) {
+      const row = makeRow(`Folder ${f.name}`, 'dojo-source-folder', () => void browseTo(f.path, false, true));
+      row.append(h('span', 'dojo-source-glyph', '▸'), h('span', 'dojo-source-name', f.name));
+      const li = h('li');
+      li.append(row);
+      list.append(li);
+    }
+    for (const f of listing.files) {
+      const row = makeRow(`${f.name}, ${formatSize(f.size)}`, 'dojo-source-file', () => {
+        playBlip('press');
+        const pick: SourcePick = {
+          sourceId: s.descriptor.id,
+          name: f.name,
+          size: f.size,
+          mountId: mountOf(f.path),
+          path: f.path,
+          deckId,
+        };
+        close();
+        onPick(pick);
+      });
+      row.append(h('span', 'dojo-source-name', f.name), h('span', 'dojo-source-size', formatSize(f.size)));
+      const li = h('li');
+      li.append(row);
+      list.append(li);
+    }
+    if (!listing.folders.length && !listing.files.length) {
+      body.append(h('p', 'dojo-source-status', 'No folders or audio files here'));
+    }
+    body.append(list);
+    focusFirst();
+  }
+
+  // ---- Keyboard & lifecycle ----
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (el.dataset.view === 'picker') close();
+      else showPicker();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const list = rows();
+      if (!list.length) return;
+      e.preventDefault();
+      const i = list.indexOf(document.activeElement as HTMLButtonElement);
+      const next = e.key === 'ArrowDown' ? Math.min(list.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
+      list[next].focus();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusable = [...card.querySelectorAll<HTMLElement>('button:not(:disabled), input')].filter(
+        (n) => !n.hidden,
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target === el) close();
+  });
+
+  function open(id: 'A' | 'B'): void {
+    if (opened) return;
+    opened = true;
+    deckId = id;
+    returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    el.hidden = false;
+    playBlip('press');
+    showPicker();
+  }
+
+  function close(): void {
+    if (!opened) return;
+    opened = false;
+    token++;
+    el.hidden = true;
+    const target = returnTo;
+    returnTo = null;
+    if (target?.isConnected) target.focus();
+  }
+
+  return { el, open, close };
+}
