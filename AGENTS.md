@@ -4,7 +4,8 @@ DoJo is currently a nearly empty repository: there is no application code, build
 
 ## Where things are
 
-- `README.md` — project title only (`# DoJo`).
+- `README.md` — short product overview: pitch, phases, Phase 1 focus, planned tech stack, visual style, status.
+- `docs/` — documentation. Representative file: `docs/design-document.md`, the product and visual design document; follow it for look and feel.
 - `.github/workflows/formic-agent.yml` — the only workflow. It runs the Formic coding agent on `workflow_dispatch` and pushes work to a `formic-staging/` branch. Installed and replaced by Formic; don't edit by hand.
 - `AGENTS.md` — this file. `CLAUDE.md` just imports it (`@AGENTS.md`).
 
