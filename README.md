@@ -15,7 +15,7 @@ DoJo is a browser DJ app that starts as a private trainer for practicing with yo
 
 ## Planned tech stack
 
-Nothing below is built yet; this is the plan.
+Phase 1 uses Web Audio, SoundTouchJS and a custom canvas waveform. Beat detection and MIDI are still planned.
 
 - Web Audio API for decks, crossfader, and EQ
 - SoundTouchJS or Rubber Band (WebAssembly) for tempo change without pitch change
@@ -29,7 +29,7 @@ DoJo should feel like a game, not pro DJ software: flat, colorful paper-cutout c
 
 ## Status
 
-DoJo is at the design stage. There is no application code yet, so there is nothing to build or run.
+The Phase 1 MVP runs in the browser: two decks, mixer, EQ, crossfader, waveforms and the character. Run `npm install` then `npm run dev`. Beat sync, training modes and later phases are not built yet.
 
 ## More
 
