@@ -1,6 +1,6 @@
 # DESIGN.md: how DoJo looks and feels
 
-Every agent follows this when building anything a person sees. Source of truth for the mood is the product's design document, [docs/design-document.md](docs/design-document.md) ("Visual style" and "Gamified training"). The repository has no UI code, styles or tokens yet, so there is nothing to disagree with. The tokens below are **proposed** and are the first to be written down. When code arrives, define them once (suggested home: `src/styles/tokens.css`, CSS custom properties) and update this file to point at it. Where code and this file differ, this file wins until the person says otherwise.
+Every agent follows this when building anything a person sees. Source of truth for the mood is the product's design document, [docs/design-document.md](docs/design-document.md) ("Visual style" and "Gamified training"). The tokens are defined in code in [src/styles/tokens.css](src/styles/tokens.css) (CSS custom properties); that file is the source of the values, and the tables below describe the intent. Where code and this file differ, this file wins until the person says otherwise.
 
 ## The feeling
 
@@ -32,7 +32,7 @@ DoJo feels like a game, not pro DJ software: flat, colourful paper-cutout charac
 - No jargon walls, no sarcasm, no exclamation marks in errors. At most one exclamation mark per message.
 - Use these words consistently: **level**, **star**, **combo**, **free play**, **survival mode**, **deck**, **track** (not "song" in mixing UI; "song" only for the library and unlocks).
 
-## Colour tokens (proposed)
+## Colour tokens (values live in `src/styles/tokens.css`)
 
 Names are the contract; hex values are the starting palette. Use tokens only, never raw hex in components.
 

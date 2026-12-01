@@ -1,0 +1,43 @@
+/* Page layout. Body padding (global.css) already keeps everything inside the safe areas,
+   with at least --space-4 from every edge, so no fader sits on a screen edge. */
+#app {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 1400px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.app-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  justify-items: center;
+}
+
+.app-stage > *,
+.app-middle > * {
+  min-width: 0;
+}
+
+.app-middle {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+/* Desktop: deck A | mixer | deck B. */
+@media (min-width: 1000px) {
+  .app-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 420px) minmax(0, 1fr);
+  }
+}
