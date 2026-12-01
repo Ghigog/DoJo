@@ -25,3 +25,4 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 - `src/ui/deck/` — `createDeck({ id, player })` in `deck.ts`: glass deck panel (drop/pick a file, waveform, play/cue, tempo slider + Reset) driven by a `DeckPlayer`.
 - `src/ui/character/` — `createCharacter({ getLevel, isPlaying })` in `character.ts`: decorative paper-cutout SVG that bobs to the level; `pose.ts` is the pure `poseForLevel` / `reducedPose`.
 - `src/app/` — page composition. `src/app/app.ts` is `createApp(root)`: two decks, mixer panel, character and the 'UI sounds' toggle; `unlock.ts` is `unlockOnFirstGesture`. Layout lives in `src/styles/layout.css` (desktop deck A | mixer | deck B; stacked on phones).
+- `src/audio/beat/` — `beat.ts`: `analyseBpm(buffer)` (web-audio-beat-detector `guess`) and the pure `syncTempoPercent(ownBpm, otherBpm, otherTempoPercent)` (±8%). Decks show BPM and a Sync button via `deck.setPeer(otherDeck)`.

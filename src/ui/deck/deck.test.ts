@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
-import { createDeck, ERROR_TEXT } from './deck';
+import { describe, expect, it, vi } from "vitest";
+import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
+import { createDeck, ERROR_TEXT, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
-  let state: DeckState = 'empty';
+  let state: DeckState = "empty";
   const listeners = new Set<() => void>();
   const set = (s: DeckState) => {
     state = s;
@@ -11,12 +11,12 @@ function fakePlayer(failLoad = false) {
   };
   const player = {
     load: vi.fn(async () => {
-      set('loading');
+      set("loading");
       await Promise.resolve();
-      set(failLoad ? 'error' : 'ready');
+      set(failLoad ? "error" : "ready");
     }),
-    play: vi.fn(() => set('playing')),
-    pause: vi.fn(() => set('ready')),
+    play: vi.fn(() => set("playing")),
+    pause: vi.fn(() => set("ready")),
     cueDown: vi.fn(),
     cueUp: vi.fn(),
     seek: vi.fn(),
@@ -33,84 +33,162 @@ function fakePlayer(failLoad = false) {
   return { player, set };
 }
 
-const file = (name: string) => new File(['x'], name);
+const file = (name: string) => new File(["x"], name);
 function drop(el: HTMLElement, f: File) {
-  const e = new Event('drop', { bubbles: true, cancelable: true });
-  Object.defineProperty(e, 'dataTransfer', { value: { files: [f] } });
+  const e = new Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(e, "dataTransfer", { value: { files: [f] } });
   el.dispatchEvent(e);
 }
 
-describe('deck', () => {
-  it('starts empty with a drop prompt and a file picker for audio', () => {
+describe("deck", () => {
+  it("starts empty with a drop prompt and a file picker for audio", () => {
     const { player } = fakePlayer();
-    const { el } = createDeck({ id: 'A', player });
-    expect(el.textContent).toContain('Drop a track here');
-    expect(el.textContent).toContain('Choose a track');
-    expect(el.querySelector<HTMLInputElement>('input[type=file]')!.accept).toBe('audio/*');
-    expect(el.querySelector<HTMLButtonElement>('.dojo-deck-play')!.disabled).toBe(true);
+    const { el } = createDeck({ id: "A", player });
+    expect(el.textContent).toContain("Drop a track here");
+    expect(el.textContent).toContain("Choose a track");
+    expect(el.querySelector<HTMLInputElement>("input[type=file]")!.accept).toBe(
+      "audio/*",
+    );
+    expect(
+      el.querySelector<HTMLButtonElement>(".dojo-deck-play")!.disabled,
+    ).toBe(true);
   });
 
-  it('highlights on drag-over and loads a dropped file: loading, then ready with name', async () => {
+  it("highlights on drag-over and loads a dropped file: loading, then ready with name", async () => {
     const { player } = fakePlayer();
-    const { el } = createDeck({ id: 'A', player });
-    el.dispatchEvent(new Event('dragover', { cancelable: true }));
-    expect(el.classList.contains('is-dragover')).toBe(true);
-    drop(el, file('song.mp3'));
-    expect(el.classList.contains('is-dragover')).toBe(false);
-    expect(el.dataset.state).toBe('loading');
-    expect(el.textContent).toContain('Reading your track…');
-    await vi.waitFor(() => expect(el.dataset.state).toBe('ready'));
-    expect(el.textContent).toContain('song.mp3');
-    expect(el.querySelector<HTMLButtonElement>('.dojo-deck-play')!.disabled).toBe(false);
+    const { el } = createDeck({ id: "A", player });
+    el.dispatchEvent(new Event("dragover", { cancelable: true }));
+    expect(el.classList.contains("is-dragover")).toBe(true);
+    drop(el, file("song.mp3"));
+    expect(el.classList.contains("is-dragover")).toBe(false);
+    expect(el.dataset.state).toBe("loading");
+    expect(el.textContent).toContain("Reading your track…");
+    await vi.waitFor(() => expect(el.dataset.state).toBe("ready"));
+    expect(el.textContent).toContain("song.mp3");
+    expect(
+      el.querySelector<HTMLButtonElement>(".dojo-deck-play")!.disabled,
+    ).toBe(false);
   });
 
-  it('shows the error text, keeps the picker, and loads the next file', async () => {
+  it("shows the error text, keeps the picker, and loads the next file", async () => {
     const { player } = fakePlayer(true);
-    const { el } = createDeck({ id: 'A', player });
-    drop(el, file('notes.txt'));
-    await vi.waitFor(() => expect(el.dataset.state).toBe('error'));
+    const { el } = createDeck({ id: "A", player });
+    drop(el, file("notes.txt"));
+    await vi.waitFor(() => expect(el.dataset.state).toBe("error"));
     expect(el.textContent).toContain(ERROR_TEXT);
-    expect(el.querySelector('.dojo-deck-pick')).not.toBeNull();
-    expect(el.querySelector<HTMLElement>('.dojo-deck-zone')!.hidden).toBe(false);
-    drop(el, file('a.mp3'));
+    expect(el.querySelector(".dojo-deck-pick")).not.toBeNull();
+    expect(el.querySelector<HTMLElement>(".dojo-deck-zone")!.hidden).toBe(
+      false,
+    );
+    drop(el, file("a.mp3"));
     expect(player.load).toHaveBeenCalledTimes(2);
   });
 
-  it('plays, pauses and holds cue', () => {
+  it("plays, pauses and holds cue", () => {
     const { player, set } = fakePlayer();
-    const { el } = createDeck({ id: 'A', player });
-    set('ready');
-    const playBtn = el.querySelector<HTMLButtonElement>('.dojo-deck-play')!;
-    const down = () => playBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const { el } = createDeck({ id: "A", player });
+    set("ready");
+    const playBtn = el.querySelector<HTMLButtonElement>(".dojo-deck-play")!;
+    const down = () =>
+      playBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     down();
     expect(player.play).toHaveBeenCalled();
-    expect(playBtn.getAttribute('aria-label')).toBe('Pause');
-    playBtn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    expect(playBtn.getAttribute("aria-label")).toBe("Pause");
+    playBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     down();
     expect(player.pause).toHaveBeenCalled();
 
-    const cue = el.querySelector<HTMLButtonElement>('.dojo-deck-cue')!;
-    cue.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    const cue = el.querySelector<HTMLButtonElement>(".dojo-deck-cue")!;
+    cue.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
     expect(player.cueDown).toHaveBeenCalled();
-    cue.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    cue.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
     expect(player.cueUp).toHaveBeenCalled();
   });
 
-  it('sets tempo from the slider and Reset springs it back to 0.0%', () => {
+  it("sets tempo from the slider and Reset springs it back to 0.0%", () => {
     const { player, set } = fakePlayer();
-    const { el } = createDeck({ id: 'A', player });
-    set('playing');
-    const slider = el.querySelector<HTMLInputElement>('input[type=range]')!;
-    expect([slider.min, slider.max, slider.step]).toEqual(['-8', '8', '0.1']);
-    slider.value = '8';
-    slider.dispatchEvent(new Event('input'));
+    const { el } = createDeck({ id: "A", player });
+    set("playing");
+    const slider = el.querySelector<HTMLInputElement>("input[type=range]")!;
+    expect([slider.min, slider.max, slider.step]).toEqual(["-8", "8", "0.1"]);
+    slider.value = "8";
+    slider.dispatchEvent(new Event("input"));
     expect(player.setTempo).toHaveBeenLastCalledWith(8);
-    expect(el.querySelector('.dojo-deck-tempo-value')!.textContent).toBe('+8.0%');
-    el.querySelector<HTMLButtonElement>('[aria-label="Reset deck A tempo"]')!.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true }),
+    expect(el.querySelector(".dojo-deck-tempo-value")!.textContent).toBe(
+      "+8.0%",
     );
+    el.querySelector<HTMLButtonElement>(
+      '[aria-label="Reset deck A tempo"]',
+    )!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     expect(player.setTempo).toHaveBeenLastCalledWith(0);
-    expect(slider.value).toBe('0');
-    expect(el.querySelector('.dojo-deck-tempo-value')!.textContent).toBe('0.0%');
+    expect(slider.value).toBe("0");
+    expect(el.querySelector(".dojo-deck-tempo-value")!.textContent).toBe(
+      "0.0%",
+    );
+  });
+});
+
+describe("deck sync", () => {
+  async function pair(bpmA: number, bpmB: number) {
+    const a = fakePlayer();
+    const b = fakePlayer();
+    const buf = (n: number) =>
+      ({ numberOfChannels: 0, duration: 1, n }) as unknown as AudioBuffer;
+    const bufA = buf(1);
+    const bufB = buf(2);
+    (a.player as unknown as { getBuffer: () => AudioBuffer }).getBuffer = () =>
+      bufA;
+    (b.player as unknown as { getBuffer: () => AudioBuffer }).getBuffer = () =>
+      bufB;
+    const deckA = createDeck({
+      id: "A",
+      player: a.player,
+      analyse: async () => bpmA,
+    });
+    const deckB = createDeck({
+      id: "B",
+      player: b.player,
+      analyse: async () => bpmB,
+    });
+    deckA.setPeer(deckB);
+    deckB.setPeer(deckA);
+    return { a, b, deckA, deckB };
+  }
+  const press = (b: HTMLElement) =>
+    b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const syncBtn = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>(".dojo-deck-sync button")!;
+
+  it("is disabled with a reason until the other deck has a BPM", async () => {
+    const { b, deckB } = await pair(120, 124);
+    b.set("ready");
+    await flush();
+    expect(syncBtn(deckB.el).disabled).toBe(true);
+    expect(deckB.el.textContent).toContain(NO_PEER_BPM_TEXT);
+  });
+
+  it("syncs deck B to deck A and shows the matched BPM", async () => {
+    const { a, b, deckB } = await pair(120, 124);
+    a.set("ready");
+    b.set("ready");
+    await flush();
+    press(syncBtn(deckB.el));
+    expect(b.player.setTempo).toHaveBeenCalledWith(-3.2);
+    expect(deckB.el.querySelector(".dojo-deck-bpm")!.textContent).toBe(
+      "120 BPM",
+    );
+  });
+
+  it("stops at 8% and says the tracks are too far apart", async () => {
+    const { a, b, deckB } = await pair(100, 130);
+    a.set("ready");
+    b.set("ready");
+    await flush();
+    press(syncBtn(deckB.el));
+    expect(b.player.setTempo).toHaveBeenCalledWith(-8);
+    expect(deckB.el.textContent).toContain(TOO_FAR_TEXT);
   });
 });
