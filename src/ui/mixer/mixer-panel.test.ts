@@ -12,9 +12,9 @@ function setup() {
     setCrossfader: vi.fn(),
     getLevel: () => 0,
   };
-  const { el } = createMixerPanel({ mixer });
+  const { el, crossfader } = createMixerPanel({ mixer });
   const find = (label: string) => el.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
-  return { channels, mixer, el, find };
+  return { channels, mixer, el, find, crossfader };
 }
 const key = (el: HTMLElement, k: string) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -61,5 +61,29 @@ describe('mixer panel', () => {
     expect(tools('eq-low') + tools('eq-mid') + tools('eq-high')).toBe(6);
     const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck')].map((n) => n.textContent);
     expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Low', 'Mid', 'High', 'Volume', 'Crossfader']));
+  });
+
+  it('turns an EQ knob by 0.10 per wheel notch', () => {
+    const { channels, find } = setup();
+    const knob = find('Deck A Mid');
+    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+    expect(knob.getAttribute('aria-valuetext')).toBe('0.10');
+    expect(channels.A.setEq).toHaveBeenLastCalledWith('mid', 0.1);
+  });
+
+  it('sets the crossfader from code and centres it', () => {
+    const { mixer, find, crossfader, el } = setup();
+    crossfader.setValue(0.6);
+    expect(mixer.setCrossfader).toHaveBeenLastCalledWith(0.6);
+    expect(crossfader.getValue()).toBe(0.6);
+    crossfader.setValue(-0.6);
+    expect(find('Crossfader').getAttribute('aria-valuetext')).toBe('A 60%');
+    crossfader.centre();
+    expect(find('Crossfader').getAttribute('aria-valuetext')).toBe('Centre');
+    expect(mixer.setCrossfader).toHaveBeenLastCalledWith(0);
+    crossfader.setHeld(true);
+    expect(el.querySelector('[data-tool="crossfader"]')!.classList.contains('is-dragging')).toBe(true);
+    crossfader.setHeld(false);
+    expect(el.querySelector('[data-tool="crossfader"]')!.classList.contains('is-dragging')).toBe(false);
   });
 });
