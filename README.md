@@ -55,20 +55,25 @@ deploy/deploy.sh --skip-build  # reuse the existing dist/
 
 Files are uploaded with `--delay-updates`, so visitors never see an `index.html` that points at assets not yet uploaded.
 
-**One-time nginx setup on the box:**
+DoJo shares the Lightsail box with Formic (`52-200-209-60.sslip.io`) and FUM (`fum.52.200.209.60.sslip.io`). [sslip.io](https://sslip.io) resolves any name ending in the box's IP to that IP, so each app gets its own host name with no DNS setup, and nginx picks the app by `server_name`.
+
+**One-time setup on the box:**
 
 ```sh
-# edit server_name and root in deploy/nginx/dojo.conf first
+sudo mkdir -p /var/www/dojo && sudo chown "$USER" /var/www/dojo
 sudo cp deploy/nginx/dojo.conf /etc/nginx/sites-available/dojo
 sudo ln -s /etc/nginx/sites-available/dojo /etc/nginx/sites-enabled/dojo
 sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d dojo.52.200.209.60.sslip.io   # HTTPS, as for Formic and FUM
 ```
+
+Then deploy from your machine with `DOJO_DEPLOY_HOST=52.200.209.60`, `DOJO_DEPLOY_PATH=/var/www/dojo` and your SSH user (`ubuntu` on a default Lightsail Ubuntu image).
 
 The snippet maps `.wasm` to `application/wasm` and `.mjs` to `text/javascript`, caches `assets/` (content-hashed) for a year as immutable, serves `index.html` with `no-cache`, gzips js/css/svg/wasm, and returns 404 for unknown paths (the app has no client-side routing, so there is no `index.html` fallback).
 
 **Roll back:** check out the previous commit and run `deploy/deploy.sh` again.
 
-**Served at:** `http://<server_name>/` (placeholder: fill in the real URL once the host name is known).
+**Served at:** https://dojo.52.200.209.60.sslip.io/
 
 ## More
 

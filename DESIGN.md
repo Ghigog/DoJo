@@ -9,12 +9,12 @@ DoJo feels like a game, not pro DJ software, and not a toy: colourful, urban, a 
 ### Principles
 
 1. **Structure is ink; personality is cutouts.**
-   Everything you touch sits on square paper cards with a 3 px ink border and a hard offset shadow (no blur, no gloss, no gradient washes). Characters, stickers, tape and halftone are the only playful layer, and they never carry a control.
+   Everything you touch sits on square paper cards with a 3 px ink border and a hard offset shadow (no blur, no gloss, no gradient washes). Characters, stickers and halftone are the only playful layer, and they never carry a control.
    *Example:* the coach stands beside the tip bubble under the decks, never inside a panel.
 2. **One colour, one tool.**
    Crossfader red, volume yellow, tempo blue, EQ pink, cue/transport green. Each tool owns its colour everywhere it appears; decks and chrome stay ink and paper. Brand red (the crossfader hue) also marks identity only: the wordmark, the deck letters and the playhead. Hit targets are at least 44 px.
 3. **Controls never tilt.**
-   Faders, knobs and buttons are straight and calm. Stickers, tape, grades and the coach may rotate a few degrees.
+   Faders, knobs and buttons are straight and calm. Stickers, grades and the coach may rotate a few degrees.
 4. **Numbers are mono.**
    BPM, time, tempo and scores use the mono face so readouts never jitter.
 5. **The game always tells you how you're doing.**
@@ -49,7 +49,7 @@ Names are the contract; hex values are the starting palette. Use tokens only, ne
 | `--color-tool-cue` | `#00B86B` | Play, pause, cue, cue marker |
 | `--color-on-*` | ink, or card on tempo blue | Text and stripes on a tool colour; each pair passes 4.5:1 |
 | `--color-good` / `--color-warn` / `--color-bad` / `--color-star` | `#00B86B` / `#FFD000` / `#C21807` / `#FFD000` | Status; `--color-bad` is dark enough for error text on paper |
-| `--color-tape`, `--halftone` | | Decoration only |
+| `--halftone` | | Decoration only |
 
 Characters use the same flat tool hues plus card white, outlined in ink. Never rely on colour alone: pair it with an icon or label for state.
 
@@ -99,7 +99,7 @@ Every component defines all of these; a component missing one is not done.
 | One colour per tool, reused everywhere | Reuse a tool colour for decoration (brand red is the one named exception) |
 | Condensed uppercase headings, mono numbers | Rounded "friendly" type, a third typeface |
 | Flat paper-cutout characters outlined in ink | Gradients, 3D or realistic shading on characters |
-| Tilt stickers, tape and the coach | Tilt a control |
+| Tilt stickers and the coach | Tilt a control |
 | "Nice! Bass swap landed on the phrase." | "Error: invalid transition" |
 | Show a skeleton and a message while a track loads | Leave a blank deck or a spinner alone |
 | Use tokens (`--space-4`, `--line`, `--shadow-md`) | Raw hex, px values or one-off fonts |

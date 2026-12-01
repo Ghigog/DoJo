@@ -69,7 +69,7 @@ The first build is a browser DJ app focused on training, since most DJ apps are 
 The app should feel like a game, not pro DJ software: colorful 2D paper cutouts on a clean, strict paper-and-ink interface. Colorful, urban, a little punk, but mostly cute.
 
 - **Characters and world:** flat 2D cutout look, like characters made of paper, inspired by the papercut feel of rhythm games such as PaRappa the Rapper. All characters and art are original.
-- **Interface:** print and poster design, after the Russian constructivist and Swiss schools. Paper ground, ink lines, hard cut-paper shadows, square cards, condensed grotesk type, mono numbers, one flat colour per tool. Tape, stickers and halftone carry the street energy.
+- **Interface:** print and poster design, after the Russian constructivist and Swiss schools. Paper ground, ink lines, hard cut-paper shadows, square cards, condensed grotesk type, mono numbers, one flat colour per tool. Stickers and halftone carry the street energy.
 - **Clarity first:** controls are big, clearly separated, and color-coded so each tool is easy to spot at a glance.
 - **Fun in the details:** bouncy animations, characters reacting to the music, playful sounds on button presses.
 - **Two layers:** the cutout characters bring personality; the paper-and-ink interface keeps controls clean and readable.

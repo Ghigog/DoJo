@@ -5,20 +5,6 @@
   min-width: 0;
   transition: box-shadow var(--motion-base) var(--ease-out);
 }
-/* A strip of tape holding the card down. */
-.dojo-deck::before {
-  content: '';
-  position: absolute;
-  top: -14px;
-  left: 42%;
-  z-index: 1;
-  width: 96px;
-  height: 26px;
-  background: var(--color-tape);
-  transform: rotate(-6deg);
-  pointer-events: none;
-}
-.dojo-deck[data-deck='B']::before { left: 30%; transform: rotate(5deg); }
 .dojo-deck.is-dragover { box-shadow: var(--shadow-lg), 0 0 0 6px var(--color-tool-cue); }
 
 /* Bar */
