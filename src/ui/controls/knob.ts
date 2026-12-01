@@ -104,6 +104,12 @@ export function createKnob(options: KnobOptions): RangeControl {
   onDoubleActivate(el, () => {
     if (!disabled) reset();
   });
+  // Right-click resets, like double-click; no browser menu over an enabled knob.
+  el.addEventListener('contextmenu', (e) => {
+    if (disabled) return;
+    e.preventDefault();
+    reset();
+  });
 
   return {
     el,

@@ -96,6 +96,7 @@
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 .is-dragging > .dojo-bubble,
+.is-wheeling > .dojo-bubble,
 .dojo-slider:has(input:focus-visible) > .dojo-bubble,
 .dojo-knob:focus-visible > .dojo-bubble { opacity: 1; }
 
