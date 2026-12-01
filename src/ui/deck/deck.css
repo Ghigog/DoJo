@@ -211,3 +211,59 @@
   .dojo-deck-zone { padding: var(--space-1) var(--space-3); grid-auto-flow: column; justify-content: center; }
   .dojo-deck-arrow { display: none; }
 }
+
+/* Phones: the body is a grid so the deck fits 100dvh at 360x740 with 44px targets.
+   Row 1 is the waveform (or the drop zone when empty) and takes the spare height; then
+   play / cue / sync note / sync in one row; then the tempo row. 'Change track' moves up
+   into the deck bar once a track is loaded. */
+@media (max-width: 759px) {
+  .dojo-deck-header { min-height: 44px; }
+  .dojo-deck-title { flex-basis: 44px; }
+  .dojo-deck-body {
+    display: grid;
+    grid-template-columns: 56px 56px minmax(0, 1fr) auto;
+    grid-template-rows: minmax(36px, 1fr) auto auto;
+    align-items: center;
+    column-gap: var(--space-2);
+    row-gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+  .dojo-deck-stage,
+  .dojo-deck-zone,
+  .dojo-deck-tempo { grid-column: 1 / -1; }
+  .dojo-deck-stage { align-self: stretch; display: grid; }
+  .dojo-deck-stage .waveform { height: 100%; min-height: 36px; }
+  .dojo-deck[data-state='empty'] .dojo-deck-stage,
+  .dojo-deck[data-state='error'] .dojo-deck-stage { display: none; }
+  .dojo-deck-zone { align-self: stretch; padding: 0 var(--space-3); }
+  .dojo-deck-transport { display: contents; }
+  .dojo-deck-play { order: 1; }
+  .dojo-deck-cue { order: 2; }
+  .dojo-deck-sync-note { order: 3; grid-column: 3; align-self: center; font-size: var(--text-1); line-height: 1.2; }
+  .dojo-deck-sync { order: 4; grid-column: 4; margin: 0; }
+  .dojo-deck-tempo { order: 5; }
+  .dojo-deck-sync .dojo-button { min-height: 44px; padding: 0 var(--space-3); }
+
+  /* Loaded: 'Change track' sits in the deck bar, right of the BPM. */
+  .dojo-deck[data-state='ready'] .dojo-deck-zone,
+  .dojo-deck[data-state='playing'] .dojo-deck-zone {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0;
+  }
+  .dojo-deck[data-state='ready'] .dojo-deck-pick,
+  .dojo-deck[data-state='playing'] .dojo-deck-pick {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 var(--space-2);
+    border-width: 0 0 0 var(--line-thin);
+    font-size: var(--text-1);
+  }
+  .dojo-deck[data-state='ready'] .dojo-deck-header,
+  .dojo-deck[data-state='playing'] .dojo-deck-header { padding-right: 96px; }
+}

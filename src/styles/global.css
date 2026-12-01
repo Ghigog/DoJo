@@ -88,3 +88,11 @@ output,
     scroll-behavior: auto !important;
   }
 }
+
+/* Phone portrait is short on height: keep the side margin, trim top and bottom. */
+@media (max-width: 759px) {
+  body {
+    padding-top: max(var(--space-2), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  }
+}
