@@ -21,6 +21,8 @@ export function createApp(root: HTMLElement): void {
   };
   const deckA = createDeck({ id: 'A', player: players.A });
   const deckB = createDeck({ id: 'B', player: players.B });
+  deckA.setPeer(deckB);
+  deckB.setPeer(deckA);
   const mixerPanel = createMixerPanel({ mixer });
   const character = createCharacter({
     getLevel: () => mixer.getLevel(),

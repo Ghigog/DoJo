@@ -1,4 +1,6 @@
 import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
+import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/beat';
+import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { createButton, createSlider } from '../controls';
 import { computePeaks } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
@@ -7,9 +9,20 @@ import './deck.css';
 export interface DeckOptions {
   id: 'A' | 'B';
   player: DeckPlayer;
+  /** Finds a track's BPM; defaults to web-audio-beat-detector. */
+  analyse?: (buffer: AudioBuffer) => Promise<number | null>;
+}
+
+/** What a deck needs to know about the other deck to sync to it. */
+export interface SyncPeer {
+  getBpm(): number | null;
+  getTempoPercent(): number;
+  onChange(listener: () => void): () => void;
 }
 
 export const ERROR_TEXT = "Couldn't read that file. Try an MP3, WAV or OGG.";
+export const NO_PEER_BPM_TEXT = "Load a track with a BPM on the other deck to sync.";
+export const TOO_FAR_TEXT = 'Tracks are too far apart in tempo to sync.';
 const PEAK_BUCKETS = 1200;
 
 export function formatTime(seconds: number): string {
@@ -29,7 +42,7 @@ function text(tag: string, className: string, content: string): HTMLElement {
   return node;
 }
 
-export function createDeck({ id, player }: DeckOptions) {
+export function createDeck({ id, player, analyse = analyseBpm }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'glass dojo-deck';
   el.setAttribute('aria-label', `Deck ${id}`);
@@ -38,6 +51,14 @@ export function createDeck({ id, player }: DeckOptions) {
   let fileName = '';
   let peaksFor: AudioBuffer | null = null;
   let frame = 0;
+  let bpm: number | null = null;
+  let bpmFor: AudioBuffer | null = null;
+  let tempoPercent = 0;
+  let peer: SyncPeer | null = null;
+  let unsubscribePeer = () => {};
+  let tooFar = false;
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((l) => l());
 
   // Header: deck letter, track name, time
   const title = text('h2', 'dojo-deck-title', id);
@@ -114,6 +135,10 @@ export function createDeck({ id, player }: DeckOptions) {
   const applyTempo = (percent: number) => {
     player.setTempo(percent);
     tempoReadout.textContent = formatTempo(percent);
+    tempoPercent = percent;
+    tooFar = false;
+    renderSync();
+    notify();
   };
   const tempo = createSlider({
     label: `Deck ${id} tempo`,
@@ -140,7 +165,62 @@ export function createDeck({ id, player }: DeckOptions) {
   tempoRow.className = 'dojo-deck-tempo';
   tempoRow.append(tempo.el, tempoReadout, reset.el);
 
-  el.append(header, stage, zone, transport, tempoRow);
+  // Beat sync
+  const bpmReadout = text('output', 'dojo-deck-bpm', '');
+  const syncButton = createButton({
+    label: 'Sync',
+    tool: 'tempo',
+    onPress: () => {
+      const own = bpm;
+      const other = peer?.getBpm() ?? null;
+      if (!own || !other || !peer) return;
+      const args = [own, other, peer.getTempoPercent()] as const;
+      const target = Math.round(syncTempoPercent(...args) * 10) / 10;
+      tempo.setValue(target);
+      applyTempo(target);
+      tooFar = Math.abs(rawSyncPercent(...args)) > MAX_TEMPO_PERCENT;
+      renderSync();
+    },
+  });
+  syncButton.el.setAttribute('aria-label', `Sync deck ${id} to the other deck`);
+  const syncNote = text('p', 'dojo-deck-sync-note', '');
+  syncNote.setAttribute('role', 'status');
+  const syncRow = document.createElement('div');
+  syncRow.className = 'dojo-deck-sync';
+  syncRow.append(bpmReadout, syncButton.el, syncNote);
+
+  el.append(header, stage, zone, transport, tempoRow, syncRow);
+
+  function renderSync() {
+    bpmReadout.textContent = bpm ? `${Math.round(bpm * (1 + tempoPercent / 100))} BPM` : '– BPM';
+    const canSync = !!bpm && !!peer?.getBpm();
+    syncButton.setDisabled(!canSync);
+    const reason = !bpm
+      ? 'No BPM found for this track.'
+      : !peer?.getBpm()
+        ? NO_PEER_BPM_TEXT
+        : '';
+    syncNote.textContent = tooFar ? TOO_FAR_TEXT : reason;
+    syncNote.classList.toggle('is-warn', tooFar);
+    if (reason && !canSync) syncButton.el.title = reason;
+    else syncButton.el.removeAttribute('title');
+  }
+
+  function detectBpm(buffer: AudioBuffer | null) {
+    if (buffer === bpmFor) return;
+    bpmFor = buffer;
+    bpm = null;
+    tooFar = false;
+    renderSync();
+    notify();
+    if (!buffer) return;
+    void analyse(buffer).then((found) => {
+      if (bpmFor !== buffer) return; // a newer track replaced it
+      bpm = found;
+      renderSync();
+      notify();
+    });
+  }
 
   async function loadFile(file: File) {
     fileName = file.name;
@@ -184,6 +264,7 @@ export function createDeck({ id, player }: DeckOptions) {
       waveform.setPeaks(new Float32Array(0), 0);
     }
 
+    detectBpm(loaded ? player.getBuffer() : null);
     track.textContent = loaded ? fileName : '';
     time.hidden = !loaded;
     loadingText.hidden = state !== 'loading';
@@ -227,9 +308,25 @@ export function createDeck({ id, player }: DeckOptions) {
   const unsubscribe = player.onChange(render);
   render();
 
+  renderSync();
+
   return {
     el,
+    getBpm: () => bpm,
+    getTempoPercent: () => tempoPercent,
+    onChange(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    /** Sets the deck Sync matches against. */
+    setPeer(other: SyncPeer) {
+      unsubscribePeer();
+      peer = other;
+      unsubscribePeer = other.onChange(renderSync);
+      renderSync();
+    },
     destroy() {
+      unsubscribePeer();
       unsubscribe();
       if (frame) cancelAnimationFrame(frame);
       frame = 0;

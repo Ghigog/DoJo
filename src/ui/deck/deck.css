@@ -85,3 +85,22 @@
   gap: var(--space-3);
 }
 .dojo-deck-tempo-value { min-width: 5ch; text-align: end; }
+.dojo-deck-sync {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dojo-deck-bpm {
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: var(--text-3);
+}
+.dojo-deck-sync-note {
+  margin: 0;
+  font-size: var(--text-1);
+  font-weight: 700;
+  color: var(--color-ink-soft);
+}
+.dojo-deck-sync-note.is-warn { color: var(--color-bad); }
