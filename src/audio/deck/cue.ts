@@ -60,3 +60,11 @@ export function pressPause(state: CueState): CueResult {
   if (state.transport === 'paused') return { state, effect: none };
   return { state: { ...state, transport: 'paused' }, effect: { audio: 'pause' } };
 }
+
+/** Jump to the cue point (0:00 when none was set) and play, from any transport. */
+export function pressPlayFromCue(state: CueState): CueResult {
+  return {
+    state: { ...state, transport: 'playing' },
+    effect: { seekTo: state.cuePoint, audio: 'play' },
+  };
+}
