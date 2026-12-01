@@ -1,0 +1,87 @@
+.dojo-deck {
+  display: grid;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  padding: var(--space-4);
+  transition: box-shadow 0.2s var(--ease-out);
+}
+.dojo-deck.is-dragover {
+  box-shadow: 0 0 0 4px var(--color-tool-cue);
+}
+.dojo-deck-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dojo-deck-title {
+  margin: 0;
+  font-size: var(--text-5);
+  font-weight: 800;
+  line-height: 1;
+}
+.dojo-deck-track {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--color-ink-soft);
+}
+.dojo-deck-time,
+.dojo-deck-tempo-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: var(--text-2);
+}
+.dojo-deck-stage { position: relative; }
+.dojo-deck-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-ink);
+  pointer-events: none;
+}
+.dojo-deck-loading[hidden],
+.dojo-deck [hidden] { display: none; }
+.dojo-deck-zone {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-glass-edge);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+.dojo-deck[data-state='ready'] .dojo-deck-zone,
+.dojo-deck[data-state='playing'] .dojo-deck-zone {
+  padding: 0;
+  border: 0;
+}
+.dojo-deck.is-dragover .dojo-deck-zone { border-color: var(--color-tool-cue); }
+.dojo-deck-zone.is-error { border-color: var(--color-bad); }
+.dojo-deck-message { margin: 0; font-weight: 700; color: var(--color-ink); }
+.dojo-deck-zone.is-error .dojo-deck-message { color: var(--color-bad); }
+.dojo-deck-arrow {
+  font-size: var(--text-6);
+  line-height: 1;
+  color: var(--color-tool-cue);
+}
+.dojo-deck-transport {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.dojo-deck-tempo {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dojo-deck-tempo-value { min-width: 5ch; text-align: end; }
