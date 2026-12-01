@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createButton, createKnob, createSlider } from './index';
 import { initUiSounds, isUiSoundsMuted, playBlip, setUiSoundsMuted } from '../ui-sounds';
 
@@ -212,5 +212,82 @@ describe('programmatic press and held', () => {
     b.setDisabled(true);
     b.press();
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('wheel value bubble', () => {
+  const opts = (onInput = vi.fn()) => ({
+    label: 'B', min: -1, max: 1, step: 0.02, wheelStep: 0.1, value: 0, defaultValue: 0,
+    tool: 'volume' as const, onInput,
+  });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('adds is-wheeling to a knob and a slider, then removes it after the timeout', () => {
+    const knob = createKnob(opts());
+    const slider = createSlider({ ...opts(), orientation: 'horizontal' });
+    for (const c of [knob, slider]) {
+      wheel(c.el, -40);
+      expect(c.el.classList.contains('is-wheeling')).toBe(true);
+      expect(c.el.classList.contains('is-dragging')).toBe(false);
+      vi.advanceTimersByTime(800);
+      expect(c.el.classList.contains('is-wheeling')).toBe(false);
+    }
+  });
+
+  it('keeps the class while wheeling continues within the timeout', () => {
+    const knob = createKnob(opts());
+    wheel(knob.el, -40);
+    vi.advanceTimersByTime(500);
+    wheel(knob.el, -40);
+    vi.advanceTimersByTime(500);
+    expect(knob.el.classList.contains('is-wheeling')).toBe(true);
+    vi.advanceTimersByTime(300);
+    expect(knob.el.classList.contains('is-wheeling')).toBe(false);
+  });
+
+  it('does not add the class to a disabled control', () => {
+    const knob = createKnob(opts());
+    knob.setDisabled(true);
+    wheel(knob.el, -40);
+    expect(knob.el.classList.contains('is-wheeling')).toBe(false);
+  });
+});
+
+describe('knob right-click reset', () => {
+  const make = (value: number, onInput = vi.fn()) =>
+    createKnob({
+      label: 'K', min: -1, max: 1, step: 0.02, value, defaultValue: 0, tool: 'eq-low', onInput,
+    });
+  const menu = (el: HTMLElement) => {
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    return e;
+  };
+
+  it('resets an off-default knob once and cancels the menu', () => {
+    const onInput = vi.fn();
+    const knob = make(0.5, onInput);
+    const e = menu(knob.el);
+    expect(e.defaultPrevented).toBe(true);
+    expect(knob.getValue()).toBe(0);
+    expect(onInput).toHaveBeenCalledTimes(1);
+    expect(onInput).toHaveBeenCalledWith(0);
+  });
+
+  it('does nothing at the default but still cancels the menu', () => {
+    const onInput = vi.fn();
+    const knob = make(0, onInput);
+    expect(menu(knob.el).defaultPrevented).toBe(true);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it('does nothing and keeps the native menu when disabled', () => {
+    const onInput = vi.fn();
+    const knob = make(0.5, onInput);
+    knob.setDisabled(true);
+    expect(menu(knob.el).defaultPrevented).toBe(false);
+    expect(knob.getValue()).toBe(0.5);
+    expect(onInput).not.toHaveBeenCalled();
   });
 });

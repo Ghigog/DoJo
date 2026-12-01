@@ -78,6 +78,9 @@ export function makeReset(
 /** Pixel-mode scroll that turns a range control by one notch (a trackpad swipe covers the range quickly). */
 const RANGE_PIXELS_PER_NOTCH = 40;
 
+/** How long the value bubble stays after the last wheel turn. */
+const WHEELING_MS = 800;
+
 const isMac =
   (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform === 'macOS' ||
   /Mac/.test(navigator.platform);
@@ -90,6 +93,7 @@ export function onWheelNotches(
   turn: (delta: number) => void,
 ): void {
   const wheel = createWheelAccumulator(RANGE_PIXELS_PER_NOTCH);
+  let wheelingTimer: ReturnType<typeof setTimeout> | undefined;
   el.addEventListener(
     'wheel',
     (e) => {
@@ -100,7 +104,12 @@ export function onWheelNotches(
       const direction = wheelDirection({ invertedFromDevice: inverted, isMac });
       const deltaY = (e.deltaY || (e.shiftKey ? e.deltaX : 0)) * direction;
       const notches = wheel.add({ deltaY, deltaMode: e.deltaMode });
-      if (notches) turn(notches * (e.shiftKey ? options.step : (options.wheelStep ?? options.step)));
+      if (!notches) return;
+      turn(notches * (e.shiftKey ? options.step : (options.wheelStep ?? options.step)));
+      // Show the value bubble while scrolling (not the pressed look of is-dragging).
+      el.classList.add('is-wheeling');
+      clearTimeout(wheelingTimer);
+      wheelingTimer = setTimeout(() => el.classList.remove('is-wheeling'), WHEELING_MS);
     },
     { passive: false },
   );
