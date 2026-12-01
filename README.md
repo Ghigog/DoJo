@@ -79,6 +79,19 @@ sudo systemctl reload caddy
 
 If `caddy validate` reports an error, restore the backup (`sudo cp /etc/caddy/Caddyfile.bak /etc/caddy/Caddyfile`) before reloading; Formic and FUM keep running either way. The block in [`deploy/caddy/dojo.caddy`](deploy/caddy/dojo.caddy) gzips responses, caches `assets/` (content-hashed) for a year as immutable, serves everything else with `no-cache`, and returns 404 for unknown paths (no client-side routing, so no `index.html` fallback).
 
+### Koofr relay
+
+The `/koofr/` path on the DoJo site forwards GET requests, and only those, to `app.koofr.net`: `/koofr/api/v2/mounts`, a mount's `files/list`, and `/koofr/content/api/v2/mounts/*/files/get`. The `Authorization` header passes through, cookies are stripped both ways, and nothing is stored or cached. Anything else under `/koofr/` (another method or path) gets a 404 and is not forwarded, so the box is not an open proxy. The block also sets `Content-Security-Policy: connect-src 'self'`.
+
+The site is already HTTPS via Caddy, so the app password only travels over HTTPS to your own server: no domain, DNS or certificate work is needed.
+
+The Deploy button only uploads `dist/`, so after changing `deploy/caddy/dojo.caddy` re-paste the DoJo block into `/etc/caddy/Caddyfile` on the box (replace the old block; back the file up first), then run:
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
 ## More
 
 The full design document, including licensing, costs, monetization, and risks, is in [docs/design-document.md](docs/design-document.md).
