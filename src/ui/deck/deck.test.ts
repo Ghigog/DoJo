@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
+import { createDeck, ERROR_TEXT } from './deck';
+
+function fakePlayer(failLoad = false) {
+  let state: DeckState = 'empty';
+  const listeners = new Set<() => void>();
+  const set = (s: DeckState) => {
+    state = s;
+    listeners.forEach((l) => l());
+  };
+  const player = {
+    load: vi.fn(async () => {
+      set('loading');
+      await Promise.resolve();
+      set(failLoad ? 'error' : 'ready');
+    }),
+    play: vi.fn(() => set('playing')),
+    pause: vi.fn(() => set('ready')),
+    cueDown: vi.fn(),
+    cueUp: vi.fn(),
+    seek: vi.fn(),
+    setTempo: vi.fn(),
+    getPosition: () => 0,
+    getDuration: () => 10,
+    getCuePoint: () => 0,
+    getBuffer: () => null,
+    onChange: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+    get state() {
+      return state;
+    },
+  } as unknown as DeckPlayer;
+  return { player, set };
+}
+
+const file = (name: string) => new File(['x'], name);
+function drop(el: HTMLElement, f: File) {
+  const e = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(e, 'dataTransfer', { value: { files: [f] } });
+  el.dispatchEvent(e);
+}
+
+describe('deck', () => {
+  it('starts empty with a drop prompt and a file picker for audio', () => {
+    const { player } = fakePlayer();
+    const { el } = createDeck({ id: 'A', player });
+    expect(el.textContent).toContain('Drop a track here');
+    expect(el.textContent).toContain('Choose a track');
+    expect(el.querySelector<HTMLInputElement>('input[type=file]')!.accept).toBe('audio/*');
+    expect(el.querySelector<HTMLButtonElement>('.dojo-deck-play')!.disabled).toBe(true);
+  });
+
+  it('highlights on drag-over and loads a dropped file: loading, then ready with name', async () => {
+    const { player } = fakePlayer();
+    const { el } = createDeck({ id: 'A', player });
+    el.dispatchEvent(new Event('dragover', { cancelable: true }));
+    expect(el.classList.contains('is-dragover')).toBe(true);
+    drop(el, file('song.mp3'));
+    expect(el.classList.contains('is-dragover')).toBe(false);
+    expect(el.dataset.state).toBe('loading');
+    expect(el.textContent).toContain('Reading your track…');
+    await vi.waitFor(() => expect(el.dataset.state).toBe('ready'));
+    expect(el.textContent).toContain('song.mp3');
+    expect(el.querySelector<HTMLButtonElement>('.dojo-deck-play')!.disabled).toBe(false);
+  });
+
+  it('shows the error text, keeps the picker, and loads the next file', async () => {
+    const { player } = fakePlayer(true);
+    const { el } = createDeck({ id: 'A', player });
+    drop(el, file('notes.txt'));
+    await vi.waitFor(() => expect(el.dataset.state).toBe('error'));
+    expect(el.textContent).toContain(ERROR_TEXT);
+    expect(el.querySelector('.dojo-deck-pick')).not.toBeNull();
+    expect(el.querySelector<HTMLElement>('.dojo-deck-zone')!.hidden).toBe(false);
+    drop(el, file('a.mp3'));
+    expect(player.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('plays, pauses and holds cue', () => {
+    const { player, set } = fakePlayer();
+    const { el } = createDeck({ id: 'A', player });
+    set('ready');
+    const playBtn = el.querySelector<HTMLButtonElement>('.dojo-deck-play')!;
+    const down = () => playBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    down();
+    expect(player.play).toHaveBeenCalled();
+    expect(playBtn.getAttribute('aria-label')).toBe('Pause');
+    playBtn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    down();
+    expect(player.pause).toHaveBeenCalled();
+
+    const cue = el.querySelector<HTMLButtonElement>('.dojo-deck-cue')!;
+    cue.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(player.cueDown).toHaveBeenCalled();
+    cue.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    expect(player.cueUp).toHaveBeenCalled();
+  });
+
+  it('sets tempo from the slider and Reset springs it back to 0.0%', () => {
+    const { player, set } = fakePlayer();
+    const { el } = createDeck({ id: 'A', player });
+    set('playing');
+    const slider = el.querySelector<HTMLInputElement>('input[type=range]')!;
+    expect([slider.min, slider.max, slider.step]).toEqual(['-8', '8', '0.1']);
+    slider.value = '8';
+    slider.dispatchEvent(new Event('input'));
+    expect(player.setTempo).toHaveBeenLastCalledWith(8);
+    expect(el.querySelector('.dojo-deck-tempo-value')!.textContent).toBe('+8.0%');
+    el.querySelector<HTMLButtonElement>('[aria-label="Reset deck A tempo"]')!.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true }),
+    );
+    expect(player.setTempo).toHaveBeenLastCalledWith(0);
+    expect(slider.value).toBe('0');
+    expect(el.querySelector('.dojo-deck-tempo-value')!.textContent).toBe('0.0%');
+  });
+});
