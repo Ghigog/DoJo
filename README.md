@@ -39,7 +39,13 @@ Run it locally: `npm install`, then `npm run dev` (dev server), `npm run build` 
 
 DoJo is a static, client-side build with no backend, so deploying means copying `dist/` to the Lightsail box. The box runs [Caddy](https://caddyserver.com), which also serves Formic (`52-200-209-60.sslip.io`) and FUM (`fum.52.200.209.60.sslip.io`). [sslip.io](https://sslip.io) resolves any name ending in the box's IP to that IP, so each app gets its own host name with no DNS setup, and Caddy picks the app by host name and handles HTTPS by itself.
 
-### Deploy (from your computer, every time)
+### Deploy (the button)
+
+Go to the repo's **Actions** tab, pick **Deploy** on the left, click **Run workflow**, keep the branch on `main`, and confirm. It installs, runs the tests, builds, and uploads to the box; if the tests fail nothing is uploaded. It only ever runs when you click it: merging never deploys. The run page links to the live site when it's done.
+
+One-time setup: in the repo's **Settings → Secrets and variables → Actions**, add a repository secret named `LIGHTSAIL_SSH_KEY` holding the full contents of the Lightsail default key (`LightsailDefaultKey-us-east-1.pem` from **Account → SSH keys → Default keys**, Virginia us-east-1), including the `BEGIN` and `END` lines. The workflow is [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+### Deploy (from your computer, the fallback)
 
 You need the DoJo repo cloned, `rsync`, and SSH access to the box as `ubuntu`. For SSH, download the region's default key from the Lightsail console (**Account → SSH keys → Default keys**, Virginia us-east-1) and load it once per login:
 
