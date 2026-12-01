@@ -88,7 +88,8 @@ export function onWheelNotches(
     (e) => {
       if (isDisabled()) return;
       e.preventDefault();
-      const notches = wheel.add(e);
+      // Browsers turn Shift+wheel into a horizontal scroll (deltaX), so read that too.
+      const notches = wheel.add({ deltaY: e.deltaY || (e.shiftKey ? e.deltaX : 0), deltaMode: e.deltaMode });
       if (notches) turn(notches * (e.shiftKey ? options.step : (options.wheelStep ?? options.step)));
     },
     { passive: false },
