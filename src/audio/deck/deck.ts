@@ -4,6 +4,7 @@ import {
   pressCue,
   pressPause,
   pressPlay,
+  pressPlayFromCue,
   releaseCue,
   type CueResult,
   type CueState,
@@ -16,10 +17,14 @@ export interface DeckPlayer {
   load(file: File): Promise<void>;
   play(): void;
   pause(): void;
+  /** Jump to the cue point (0:00 if unset) and play. */
+  playFromCue(): void;
   cueDown(): void;
   cueUp(): void;
   seek(seconds: number): void;
   setTempo(percent: number): void;
+  /** Temporary tempo bend in percent on top of the slider; 0 restores it. */
+  setNudge(percent: number): void;
   getPosition(): number;
   getDuration(): number;
   getCuePoint(): number;
@@ -61,6 +66,7 @@ export function createDeckPlayer(
   let connected = false;
   let cue: CueState = initialCueState;
   let tempoPercent = 0;
+  let nudgePercent = 0;
   let loadId = 0;
   const listeners = new Set<() => void>();
 
@@ -108,6 +114,8 @@ export function createDeckPlayer(
     setState('ready');
   }
 
+  const shifterTempo = () => tempoRatio(tempoPercent) * (1 + nudgePercent / 100);
+
   const isReady = () => shifter !== null;
 
   return {
@@ -120,7 +128,7 @@ export function createDeckPlayer(
         if (id !== loadId) return; // a newer load superseded this one
         buffer = decoded;
         shifter = createShifter(ctx, decoded, onEnd);
-        shifter.tempo = tempoRatio(tempoPercent);
+        shifter.tempo = shifterTempo();
         shifter.pitch = 1;
         setState('ready');
       } catch {
@@ -137,6 +145,9 @@ export function createDeckPlayer(
     pause() {
       if (isReady()) apply(pressPause(cue));
     },
+    playFromCue() {
+      if (isReady()) apply(pressPlayFromCue(cue));
+    },
     cueDown() {
       if (isReady()) apply(pressCue(cue, position()));
     },
@@ -146,7 +157,11 @@ export function createDeckPlayer(
     seek: seekTo,
     setTempo(percent) {
       tempoPercent = percent;
-      if (shifter) shifter.tempo = tempoRatio(percent);
+      if (shifter) shifter.tempo = shifterTempo();
+    },
+    setNudge(percent) {
+      nudgePercent = percent;
+      if (shifter) shifter.tempo = shifterTempo();
     },
     getPosition: position,
     getDuration: duration,

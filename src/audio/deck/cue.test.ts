@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { initialCueState, pressCue, pressPause, pressPlay, releaseCue } from './cue';
+import {
+  initialCueState,
+  pressCue,
+  pressPause,
+  pressPlay,
+  pressPlayFromCue,
+  releaseCue,
+} from './cue';
 
 describe('cue state machine', () => {
   it('defaults the cue point to 0', () => {
@@ -36,5 +43,14 @@ describe('cue state machine', () => {
     expect(p.effect).toEqual({ audio: 'play' });
     expect(pressPause(p.state).effect).toEqual({ audio: 'pause' });
     expect(pressPause(initialCueState).effect).toEqual({});
+  });
+
+  it('play from cue seeks to the cue point and plays from any transport', () => {
+    for (const transport of ['paused', 'playing', 'previewing'] as const) {
+      const r = pressPlayFromCue({ transport, cuePoint: 12 });
+      expect(r.state).toEqual({ transport: 'playing', cuePoint: 12 });
+      expect(r.effect).toEqual({ seekTo: 12, audio: 'play' });
+    }
+    expect(pressPlayFromCue(initialCueState).effect).toEqual({ seekTo: 0, audio: 'play' });
   });
 });
