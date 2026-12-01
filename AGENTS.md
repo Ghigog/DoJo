@@ -11,7 +11,7 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 
 ## Conventions
 
-- Commands: `npm install`, `npm run dev` (dev server), `npm run build` (`tsc --noEmit && vite build`, output in `dist/`), `npm test` (Vitest, jsdom), `npm run lint` (ESLint flat config).
+- Commands: `npm install`, `npm run dev` (dev server), `npm run build` (`tsc --noEmit && vite build`, output in `dist/`), `npm test` (Vitest, jsdom), `npm run lint` (ESLint flat config), `deploy/deploy.sh [--dry-run] [--skip-build]` (build and rsync `dist/` to Lightsail; needs `DOJO_DEPLOY_HOST`, `DOJO_DEPLOY_USER`, `DOJO_DEPLOY_PATH`).
 - Components are plain functions `createX(options) => { el: HTMLElement, ...methods }`. No UI framework.
 - Use tokens from `src/styles/tokens.css` only; no raw hex outside it. Fonts are self-hosted (`@fontsource/nunito`); the app makes no network requests.
 - Each component previews on its own Vite dev page, `src/ui/<name>/demo.html`, served by `npm run dev` at `/src/ui/<name>/demo.html`.
@@ -26,3 +26,4 @@ DoJo is a local-only browser DJ trainer built with Vite + TypeScript (strict), n
 - `src/ui/character/` — `createCharacter({ getLevel, isPlaying })` in `character.ts`: decorative paper-cutout SVG that bobs to the level; `pose.ts` is the pure `poseForLevel` / `reducedPose`.
 - `src/app/` — page composition. `src/app/app.ts` is `createApp(root)`: two decks, mixer panel, character and the 'UI sounds' toggle; `unlock.ts` is `unlockOnFirstGesture`. Layout lives in `src/styles/layout.css` (desktop deck A | mixer | deck B; stacked on phones).
 - `src/audio/beat/` — `beat.ts`: `analyseBpm(buffer)` (web-audio-beat-detector `guess`) and the pure `syncTempoPercent(ownBpm, otherBpm, otherTempoPercent)` (±8%). Decks show BPM and a Sync button via `deck.setPeer(otherDeck)`.
+- `deploy/` — static deploy to Lightsail. `deploy/deploy.sh` builds and rsyncs `dist/`; `deploy/nginx/dojo.conf` is the nginx server snippet (MIME types, caching, 404 not SPA fallback). See README 'Deploy'.
