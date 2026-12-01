@@ -283,3 +283,32 @@
   background: var(--color-ink);
   color: var(--color-on-ink);
 }
+
+/* From cloud, next to 'Choose a track' */
+.dojo-deck-cloud:disabled { cursor: not-allowed; }
+.dojo-deck-remote {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-2);
+}
+.dojo-deck-remote[hidden] { display: none; }
+.dojo-deck-remote-text { margin: 0; font-family: var(--font-mono); }
+.dojo-deck-remote.is-error .dojo-deck-remote-text { color: var(--color-bad); }
+.dojo-deck[data-state='ready'] .dojo-deck-zone,
+.dojo-deck[data-state='playing'] .dojo-deck-zone { grid-auto-flow: column; gap: var(--space-2); }
+@media (max-width: 759px) {
+  .dojo-deck-remote { grid-column: 1 / -1; }
+  .dojo-deck-zone { grid-auto-flow: column; gap: var(--space-2); }
+  .dojo-deck.has-cloud[data-state='ready'] .dojo-deck-header,
+  .dojo-deck.has-cloud[data-state='playing'] .dojo-deck-header { padding-right: 200px; }
+  .dojo-deck[data-state='ready'] .dojo-deck-cloud,
+  .dojo-deck[data-state='playing'] .dojo-deck-cloud {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 var(--space-2);
+    border-width: 0 0 0 var(--line-thin);
+    font-size: var(--text-1);
+  }
+}

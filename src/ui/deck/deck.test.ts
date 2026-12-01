@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
-import { createDeck, ERROR_TEXT, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
+import { createDeck, ERROR_TEXT, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
   let state: DeckState = "empty";
@@ -290,5 +290,106 @@ describe("deck shortcut actions", () => {
     expect(slider.classList.contains("is-dragging")).toBe(false);
     deck.nudge(-1);
     expect(player.setNudge).toHaveBeenLastCalledWith(-3);
+  });
+});
+
+describe("deck from cloud", () => {
+  const status = (el: HTMLElement) => el.querySelector<HTMLElement>(".dojo-deck-remote")!;
+  const statusText = (el: HTMLElement) => el.querySelector(".dojo-deck-remote-text")!.textContent;
+  const cloudButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".dojo-deck-cloud")!;
+  type Dl = (p: (l: number, t: number | null) => void, s: AbortSignal) => Promise<Blob>;
+
+  it("shows the button only with onFromCloud, and calls it", () => {
+    const { player } = fakePlayer();
+    expect(cloudButton(createDeck({ id: "A", player }).el).hidden).toBe(true);
+    const onFromCloud = vi.fn();
+    const { el } = createDeck({ id: "A", player, onFromCloud });
+    expect(cloudButton(el).hidden).toBe(false);
+    cloudButton(el).click();
+    expect(onFromCloud).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads Offline and is disabled while offline", () => {
+    const { player } = fakePlayer();
+    const { el, destroy } = createDeck({ id: "A", player, onFromCloud: () => {} });
+    const online = vi.spyOn(navigator, "onLine", "get");
+    online.mockReturnValue(false);
+    window.dispatchEvent(new Event("offline"));
+    expect(cloudButton(el).disabled).toBe(true);
+    expect(cloudButton(el).textContent).toBe("Offline");
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    expect(cloudButton(el).disabled).toBe(false);
+    expect(cloudButton(el).textContent).toBe("From cloud");
+    online.mockRestore();
+    destroy();
+  });
+
+  it("keeps the current track while fetching, then loads the file", async () => {
+    const { player, set } = fakePlayer();
+    const { el, loadRemote } = createDeck({ id: "A", player });
+    set("playing");
+    let report!: (l: number, t: number | null) => void;
+    let finish!: (b: Blob) => void;
+    const download: Dl = (p) => {
+      report = p;
+      return new Promise((r) => (finish = r));
+    };
+    const done = loadRemote("song.mp3", download, "Koofr");
+    expect(status(el).hidden).toBe(false);
+    expect(statusText(el)).toBe(fetchingText("Koofr", null));
+    report(42, 100);
+    expect(statusText(el)).toBe("Fetching from Koofr... 42%");
+    expect(player.load).not.toHaveBeenCalled();
+    finish(new Blob(["x"]));
+    await done;
+    expect(player.load).toHaveBeenCalledTimes(1);
+    expect((vi.mocked(player.load).mock.calls[0] as unknown as [File])[0].name).toBe("song.mp3");
+    expect(status(el).hidden).toBe(true);
+  });
+
+  it("shows the failure with Retry, never unloads, and Retry reruns the download", async () => {
+    const { player, set } = fakePlayer();
+    const { el, loadRemote } = createDeck({ id: "A", player });
+    set("playing");
+    const download = vi
+      .fn<Dl>()
+      .mockRejectedValueOnce(new Error("net"))
+      .mockResolvedValueOnce(new Blob(["x"]));
+    await loadRemote("song.mp3", download, "Koofr");
+    expect(statusText(el)).toContain(unreachableText("Koofr"));
+    expect(player.load).not.toHaveBeenCalled();
+    const retry = [...status(el).querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
+    expect(retry.hidden).toBe(false);
+    retry.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    await vi.waitFor(() => expect(player.load).toHaveBeenCalledTimes(1));
+    expect(download).toHaveBeenCalledTimes(2);
+  });
+
+  it("a newer remote pick or a local drop aborts the pending download", async () => {
+    const { player } = fakePlayer();
+    const { el, loadRemote } = createDeck({ id: "A", player });
+    const signals: AbortSignal[] = [];
+    const resolvers: Array<(b: Blob) => void> = [];
+    const download: Dl = (_p, s) => {
+      signals.push(s);
+      return new Promise((r) => resolvers.push(r));
+    };
+    const first = loadRemote("one.mp3", download, "Koofr");
+    const second = loadRemote("two.mp3", download, "Koofr");
+    expect(signals[0].aborted).toBe(true);
+    resolvers[0](new Blob(["1"]));
+    resolvers[1](new Blob(["2"]));
+    await Promise.all([first, second]);
+    expect(player.load).toHaveBeenCalledTimes(1);
+    expect((vi.mocked(player.load).mock.calls[0] as unknown as [File])[0].name).toBe("two.mp3");
+
+    const third = loadRemote("three.mp3", download, "Koofr");
+    drop(el, file("local.mp3"));
+    expect(signals[2].aborted).toBe(true);
+    resolvers[2](new Blob(["3"]));
+    await third;
+    expect(vi.mocked(player.load).mock.calls.map((c) => (c[0] as File).name)).toEqual(["two.mp3", "local.mp3"]);
+    expect(status(el).hidden).toBe(true);
   });
 });

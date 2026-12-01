@@ -1,6 +1,9 @@
 import { getAudioContext, unlockAudio } from '../audio/context';
 import { createDeckPlayer } from '../audio/deck/deck';
 import { createMixer } from '../audio/mixer/mixer';
+import * as store from '../cloud/credentials';
+import { createKoofrSource, KOOFR_DESCRIPTOR } from '../cloud/koofr/koofr';
+import { createSourceSheet, type SourceEntry } from '../ui/source/source-sheet';
 import { createButton } from '../ui/controls';
 import { createCharacter } from '../ui/character/character';
 import { createDeck } from '../ui/deck/deck';
@@ -32,8 +35,51 @@ export function createApp(root: HTMLElement): void {
   // Decks report clicks before `shortcuts` exists; the closure resolves it later.
   // eslint-disable-next-line prefer-const
   let shortcuts: ReturnType<typeof createShortcuts>;
-  const deckA = createDeck({ id: 'A', player: players.A, onActivate: () => shortcuts.activate('A') });
-  const deckB = createDeck({ id: 'B', player: players.B, onActivate: () => shortcuts.activate('B') });
+  // Cloud sources are called straight from the browser; the CSP in index.html allows each origin.
+  const comingSoon = (displayName: string): SourceEntry => ({
+    descriptor: { ...KOOFR_DESCRIPTOR, id: displayName.toLowerCase().replace(' ', '-'), displayName, icon: displayName },
+    comingSoon: true,
+  });
+  const sources: SourceEntry[] = [
+    {
+      descriptor: KOOFR_DESCRIPTOR,
+      create: (credentials) =>
+        createKoofrSource({ fetch: (...args) => fetch(...args), baseUrl: 'https://app.koofr.net', credentials }),
+    },
+    comingSoon('Google Drive'),
+    comingSoon('Dropbox'),
+    comingSoon('OneDrive'),
+  ];
+  // eslint-disable-next-line prefer-const
+  let decks: Record<'A' | 'B', ReturnType<typeof createDeck>>;
+  const cloudSheet = createSourceSheet({
+    sources,
+    store,
+    onPick(pick) {
+      const entry = sources.find((s) => s.descriptor.id === pick.sourceId);
+      const credentials = store.loadCredentials(pick.sourceId);
+      if (!entry?.create || !credentials) return;
+      const source = entry.create(credentials);
+      void decks[pick.deckId].loadRemote(
+        pick.name,
+        (onProgress, signal) => source.download(pick.path, { onProgress, signal }),
+        entry.descriptor.displayName,
+      );
+    },
+  });
+  const deckA = createDeck({
+    id: 'A',
+    player: players.A,
+    onActivate: () => shortcuts.activate('A'),
+    onFromCloud: () => cloudSheet.open('A'),
+  });
+  const deckB = createDeck({
+    id: 'B',
+    player: players.B,
+    onActivate: () => shortcuts.activate('B'),
+    onFromCloud: () => cloudSheet.open('B'),
+  });
+  decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
   const mixerPanel = createMixerPanel({ mixer });
@@ -90,5 +136,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, sheet.el);
+  root.replaceChildren(header, stage, sheet.el, cloudSheet.el);
 }
