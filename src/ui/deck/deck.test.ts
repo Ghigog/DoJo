@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
 import { createDeck, ERROR_TEXT, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
@@ -20,6 +20,8 @@ function fakePlayer(failLoad = false) {
     cueDown: vi.fn(),
     cueUp: vi.fn(),
     seek: vi.fn(),
+    scratch: vi.fn(),
+    endScratch: vi.fn(),
     setTempo: vi.fn(),
     getPosition: () => 0,
     getDuration: () => 10,
@@ -39,6 +41,34 @@ function drop(el: HTMLElement, f: File) {
   Object.defineProperty(e, "dataTransfer", { value: { files: [f] } });
   el.dispatchEvent(e);
 }
+
+function wheel(el: Element, deltaY: number) {
+  el.dispatchEvent(
+    new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }),
+  );
+}
+
+describe("deck disc", () => {
+  afterEach(() => vi.useRealTimers());
+  it("scratches back on wheel up, ends after idle, and ignores an empty deck", () => {
+    vi.useFakeTimers();
+    const { player, set } = fakePlayer();
+    const { el } = createDeck({ id: "A", player });
+    const disc = el.querySelector(".dojo-disc")!;
+    expect(disc.classList.contains("is-disabled")).toBe(true);
+    wheel(disc, -100);
+    expect(player.scratch).not.toHaveBeenCalled();
+    set("playing");
+    expect(disc.classList.contains("is-disabled")).toBe(false);
+    wheel(disc, -100);
+    const calls = vi.mocked(player.scratch).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls[0][0]).toBeLessThan(0);
+    expect(player.endScratch).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(player.endScratch).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("deck", () => {
   it("starts empty with a drop prompt and a file picker for audio", () => {
