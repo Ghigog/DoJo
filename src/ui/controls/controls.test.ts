@@ -130,7 +130,7 @@ describe('wheel', () => {
   it('turns a knob one wheelStep per notch and prevents page scroll', () => {
     const onInput = vi.fn();
     const knob = createKnob(opts(onInput));
-    const e = wheel(knob.el, -100);
+    const e = wheel(knob.el, -40);
     expect(e.defaultPrevented).toBe(true);
     expect(knob.getValue()).toBe(0.1);
     expect(onInput).toHaveBeenCalledTimes(1);
@@ -138,14 +138,14 @@ describe('wheel', () => {
 
   it('uses step with Shift held', () => {
     const knob = createKnob(opts());
-    wheel(knob.el, 100, { shiftKey: true });
+    wheel(knob.el, 40, { shiftKey: true });
     expect(knob.getValue()).toBe(-0.02);
   });
 
   it('moves a slider exactly one wheelStep when trackpad deltas add up', () => {
     const onInput = vi.fn();
     const slider = createSlider({ ...opts(onInput), orientation: 'horizontal' });
-    for (let i = 0; i < 4; i++) wheel(slider.el, -25);
+    for (let i = 0; i < 4; i++) wheel(slider.el, -10);
     expect(slider.getValue()).toBe(0.1);
     expect(onInput).toHaveBeenCalledTimes(1);
     expect(onInput).toHaveBeenCalledWith(0.1);
@@ -160,6 +160,17 @@ describe('wheel', () => {
     const e = wheel(knob.el, 100);
     expect(e.defaultPrevented).toBe(false);
     expect(knob.getValue()).toBe(1);
+  });
+
+  it('follows an inverted-from-device flag: positive deltaY raises', () => {
+    const knob = createKnob(opts());
+    const slider = createSlider({ ...opts(), orientation: 'vertical' });
+    for (const c of [knob, slider]) {
+      const e = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'webkitDirectionInvertedFromDevice', { value: true });
+      c.el.dispatchEvent(e);
+      expect(c.getValue()).toBe(0.1);
+    }
   });
 
   it('knob arrow keys move by wheelStep', () => {
