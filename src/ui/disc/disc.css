@@ -1,0 +1,73 @@
+/* Paper-cutout record: ink disc, flat tool-colour label, ink position marker. */
+.dojo-disc {
+  --disc-label: var(--color-tool-cue);
+  width: min(100%, 220px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  touch-action: none;
+  overscroll-behavior: contain;
+  cursor: grab;
+}
+.dojo-disc-record {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-md);
+  rotate: var(--disc-angle, 0deg);
+  transition: translate var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+/* Grooves: thin card-coloured rings on the ink. */
+.dojo-disc-record::before {
+  content: '';
+  position: absolute;
+  inset: 12%;
+  border-radius: var(--radius-full);
+  border: var(--line-thin) solid var(--color-on-ink-soft);
+  opacity: 0.35;
+}
+.dojo-disc-label {
+  position: absolute;
+  inset: 32%;
+  border-radius: var(--radius-full);
+  background: var(--disc-label);
+  border: var(--line) solid var(--color-ink);
+}
+.dojo-disc-label::after { /* spindle hole */
+  content: '';
+  position: absolute;
+  inset: 42%;
+  border-radius: var(--radius-full);
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+}
+.dojo-disc-marker {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  width: var(--space-2);
+  height: 16%;
+  translate: -50% 0;
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+}
+/* Held: lifted off the deck while scratching. */
+.dojo-disc.is-dragging { cursor: grabbing; }
+.dojo-disc.is-dragging .dojo-disc-record {
+  translate: -2px -2px;
+  box-shadow: var(--shadow-lg);
+}
+/* Disabled: faint ink, no marker, nothing to grab. */
+.dojo-disc.is-disabled { cursor: not-allowed; }
+.dojo-disc.is-disabled .dojo-disc-record {
+  background: var(--color-ink-faint);
+  border-color: var(--color-ink-faint);
+  box-shadow: 5px 5px 0 var(--color-ink-faint);
+}
+.dojo-disc.is-disabled .dojo-disc-label { background: var(--color-card); border-color: var(--color-ink-faint); }
+.dojo-disc.is-disabled .dojo-disc-marker { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dojo-disc-record { rotate: 0deg; transition: none; }
+}
