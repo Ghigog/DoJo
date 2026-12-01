@@ -1,0 +1,10 @@
+/* Paper cutout: flat fills, white edge, soft shadow. Deliberately not glass. */
+.dojo-character {
+  width: clamp(120px, 40vw, 180px);
+  aspect-ratio: 120 / 140;
+  filter: drop-shadow(0 6px 8px rgba(22, 50, 79, 0.25));
+  transform-origin: 50% 100%;
+  will-change: transform;
+  pointer-events: none;
+  user-select: none;
+}
