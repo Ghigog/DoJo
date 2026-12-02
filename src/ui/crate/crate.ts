@@ -47,7 +47,7 @@ export interface CrateOptions {
   /** The other deck's current BPM (tempo included), or null. */
   getPeerBpm: () => number | null;
   onLoad: (pick: CratePick) => void;
-  /** Buttons under the crate, e.g. "Add folder"; also offered when the crate is empty. */
+  /** Buttons under the crate, e.g. "Add"; also offered when the crate is empty. */
   actions?: CrateAction[];
   /** Shows a 'Crates' card with a two-press Remove per crate; called with the source to remove. */
   onRemove?: (source: CrateSource) => void;

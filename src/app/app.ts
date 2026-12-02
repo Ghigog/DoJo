@@ -153,7 +153,7 @@ export function createApp(root: HTMLElement): void {
       onRemove: (source) => registry.remove(source.id),
       actions: [
         {
-          label: 'Add folder',
+          label: 'Add',
           onPress: () => {
             folderFor = side;
             folderInput.click();

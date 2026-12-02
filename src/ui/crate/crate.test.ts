@@ -196,9 +196,9 @@ describe('createCrate', () => {
 
   it('offers its actions as buttons', () => {
     const onPress = vi.fn();
-    const { crate } = setup({ actions: [{ label: 'Add folder', onPress }] });
+    const { crate } = setup({ actions: [{ label: 'Add', onPress }] });
     crate.open();
-    const button = [...crate.el.querySelectorAll('button')].find((b) => b.textContent === 'Add folder')!;
+    const button = [...crate.el.querySelectorAll('button')].find((b) => b.textContent === 'Add')!;
     button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
     expect(onPress).toHaveBeenCalled();
     expect(crate.isOpen()).toBe(true);
