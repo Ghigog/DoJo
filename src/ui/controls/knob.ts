@@ -3,6 +3,7 @@ import {
   makeReset,
   onWheelNotches,
   onDoubleActivate,
+  onSecondaryReset,
   snap,
   toolAttr,
   type RangeControl,
@@ -104,12 +105,7 @@ export function createKnob(options: KnobOptions): RangeControl {
   onDoubleActivate(el, () => {
     if (!disabled) reset();
   });
-  // Right-click resets, like double-click; no browser menu over an enabled knob.
-  el.addEventListener('contextmenu', (e) => {
-    if (disabled) return;
-    e.preventDefault();
-    reset();
-  });
+  onSecondaryReset(el, reset, () => disabled);
 
   return {
     el,

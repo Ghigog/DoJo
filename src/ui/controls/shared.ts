@@ -55,6 +55,22 @@ export function onDoubleActivate(el: HTMLElement, reset: () => void): void {
   });
 }
 
+/**
+ * Right-click resets, like double-click. An enabled control never shows the browser menu.
+ * A touch or pen long-press also fires contextmenu: cancel the menu but do not reset.
+ */
+export function onSecondaryReset(el: HTMLElement, reset: () => void, isDisabled: () => boolean): void {
+  let lastPointerType = 'mouse';
+  el.addEventListener('pointerdown', (e) => {
+    lastPointerType = e.pointerType;
+  });
+  el.addEventListener('contextmenu', (e) => {
+    if (isDisabled()) return;
+    e.preventDefault();
+    if (lastPointerType === 'mouse') reset();
+  });
+}
+
 export function createBubble(): HTMLOutputElement {
   const bubble = document.createElement('output');
   bubble.className = 'dojo-bubble';

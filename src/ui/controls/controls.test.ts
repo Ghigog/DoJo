@@ -291,3 +291,61 @@ describe('knob right-click reset', () => {
     expect(onInput).not.toHaveBeenCalled();
   });
 });
+
+describe('slider right-click reset', () => {
+  const make = (value: number, onInput = vi.fn()) =>
+    createSlider({ ...knobOptions(onInput), value, orientation: 'vertical', tool: 'volume' });
+  const menu = (el: HTMLElement) => {
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    return e;
+  };
+  const press = (el: HTMLElement, pointerType: string) => {
+    const e = new Event('pointerdown', { bubbles: true });
+    Object.defineProperty(e, 'pointerType', { value: pointerType });
+    el.dispatchEvent(e);
+  };
+
+  it('resets an off-default slider once and cancels the menu', () => {
+    const onInput = vi.fn();
+    const slider = make(60, onInput);
+    expect(menu(slider.el).defaultPrevented).toBe(true);
+    expect(slider.getValue()).toBe(20);
+    expect(onInput).toHaveBeenCalledTimes(1);
+    expect(onInput).toHaveBeenCalledWith(20);
+  });
+
+  it('does nothing at the default but still cancels the menu', () => {
+    const onInput = vi.fn();
+    const slider = make(20, onInput);
+    expect(menu(slider.el).defaultPrevented).toBe(true);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it('does nothing and keeps the native menu when disabled', () => {
+    const onInput = vi.fn();
+    const slider = make(60, onInput);
+    slider.setDisabled(true);
+    expect(menu(slider.el).defaultPrevented).toBe(false);
+    expect(slider.getValue()).toBe(60);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it('cancels the menu but does not reset after a touch press', () => {
+    const onInput = vi.fn();
+    const slider = make(60, onInput);
+    press(slider.el.querySelector('input')!, 'touch');
+    expect(menu(slider.el).defaultPrevented).toBe(true);
+    expect(slider.getValue()).toBe(60);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it('does not reset a knob after a touch press either', () => {
+    const onInput = vi.fn();
+    const knob = createKnob({ ...knobOptions(onInput), value: 60 });
+    press(knob.el, 'touch');
+    expect(menu(knob.el).defaultPrevented).toBe(true);
+    expect(knob.getValue()).toBe(60);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+});
