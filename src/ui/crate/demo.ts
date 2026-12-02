@@ -40,7 +40,7 @@ const crates: Crate[] = (['A', 'B'] as const).map((side) =>
       current = current.filter((c) => c !== source);
       crates.forEach((c) => c.setSources(current));
     },
-    actions: [{ label: 'Add folder', onPress: () => (log.textContent = 'Add folder pressed') }],
+    actions: [{ label: 'Add', onPress: () => (log.textContent = 'Add pressed') }],
   }),
 );
 peer.addEventListener('input', () => {
