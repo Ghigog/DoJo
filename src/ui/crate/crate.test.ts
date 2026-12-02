@@ -39,6 +39,13 @@ describe('createCrate', () => {
     expect(stage.dataset.side).toBe('A');
   });
 
+
+  it('prints no hint caption under the opened crate', () => {
+    const { crate } = setup();
+    crate.open();
+    expect(crate.el.querySelector('.dojo-crate-hint')).toBeNull();
+    expect(crate.el.textContent).not.toContain('Run your thumb');
+  });
   it('shows album BPM chips against the other deck', () => {
     const { crate } = setup();
     crate.open();

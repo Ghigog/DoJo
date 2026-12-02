@@ -79,7 +79,6 @@ interface Entry {
 export const EMPTY_TITLE = 'No crate yet';
 export const EMPTY_TEXT = 'Add a folder of tracks to flick through.';
 export const READING_CRATE_TEXT = 'Reading your crate…';
-export const HINT_TEXT = 'Run your thumb across the tops · Scroll to flip · Click to pull one out';
 export const loadedToast = (title: string, side: Side) => `${title} → deck ${side}`;
 
 const PULL_TAPES_DELAY = 140;
@@ -164,10 +163,6 @@ export function createCrate(options: CrateOptions): Crate {
   }
   actionRow.hidden = actions.length === 0;
 
-  const hint = h('p', 'dojo-crate-hint', HINT_TEXT);
-  hint.setAttribute('aria-hidden', 'true');
-  hint.style.left = `${crateLeft(side) - 40}px`;
-
   const tapes = h('div', 'dojo-crate-tapes');
   const tapeHit = h('div', 'dojo-crate-tapebox');
   tapeHit.setAttribute('aria-hidden', 'true');
@@ -189,7 +184,7 @@ export function createCrate(options: CrateOptions): Crate {
   toast.setAttribute('role', 'status');
   toast.setAttribute('aria-live', 'polite');
 
-  el.append(stack, scrub, note, actionRow, hint, tapes, tapeHit, sleeve);
+  el.append(stack, scrub, note, actionRow, tapes, tapeHit, sleeve);
   root.append(el, toast);
 
   // ---- Faces ----
