@@ -134,26 +134,77 @@ describe('createShortcuts', () => {
     expect(B.sync).toHaveBeenCalledOnce();
   });
 
-  it('sweeps the crossfader, faster the longer D is held, and stops on release', () => {
-    press('d');
-    expect(crossfader.setHeld).toHaveBeenCalledWith(true);
-    for (let i = 0; i < 30; i++) frame(1000 / 60);
-    const first = value;
-    for (let i = 0; i < 30; i++) frame(1000 / 60);
-    const second = value - first;
-    expect(first).toBeGreaterThan(0);
-    expect(second).toBeGreaterThan(first);
-    press('d', 'keyup');
+  const run = (ms: number) => { for (let t = 0; t < ms; t += 50) frame(50); };
+
+  it('a tap keeps fading on its own to the end, then clears the grabbed look', () => {
+    press('a'); press('a', 'keyup');
+    expect(crossfader.setHeld).toHaveBeenLastCalledWith(true);
+    run(2000);
+    expect(value).toBeLessThan(-0.3);
+    expect(value).toBeGreaterThan(-0.7);
+    run(7000);
+    expect(value).toBe(-1);
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
-    const stopped = value;
-    frame(500);
-    expect(value).toBe(stopped);
+    expect(queue).toHaveLength(0);
   });
 
-  it('A and ArrowLeft sweep toward Deck A', () => {
-    press('ArrowLeft');
-    frame(100); frame(100);
-    expect(value).toBeLessThan(0);
+  it('a longer hold reaches a higher speed that is kept after release', () => {
+    value = 1;
+    press('a');
+    run(600);
+    press('a', 'keyup');
+    const before = value;
+    run(300);
+    const firstWindow = before - value;
+    expect(firstWindow).toBeGreaterThan(0.25 * 0.3 * 2);
+    run(300);
+    expect(before - value - firstWindow).toBeCloseTo(firstWindow, 1);
+  });
+
+  it('the opposite key stops the fade in place and the next press fades the other way', () => {
+    press('a'); press('a', 'keyup');
+    run(1000);
+    press('ArrowRight'); press('ArrowRight', 'keyup');
+    const stopped = value;
+    expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
+    run(1000);
+    expect(value).toBe(stopped);
+    press('d');
+    run(1000);
+    expect(value).toBeGreaterThan(stopped);
+  });
+
+  it('C stops the fade and centres', () => {
+    press('d'); press('d', 'keyup');
+    run(500);
+    press('c');
+    expect(crossfader.centre).toHaveBeenCalled();
+    expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
+    expect(queue).toHaveLength(0);
+  });
+
+  it('stops and leaves the value alone when it was changed from outside', () => {
+    press('d'); press('d', 'keyup');
+    run(500);
+    value = -0.5;
+    run(500);
+    expect(value).toBe(-0.5);
+    expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
+  });
+
+  it('ignores auto-repeat keydowns and does nothing at the end it is already at', () => {
+    press('d');
+    const repeat = new KeyboardEvent('keydown', { key: 'a', repeat: true, bubbles: true, cancelable: true });
+    document.dispatchEvent(repeat);
+    run(500);
+    expect(value).toBeGreaterThan(0);
+    press('d', 'keyup');
+    uninstall();
+    uninstall = createShortcuts({ decks: { A, B }, crossfader, sheet }).install();
+    value = -1;
+    crossfader.setHeld.mockClear();
+    press('a');
+    expect(crossfader.setHeld).not.toHaveBeenCalled();
   });
 
   it('C centres, ? toggles the sheet, Esc closes it', () => {
@@ -170,11 +221,15 @@ describe('createShortcuts', () => {
     expect(A.nudge).toHaveBeenLastCalledWith(0);
   });
 
-  it('releases cue, nudge and sweep on window blur', () => {
+  it('window blur releases cue and nudge but a running fade carries on', () => {
     press(' '); press(','); press('d');
     window.dispatchEvent(new Event('blur'));
+    run(100);
+    expect(value).toBeGreaterThan(0);
     expect(A.cueUp).toHaveBeenCalled();
     expect(A.nudge).toHaveBeenLastCalledWith(0);
+    expect(crossfader.setHeld).toHaveBeenLastCalledWith(true);
+    uninstall();
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
   });
 
