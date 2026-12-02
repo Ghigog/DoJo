@@ -151,7 +151,11 @@ export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, anal
   arrow.innerHTML = DROP_ICON;
   const zone = document.createElement('div');
   zone.className = 'dojo-deck-zone';
-  zone.append(arrow, message, pick, cloud, input);
+  // Browse / pick buttons travel together: centred in the zone, or up in the deck bar (loaded, and always on phones).
+  const actions = document.createElement('div');
+  actions.className = 'dojo-deck-actions';
+  actions.append(pick, cloud);
+  zone.append(arrow, message, actions, input);
 
   // Remote download status: the current track keeps playing while this shows.
   const remoteText = text('p', 'dojo-deck-remote-text', '');

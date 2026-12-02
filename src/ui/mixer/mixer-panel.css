@@ -115,3 +115,8 @@
   .dojo-mixer-cross { padding: var(--space-1) var(--space-4); }
   .dojo-mixer-cross > .dojo-mixer-label { display: none; }
 }
+
+/* Short phones: the 'Mixer' band goes (the panel keeps its aria-label) so both decks fit. */
+@media (max-width: 759px) and (max-height: 720px), (max-height: 500px) {
+  .dojo-mixer-bar { display: none; }
+}
