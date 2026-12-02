@@ -1,4 +1,4 @@
-import { crossfadeStep } from './crossfade';
+import { crossfadeSpeed, crossfadeStep } from './crossfade';
 import type { ShortcutRow, ShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
 import type { CrossfaderHandle } from '../ui/mixer/mixer-panel';
 import { playBlip } from '../ui/ui-sounds';
@@ -34,8 +34,9 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['S'], action: 'Play from cue (or from 0:00)' },
   { keys: ['P'], action: 'Play / pause' },
   { keys: ['T'], action: 'Sync tempo to the other deck' },
-  { keys: ['A', '←'], action: 'Sweep crossfader to Deck A' },
-  { keys: ['D', '→'], action: 'Sweep crossfader to Deck B' },
+  { keys: ['A', '←'], action: 'Tap to fade to Deck A (hold to speed up)' },
+  { keys: ['D', '→'], action: 'Tap to fade to Deck B (hold to speed up)' },
+  { keys: ['A', 'D'], action: 'The opposite key stops a fade' },
   { keys: ['C'], action: 'Centre the crossfader' },
   { keys: [',', '.'], action: 'Hold to nudge slower / faster' },
   { keys: ['?'], action: 'Show / hide this sheet' },
@@ -99,8 +100,14 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
-  const sweepKeys = new Map<string, -1 | 1>();
-  let sweepStart = 0;
+  /** The running crossfade: it keeps going after the key is let go. */
+  let fade: {
+    direction: -1 | 1;
+    speed: number;
+    heldKey: string | null;
+    holdStart: number;
+    lastSet: number;
+  } | null = null;
   let lastFrame = 0;
   let raf = 0;
 
@@ -110,39 +117,55 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
     decks.B.setActive(id === 'B');
   }
 
-  const direction = () => {
-    let sum = 0;
-    for (const d of sweepKeys.values()) sum += d;
-    return Math.sign(sum);
-  };
+  function stopFade(sound = false) {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (!fade) return;
+    fade = null;
+    crossfader.setHeld(false);
+    if (sound) playBlip('release');
+  }
 
   function frame(now: number) {
-    const dir = direction();
-    if (dir === 0) {
+    if (!fade) {
       raf = 0;
       return;
     }
-    crossfader.setValue(crossfadeStep(crossfader.getValue(), dir, now - sweepStart, now - lastFrame));
+    // Someone dragged, wheeled or reset the crossfader: leave their value alone.
+    if (crossfader.getValue() !== fade.lastSet) {
+      stopFade();
+      return;
+    }
+    if (fade.heldKey) fade.speed = Math.max(fade.speed, crossfadeSpeed(now - fade.holdStart));
+    crossfader.setValue(crossfadeStep(fade.lastSet, fade.direction, fade.speed, now - lastFrame));
+    fade.lastSet = crossfader.getValue();
     lastFrame = now;
+    if (fade.lastSet === fade.direction) {
+      stopFade();
+      return;
+    }
     raf = requestAnimationFrame(frame);
   }
 
-  function startSweep(key: string, dir: -1 | 1) {
-    if (sweepKeys.has(key)) return;
-    const wasIdle = sweepKeys.size === 0;
-    sweepKeys.set(key, dir);
-    if (!wasIdle || raf) return;
-    sweepStart = lastFrame = performance.now();
-    crossfader.setHeld(true);
-    playBlip('press');
-    raf = requestAnimationFrame(frame);
+  function crossfadeKey(key: string, direction: -1 | 1) {
+    const now = performance.now();
+    if (!fade) {
+      if (crossfader.getValue() === direction) return;
+      fade = { direction, speed: crossfadeSpeed(0), heldKey: key, holdStart: now, lastSet: crossfader.getValue() };
+      lastFrame = now;
+      crossfader.setHeld(true);
+      playBlip('press');
+      raf = requestAnimationFrame(frame);
+    } else if (fade.direction !== direction) {
+      stopFade(true);
+    } else {
+      fade.heldKey = key;
+      fade.holdStart = now;
+    }
   }
 
-  function stopSweep(key: string) {
-    if (!sweepKeys.delete(key) || sweepKeys.size > 0) return;
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-    crossfader.setHeld(false);
+  function endHold(key?: string) {
+    if (fade && (key === undefined || fade.heldKey === key)) fade.heldKey = null;
   }
 
   function releaseAll() {
@@ -150,7 +173,7 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
     cueHeld = null;
     nudgeHeld?.deck.nudge(0);
     nudgeHeld = null;
-    for (const key of [...sweepKeys.keys()]) stopSweep(key);
+    endHold();
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -169,8 +192,13 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
       case 'playFromCue': deck.playFromCue(); break;
       case 'togglePlay': deck.togglePlay(); break;
       case 'sync': deck.sync(); break;
-      case 'crossfade': startSweep(e.key.toLowerCase(), action.direction); break;
-      case 'centre': crossfader.centre(); break;
+      case 'crossfade':
+        if (!e.repeat) crossfadeKey(e.key.toLowerCase(), action.direction);
+        break;
+      case 'centre':
+        stopFade();
+        crossfader.centre();
+        break;
       case 'nudge':
         if (nudgeHeld?.key !== e.key) {
           nudgeHeld?.deck.nudge(0);
@@ -194,7 +222,7 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
       nudgeHeld.deck.nudge(0);
       nudgeHeld = null;
     } else if (action.type === 'crossfade') {
-      stopSweep(e.key.toLowerCase());
+      endHold(e.key.toLowerCase());
     }
   }
 
@@ -207,6 +235,7 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
       doc.removeEventListener('keyup', onKeyUp);
       win.removeEventListener('blur', releaseAll);
       releaseAll();
+      stopFade();
     };
   }
 
