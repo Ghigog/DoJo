@@ -641,6 +641,13 @@ export function createCrate(options: CrateOptions): Crate {
     const r = scrub.getBoundingClientRect();
     setThumb(thumbForFraction((ev.clientY - r.top) / (r.height || 1), entries.length));
   });
+  // A fast flick can leave the box before the last move lands on the end card.
+  scrub.addEventListener('pointerleave', (ev) => {
+    if (pulled !== null || !entries.length) return;
+    const r = scrub.getBoundingClientRect();
+    if (ev.clientY >= r.bottom) setThumb(0);
+    else if (ev.clientY <= r.top) setThumb(entries.length - 1);
+  });
   scrub.addEventListener(
     'wheel',
     (ev) => {

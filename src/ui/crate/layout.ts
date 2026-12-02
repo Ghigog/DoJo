@@ -66,7 +66,7 @@ export function cardTransform(i: number, j: number, thumb: number, pulled: numbe
 /** Album under the thumb for a pointer at fraction `f` (0 top, 1 bottom) of the scrub area: higher is further back. */
 export function thumbForFraction(f: number, count: number): number {
   if (count <= 0) return 0;
-  return clamp(Math.round((1 - clamp(f, 0, 1)) * (count - 1)), 0, count - 1);
+  return clamp(Math.floor((1 - clamp(f, 0, 1)) * count), 0, count - 1);
 }
 
 /** The scrub area over the tops of the cards. */
