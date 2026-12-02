@@ -1,0 +1,116 @@
+import { generatedCover, type GeneratedCover } from './cover';
+import type { CoverImage, TrackTags } from './tags/tags';
+
+/** One audio file found in a crate, with its tags once read (null: none, undefined: not read yet). */
+export interface ScannedTrack {
+  /** Stable identity inside the crate (a path). */
+  key: string;
+  /** File name. */
+  name: string;
+  /** Folder path relative to the crate root, '' for the root itself. */
+  folder: string;
+  tags?: TrackTags | null;
+}
+
+export interface AlbumTrack {
+  key: string;
+  title: string;
+  artist: string;
+  track?: number;
+  disc?: number;
+  source: ScannedTrack;
+}
+
+export interface Album {
+  /** Stable across rescans; also the seed for the generated cover. */
+  id: string;
+  /** 'album' from tags, 'folder' when grouped by sub-folder. */
+  kind: 'album' | 'folder';
+  artist: string;
+  title: string;
+  tracks: AlbumTrack[];
+  /** Real art from the first track that has some. */
+  cover?: CoverImage;
+  /** Always present: used when there is no art, and for the card's edge colour. */
+  generated: GeneratedCover;
+}
+
+export const FOLDER_ARTIST = 'Folder';
+export const VARIOUS_ARTISTS = 'Various artists';
+export const UNKNOWN_ARTIST = 'Unknown artist';
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/** File name without its extension. */
+export function baseTitle(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/** Last segment of a folder path; the crate's own name for the root. */
+export function folderTitle(folder: string, crateName: string): string {
+  const parts = folder.split('/').filter(Boolean);
+  return parts[parts.length - 1] ?? crateName;
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+/**
+ * Groups a crate's tracks into albums: by album tag (and album artist, or the
+ * folder for compilations without one), or by sub-folder when a track has no
+ * album tag. Albums sort by artist then title; tracks by disc, number, title.
+ */
+export function groupAlbums(tracks: ScannedTrack[], crateName: string): Album[] {
+  const groups = new Map<string, { kind: Album['kind']; title: string; folder: string; items: ScannedTrack[] }>();
+  for (const t of tracks) {
+    const album = t.tags?.album;
+    const key = album
+      ? `album\u0000${norm(t.tags?.albumArtist ?? '')}\u0000${t.tags?.albumArtist ? '' : t.folder}\u0000${norm(album)}`
+      : `folder\u0000${t.folder}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = album
+        ? { kind: 'album', title: album, folder: t.folder, items: [] }
+        : { kind: 'folder', title: folderTitle(t.folder, crateName), folder: t.folder, items: [] };
+      groups.set(key, g);
+    }
+    g.items.push(t);
+  }
+
+  const albums: Album[] = [];
+  for (const [id, g] of groups) {
+    const albumTracks: AlbumTrack[] = g.items.map((t) => ({
+      key: t.key,
+      title: t.tags?.title ?? baseTitle(t.name),
+      artist: t.tags?.artist ?? t.tags?.albumArtist ?? '',
+      track: t.tags?.track,
+      disc: t.tags?.disc,
+      source: t,
+    }));
+    albumTracks.sort(
+      (a, b) =>
+        (a.disc ?? 1) - (b.disc ?? 1) ||
+        (a.track ?? Infinity) - (b.track ?? Infinity) ||
+        collator.compare(a.title, b.title),
+    );
+    let artist = FOLDER_ARTIST;
+    if (g.kind === 'album') {
+      const tagged = g.items.find((t) => t.tags?.albumArtist)?.tags?.albumArtist;
+      const artists = new Set(albumTracks.map((t) => t.artist).filter(Boolean).map(norm));
+      artist =
+        tagged ??
+        (artists.size === 1 ? albumTracks.find((t) => t.artist)!.artist : artists.size > 1 ? VARIOUS_ARTISTS : UNKNOWN_ARTIST);
+    }
+    const cover = g.items.find((t) => t.tags?.cover)?.tags?.cover;
+    albums.push({
+      id,
+      kind: g.kind,
+      artist,
+      title: g.title,
+      tracks: albumTracks,
+      ...(cover ? { cover } : {}),
+      generated: generatedCover(id, g.kind === 'folder'),
+    });
+  }
+  return albums.sort((a, b) => collator.compare(a.artist, b.artist) || collator.compare(a.title, b.title));
+}
