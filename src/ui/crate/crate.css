@@ -141,26 +141,6 @@
 }
 .dojo-crate.is-pulled .dojo-crate-scrub { display: none; }
 
-.dojo-crate-hint {
-  /* A small printed label under the crate, on paper so it reads over any deck. */
-  position: absolute;
-  top: 676px;
-  width: 300px;
-  margin: 0;
-  padding: 2px var(--space-2);
-  box-sizing: border-box;
-  border: var(--line-thin) solid var(--color-ink);
-  background: var(--color-card);
-  font-family: var(--font-mono);
-  font-size: var(--text-1);
-  color: var(--color-ink-soft);
-  text-align: center;
-  text-transform: uppercase;
-  transition: opacity var(--motion-base) linear;
-}
-.dojo-crate.is-pulled .dojo-crate-hint,
-.dojo-crate:not([data-state='ready']) .dojo-crate-hint { opacity: 0; }
-
 /* Empty, reading and error states: one printed card where the crate stands. */
 .dojo-crate-note {
   position: absolute;
