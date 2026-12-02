@@ -3,6 +3,7 @@ import {
   makeReset,
   onWheelNotches,
   onDoubleActivate,
+  onSecondaryReset,
   snap,
   toolAttr,
   type RangeControl,
@@ -83,6 +84,7 @@ export function createSlider(options: SliderOptions): RangeControl {
     snap(options.defaultValue, min, max, step),
   );
   onDoubleActivate(input, reset);
+  onSecondaryReset(el, reset, () => input.disabled);
 
   return {
     el,
