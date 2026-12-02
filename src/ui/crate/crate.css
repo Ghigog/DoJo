@@ -112,7 +112,8 @@
   transition: transform var(--motion-slow) var(--ease-out);
   outline: none;
 }
-.dojo-crate.is-pulled .dojo-crate-stack { transform: translateY(150px) scale(0.86); }
+/* Drops back out of the tapes' way, but stays inside the stage (it is pinned to the screen's bottom edge). */
+.dojo-crate.is-pulled .dojo-crate-stack { transform: translateY(90px) scale(0.86); }
 .dojo-crate-stack:focus-visible .dojo-crate-card[aria-selected='true'] {
   outline: var(--focus-ring);
   outline-offset: 3px;
@@ -141,9 +142,15 @@
 .dojo-crate.is-pulled .dojo-crate-scrub { display: none; }
 
 .dojo-crate-hint {
+  /* A small printed label under the crate, on paper so it reads over any deck. */
   position: absolute;
-  inset: auto 0 28px;
+  top: 676px;
+  width: 300px;
   margin: 0;
+  padding: 2px var(--space-2);
+  box-sizing: border-box;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
   font-family: var(--font-mono);
   font-size: var(--text-1);
   color: var(--color-ink-soft);

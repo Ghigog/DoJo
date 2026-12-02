@@ -159,13 +159,14 @@ export function createCrate(options: CrateOptions): Crate {
   actionRow.style.left = `${crateLeft(side) - 40}px`;
   for (const a of actions) {
     const b = createButton({ label: a.label, tool: 'cue', onPress: a.onPress });
-    b.el.classList.add('dojo-crate-action');
+    b.el.classList.add('is-ghost', 'dojo-crate-action');
     actionRow.append(b.el);
   }
   actionRow.hidden = actions.length === 0;
 
   const hint = h('p', 'dojo-crate-hint', HINT_TEXT);
   hint.setAttribute('aria-hidden', 'true');
+  hint.style.left = `${crateLeft(side) - 40}px`;
 
   const tapes = h('div', 'dojo-crate-tapes');
   const tapeHit = h('div', 'dojo-crate-tapebox');
