@@ -114,6 +114,7 @@
   text-transform: none;
   color: var(--color-bad);
 }
+.dojo-deck-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 .dojo-deck-arrow { display: block; width: 40px; height: 40px; }
 .dojo-deck-arrow svg { display: block; width: 100%; height: 100%; }
 
@@ -198,6 +199,10 @@
   font-size: 11px;
 }
 
+/* Shortish windows (an iPad in landscape): the -8 / 0 / +8 numbers are the first thing to go. */
+@media (max-height: 860px) {
+  .dojo-deck-tempo-scale { display: none; }
+}
 /* Short windows: step the deck down so it always fits the stage. */
 @media (max-height: 760px) {
   .dojo-deck-bpm-value { font-size: var(--text-5); }
@@ -205,7 +210,8 @@
   .dojo-deck-arrow { width: 28px; height: 28px; }
   .dojo-deck-tempo-scale { display: none; }
 }
-@media (max-width: 759px), (min-width: 760px) and (max-width: 1099px) and (max-height: 820px) {
+/* Phones and tablets: below the desktop breakpoint there is never room for the tall deck. */
+@media (max-width: 1099px) {
   .dojo-deck-title { font-size: 28px; flex-basis: 40px; }
   .dojo-deck-header { min-height: 40px; }
   .dojo-deck-track { font-size: var(--text-3); }
@@ -225,60 +231,144 @@
   .dojo-deck-arrow { display: none; }
 }
 
-/* Phones: the body is a grid so the deck fits 100dvh at 360x740 with 44px targets.
-   Row 1 is the waveform (or the drop zone when empty) and takes the spare height; then
-   play / cue / sync note / sync in one row; then the tempo row. 'Change track' moves up
-   into the deck bar once a track is loaded. */
-@media (max-width: 759px) {
+/* Tablets: the compact deck spreads over the panel's height instead of bunching at the top,
+   and in the narrow columns the tempo readout sits above a full-width slider again. */
+@media (min-width: 760px) and (max-width: 1099px) {
+  .dojo-deck-body { justify-content: space-evenly; }
+  .dojo-deck-tempo { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Phones: the body is a grid so both decks and the mixer share 100dvh with 44px+ targets.
+   Row 1: play, cue and the waveform (or the one-line drop zone when empty), taking the spare
+   height. Then, only when they have something to say, the fetch status and the sync note.
+   Last, the tempo row. Browse lives in the deck bar. */
+@media (max-width: 759px), (max-height: 500px) {
   .dojo-deck-header { min-height: 44px; }
   .dojo-deck-title { flex-basis: 44px; }
   .dojo-deck-body {
     display: grid;
-    grid-template-columns: 56px 56px minmax(0, 1fr) auto;
-    grid-template-rows: minmax(36px, 1fr) auto auto;
+    grid-template-columns: 48px 48px minmax(0, 1fr);
+    grid-template-rows: minmax(48px, 1fr);
+    grid-auto-rows: auto;
     align-items: center;
     column-gap: var(--space-2);
     row-gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-1) var(--space-3) var(--space-2);
   }
+  .dojo-deck-transport { display: contents; }
+  .dojo-deck-play { grid-column: 1; grid-row: 1; width: 48px; height: 48px; }
+  .dojo-deck-cue { grid-column: 2; grid-row: 1; width: 48px; height: 48px; font-size: var(--text-4); }
   .dojo-deck-platter,
-  .dojo-deck-zone,
-  .dojo-deck-tempo { grid-column: 1 / -1; }
-  .dojo-deck-platter { align-self: stretch; min-height: 0; gap: var(--space-2); }
+  .dojo-deck-zone { grid-column: 3; grid-row: 1; align-self: stretch; min-height: 0; }
+  .dojo-deck-platter { gap: var(--space-2); }
   .dojo-deck-platter .dojo-deck-stage { align-self: stretch; display: grid; }
   .dojo-deck-platter .dojo-disc { height: 100%; width: auto; max-height: 96px; aspect-ratio: 1; }
   .dojo-deck-stage .waveform { height: 100%; min-height: 36px; }
   .dojo-deck[data-state='empty'] .dojo-deck-platter,
   .dojo-deck[data-state='error'] .dojo-deck-platter { display: none; }
-  .dojo-deck-zone { align-self: stretch; padding: 0 var(--space-3); }
-  .dojo-deck-transport { display: contents; }
-  .dojo-deck-play { order: 1; }
-  .dojo-deck-cue { order: 2; }
-  .dojo-deck-sync-note { order: 3; grid-column: 3 / -1; align-self: center; font-size: var(--text-1); line-height: 1.2; }
-  .dojo-deck-tempo { order: 5; }
+  .dojo-deck-remote,
+  .dojo-deck-sync-note,
+  .dojo-deck-tempo { grid-column: 1 / -1; }
+  .dojo-deck-remote { order: 2; }
+  .dojo-deck-sync-note {
+    order: 3;
+    overflow: hidden;
+    font-size: var(--text-1);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dojo-deck-tempo { order: 4; }
 
-  /* Loaded: 'Change track' sits in the deck bar, right of the BPM. */
-  .dojo-deck[data-state='ready'] .dojo-deck-zone,
-  .dojo-deck[data-state='playing'] .dojo-deck-zone {
+  /* The dashed zone is one short line: the message only. */
+  .dojo-deck-zone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 var(--space-2);
+  }
+  .dojo-deck-message {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--text-3);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dojo-deck-zone.is-error .dojo-deck-message {
+    font-size: var(--text-1);
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  /* Browse (or 'Change track' / 'From cloud') sits in the deck bar in every state, right of the BPM. */
+  .dojo-deck-actions {
     position: absolute;
     top: 0;
     right: 0;
     z-index: 1;
-    display: flex;
-    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0;
     height: 44px;
-    padding: 0;
   }
-  .dojo-deck[data-state='ready'] .dojo-deck-pick,
-  .dojo-deck[data-state='playing'] .dojo-deck-pick {
+  .dojo-deck-actions .dojo-button {
     min-height: 44px;
     height: 44px;
     padding: 0 var(--space-2);
     border-width: 0 0 0 var(--line-thin);
+    box-shadow: none;
     font-size: var(--text-1);
   }
-  .dojo-deck[data-state='ready'] .dojo-deck-header,
-  .dojo-deck[data-state='playing'] .dojo-deck-header { padding-right: 96px; }
+  .dojo-deck-header { padding-right: 96px; }
+  .dojo-deck.has-cloud .dojo-deck-header { padding-right: 200px; }
+}
+
+/* Short phones (12/13 mini, 16e) and landscape: tighter padding. */
+@media (max-width: 759px) and (max-height: 660px), (max-height: 500px) {
+  .dojo-deck-body { padding: var(--space-1) var(--space-3); }
+}
+
+/* Phones in landscape: decks are narrow but taller. The waveform (or drop zone) gets a full row,
+   play / cue / sync note go under it, then readout and Sync above the slider, Reset beside it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .dojo-deck-body { grid-template-rows: minmax(36px, 1fr) auto; }
+  .dojo-deck-platter,
+  .dojo-deck-zone { grid-column: 1 / -1; grid-row: 1; }
+  .dojo-deck-play { grid-row: 2; }
+  .dojo-deck-cue { grid-row: 2; }
+  .dojo-deck-sync-note {
+    display: -webkit-box;
+    grid-column: 3;
+    grid-row: 2;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+  }
+  .dojo-deck-sync-note:empty { display: none; }
+  /* A narrow bar: slimmer BPM and Browse so the track name keeps some room. */
+  .dojo-deck-meta { padding: 0 var(--space-2); }
+  .dojo-deck-bpm { padding: 0 var(--space-2); }
+  .dojo-deck-bpm-value { font-size: var(--text-4); }
+  .dojo-deck-actions .dojo-button { padding: 0 var(--space-1); }
+  .dojo-deck-header { padding-right: 64px; }
+  .dojo-deck-tempo {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+  }
+  .dojo-deck-tempo-head { display: contents; }
+  .dojo-deck-tempo-value { grid-column: 1; grid-row: 1; min-width: 0; text-align: start; font-size: var(--text-3); }
+  .dojo-deck-tempo .dojo-deck-sync { grid-column: 2; grid-row: 1; justify-self: start; }
+  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1 / 3; grid-row: 2; }
+  .dojo-deck-reset { grid-column: 3; grid-row: 2; }
+  /* After a failed read there is nothing to play: the message takes the transport row's room. */
+  .dojo-deck[data-state='error'] .dojo-deck-play,
+  .dojo-deck[data-state='error'] .dojo-deck-cue,
+  .dojo-deck[data-state='error'] .dojo-deck-sync-note { display: none; }
+  .dojo-deck[data-state='error'] .dojo-deck-zone { grid-row: 1 / 3; }
+  /* Sync keeps its aria-label ("Sync deck A to the other deck"); the arrow text is what won't fit. */
+  .dojo-deck-sync-target { display: none; }
 }
 
 /* Active deck: the one the keyboard shortcuts act on. Outline takes no layout space. */
@@ -306,17 +396,3 @@
 .dojo-deck-remote.is-error .dojo-deck-remote-text { color: var(--color-bad); }
 .dojo-deck[data-state='ready'] .dojo-deck-zone,
 .dojo-deck[data-state='playing'] .dojo-deck-zone { grid-auto-flow: column; gap: var(--space-2); }
-@media (max-width: 759px) {
-  .dojo-deck-remote { grid-column: 1 / -1; }
-  .dojo-deck-zone { grid-auto-flow: column; gap: var(--space-2); }
-  .dojo-deck.has-cloud[data-state='ready'] .dojo-deck-header,
-  .dojo-deck.has-cloud[data-state='playing'] .dojo-deck-header { padding-right: 200px; }
-  .dojo-deck[data-state='ready'] .dojo-deck-cloud,
-  .dojo-deck[data-state='playing'] .dojo-deck-cloud {
-    min-height: 44px;
-    height: 44px;
-    padding: 0 var(--space-2);
-    border-width: 0 0 0 var(--line-thin);
-    font-size: var(--text-1);
-  }
-}

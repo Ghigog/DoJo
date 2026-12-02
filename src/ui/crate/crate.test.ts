@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { READING_TEXT } from '../../library/bpm-chip';
+import { EMPTY_TITLE, READING_CRATE_TEXT, createCrate, loadedToast, type Crate } from './crate';
+import { createFakeCrate, fakeTracks } from './fake-crate';
+
+let crate: Crate | null = null;
+
+function setup(opts: Partial<Parameters<typeof createCrate>[0]> = {}) {
+  const source = createFakeCrate();
+  const onLoad = vi.fn();
+  const onClose = vi.fn();
+  crate = createCrate({ side: 'A', sources: [source], getPeerBpm: () => 126, onLoad, onClose, ...opts });
+  document.body.append(crate.el);
+  const q = <T extends Element = HTMLElement>(sel: string) => crate!.el.querySelector<T & HTMLElement>(sel)!;
+  const stage = q('.dojo-crate');
+  const key = (k: string) => q('.dojo-crate-stack').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const keyOn = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  return { crate, source, onLoad, onClose, q, key, keyOn, stage };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  crate?.destroy();
+  crate = null;
+  vi.useRealTimers();
+});
+
+describe('createCrate', () => {
+  it('starts hidden and opens as a listbox of album cards with focus', () => {
+    const { crate, q, stage } = setup();
+    expect(stage.hidden).toBe(true);
+    crate.open();
+    expect(crate.isOpen()).toBe(true);
+    const stack = q('.dojo-crate-stack');
+    expect(stack.getAttribute('role')).toBe('listbox');
+    expect(document.activeElement).toBe(stack);
+    const cards = crate.el.querySelectorAll('[role="option"]');
+    expect(cards.length).toBe(24);
+    expect(stage.dataset.side).toBe('A');
+  });
+
+  it('shows album BPM chips against the other deck', () => {
+    const { crate } = setup();
+    crate.open();
+    const chips = [...crate.el.querySelectorAll<HTMLElement>('.dojo-crate-card .dojo-crate-chip')];
+    expect(chips.every((c) => c.textContent)).toBe(true);
+    expect(chips.some((c) => c.dataset.kind === 'fit')).toBe(true);
+  });
+
+  it('flips with the arrow keys and pulls one out with Enter', () => {
+    const { crate, key, q, source, stage } = setup();
+    crate.open();
+    const stack = q('.dojo-crate-stack');
+    expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-0$/);
+    key('ArrowUp');
+    key('ArrowRight');
+    expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-2$/);
+    key('ArrowDown');
+    expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-1$/);
+    key('Enter');
+    expect(stage.classList.contains('is-pulled')).toBe(true);
+    expect(q('.dojo-crate-sleeve').classList.contains('is-shown')).toBe(true);
+    expect(source.focused).toHaveLength(1);
+    // Tapes come out 140 ms later and take focus.
+    expect(stage.classList.contains('is-out')).toBe(false);
+    vi.advanceTimersByTime(140);
+    expect(stage.classList.contains('is-out')).toBe(true);
+    expect(document.activeElement?.classList.contains('dojo-crate-tape')).toBe(true);
+  });
+
+  it('steps tapes with ↓/↑ and loads the raised one with Enter, then puts the album back', () => {
+    const { crate, key, keyOn, onLoad, stage } = setup();
+    crate.open();
+    key('Enter');
+    vi.advanceTimersByTime(140);
+    keyOn(document.activeElement!, 'ArrowDown');
+    const raised = crate.el.querySelector<HTMLElement>('.dojo-crate-tape.is-raised')!;
+    expect(document.activeElement).toBe(raised);
+    raised.click();
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    const pick = onLoad.mock.calls[0][0];
+    expect(pick.track).toBe(pick.album.tracks[1]);
+    expect(crate.el.querySelector('.dojo-crate-toast')!.textContent).toBe(loadedToast(pick.track.title, 'A'));
+    expect(stage.classList.contains('is-out')).toBe(false);
+    vi.advanceTimersByTime(260);
+    expect(stage.classList.contains('is-pulled')).toBe(false);
+    expect(crate.isOpen()).toBe(true);
+  });
+
+  it('closes after a load when asked, leaving the toast up', () => {
+    const { crate, key, keyOn, stage } = setup({ closeOnLoad: true });
+    crate.open();
+    key('Enter');
+    vi.advanceTimersByTime(140);
+    keyOn(document.activeElement!, 'Enter');
+    (document.activeElement as HTMLElement).click();
+    expect(crate.isOpen()).toBe(false);
+    expect(stage.hidden).toBe(true);
+    expect(crate.el.querySelector('.dojo-crate-toast')!.classList.contains('is-shown')).toBe(true);
+  });
+
+  it('labels tapes with their BPM chip and READING… while unknown', () => {
+    const { crate, key } = setup();
+    crate.open();
+    key('ArrowUp'); // Cardboard Kings · Tape Deck Summer: its last track is still reading
+    key('Enter');
+    vi.advanceTimersByTime(140);
+    const chips = [...crate.el.querySelectorAll<HTMLElement>('.dojo-crate-tape-chip')].map((c) => c.textContent);
+    expect(chips.at(-1)).toBe(READING_TEXT);
+    expect(chips.some((c) => /· (MATCH|OUT|[+−]\d)/.test(c ?? ''))).toBe(true);
+    const tape = crate.el.querySelector('.dojo-crate-tape')!;
+    expect(tape.getAttribute('aria-label')).toMatch(/^Load .+ into deck A$/);
+  });
+
+  it('Esc puts the album back, a second Esc closes and returns focus', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const { crate, key, keyOn, onClose, stage } = setup();
+    crate.open();
+    key('Enter');
+    vi.advanceTimersByTime(140);
+    keyOn(document.activeElement!, 'Escape');
+    expect(stage.classList.contains('is-out')).toBe(false);
+    vi.advanceTimersByTime(260);
+    expect(crate.isOpen()).toBe(true);
+    key('Escape');
+    expect(crate.isOpen()).toBe(false);
+    expect(onClose).toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('a click outside puts a pulled album back, then closes the crate', () => {
+    const { crate, key, stage } = setup();
+    crate.open();
+    key('Enter');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(crate.isOpen()).toBe(true);
+    vi.advanceTimersByTime(260);
+    expect(stage.classList.contains('is-pulled')).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(crate.isOpen()).toBe(false);
+  });
+
+  it('toggles from its opener: a press on the opener is not an outside click', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    const { crate } = setup();
+    crate.toggle(opener);
+    opener.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(crate.isOpen()).toBe(true);
+    crate.toggle(opener);
+    expect(crate.isOpen()).toBe(false);
+    opener.remove();
+  });
+
+  it('a click inside does not close it; clicking a card pulls it out', () => {
+    const { crate } = setup();
+    crate.open();
+    const card = crate.el.querySelector<HTMLElement>('[role="option"]')!; // the back-most drawn card
+    card.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    card.click();
+    expect(crate.isOpen()).toBe(true);
+    expect(card.classList.contains('is-pulled')).toBe(true);
+  });
+
+  it('mirrors per deck and shows the reading, error and empty states', () => {
+    const { crate, q, stage } = setup({ side: 'B', sources: [createFakeCrate([], { status: 'scanning' })] });
+    crate.open();
+    expect(stage.dataset.side).toBe('B');
+    expect(stage.dataset.state).toBe('reading');
+    expect(q('.dojo-crate-note-title').textContent).toBe(READING_CRATE_TEXT);
+    crate.setSources([createFakeCrate([], { status: 'error', error: 'Nope.' })]);
+    expect(stage.dataset.state).toBe('error');
+    expect(q('.dojo-crate-note-text').textContent).toBe('Nope.');
+    crate.setSources([]);
+    expect(q('.dojo-crate-note-title').textContent).toBe(EMPTY_TITLE);
+  });
+
+  it('says a note on paper', () => {
+    const { crate } = setup();
+    crate.say('That folder has no tracks.');
+    const toast = crate.el.querySelector<HTMLElement>('.dojo-crate-toast')!;
+    expect(toast.textContent).toBe('That folder has no tracks.');
+    expect(toast.dataset.kind).toBe('note');
+    expect(toast.getAttribute('role')).toBe('status');
+  });
+
+  it('offers its actions as buttons', () => {
+    const onPress = vi.fn();
+    const { crate } = setup({ actions: [{ label: 'Add folder', onPress }] });
+    crate.open();
+    const button = [...crate.el.querySelectorAll('button')].find((b) => b.textContent === 'Add folder')!;
+    button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(onPress).toHaveBeenCalled();
+    expect(crate.isOpen()).toBe(true);
+  });
+
+  it('updates when the library fills in and keeps the thumbed album', () => {
+    const { crate, key, source, q } = setup();
+    crate.open();
+    key('ArrowUp');
+    const before = q('.dojo-crate-stack').getAttribute('aria-activedescendant');
+    const tracks = fakeTracks().map((t) => ({ ...t, bpm: 126 }));
+    source.setTracks(tracks);
+    expect(q('.dojo-crate-stack').getAttribute('aria-activedescendant')).toBe(before);
+    const chips = [...crate.el.querySelectorAll<HTMLElement>('.dojo-crate-card .dojo-crate-chip')];
+    expect(chips.every((c) => c.dataset.kind === 'fit')).toBe(true);
+  });
+});

@@ -82,7 +82,7 @@ Characters use the same flat tool hues plus card white, outlined in ink. Never r
 Every component defines all of these; a component missing one is not done.
 
 - **Button / pad:** rest, hover (lifts 1 px, bigger shadow), pressed (pushed into its shadow), focus (3 px `--color-tool-tempo` ring, 3 px offset), disabled (40% opacity, no shadow, `not-allowed` cursor, still readable). Ghost variant: card fill, ink text.
-- **Deck:** empty ("Drop a track here", a dashed ink outline and an arrow), loading (marching-stripe skeleton plus "Reading your track…"), ready, playing, error ("Couldn't read that file. Try an MP3, WAV or OGG.").
+- **Deck:** empty ("Drop a track here", a dashed ink outline and an arrow, and one Browse button that opens the crate; see "Track picker: the crate"), loading (marching-stripe skeleton plus "Reading your track…"), ready, playing, error ("Couldn't read that file. Try an MP3, WAV or OGG.").
 - **Fader, knob, slider:** rest, dragging (thumb grows 1.1x, value bubble), disabled when the level doesn't allow the tool (locked padlock icon, and the coach explains when it unlocks).
 - **Waveform:** loading skeleton, empty flat line, played portion in ink and the rest faint, brand-red playhead, green cue flag, beat and phrase markers (8, 16, 32 bars) as thin lines.
 - **Rating meter and grade:** idle, live, final (grade letter plus 1 to 3 stars).
@@ -90,6 +90,21 @@ Every component defines all of these; a component missing one is not done.
 - **Toasts and coach tips:** appear in `--motion-base`, auto-dismiss after 5 s unless they hold an error, which stays until dismissed.
 - Touch and mouse: every hover effect has a touch equivalent via pressed state; no feature is hover-only.
 - Accessibility: contrast at least 4.5:1, visible focus, full keyboard operation of decks, labels on every icon-only control.
+
+## Track picker: the crate
+
+Choosing the next track is the heart of the flow, so it is fast, visual and tactile: you flick through albums like a deck of cards and pull one out. Approved design: the "Screens" row of the "DoJo UI Revamp" canvas (https://claude.ai/artifact/F6xvrGr4m1rsLJpxSXSvwG), artboards "Trainer · albums for deck A / B" and the interactive "Crate · thumb through, pull out a tape" part.
+
+- **Where it opens:** a deck's Browse button pops the crate up in the bottom-left corner for deck A and the bottom-right corner for deck B, straight over the trainer. No modal, panel or backdrop colour: just the cards. The other deck, the mixer and the header stay visible. A click outside the crate or Esc closes it. Dropping a file on a deck still loads it directly.
+- **Crates:** a crate is a folder of tracks, local or cloud (Koofr today), grouped into albums by tags, or by sub-folder when there are no tags. An untagged "Artist/Album" folder takes the parent folder as its artist; a top-level folder shows as a plain "Folder" card. A leading number in an untagged file name ("01 - Night Bus") becomes the track order, not part of the title.
+- **Album cards:** 220 × 300 px sleeves standing in a stack, packed 12 px apart in depth and seen from above and in front (CSS 3D, perspective from above). The stack curves gently: it bends toward the right on deck B and is mirrored on deck A. Each card's top edge is an 8 px stripe in the cover's colour with a paper label: artist (13 px label style), BPM range chip, album title (`--stretch-title`). Real cover art from the files' tags; a generated paper-cutout cover (flat tool colours, ink outline) when there is none.
+- **Thumbing through:** the pointer's height over the tops picks the card "under the thumb". Higher means further back. The cards in front of it fold forward from their bottom edge (rotateX 44° growing to 60° for the front-most), and the card itself flexes slightly (−5°), showing its label and the top of its cover. Mouse wheel and arrow keys step one card. Cards spring with `--ease-bounce` in about 260 ms; the cards follow the pointer immediately, never with a lag.
+- **Pulling one out:** a click (or Enter) lifts the sleeve up out of the crate, larger and tilted 3° like a card held in the hand, with a hard 10 px shadow. The crate drops back (moves down and scales to 0.86). A round yellow sticker spins onto the sleeve with the track count and BPM range. Timing: the sleeve takes about 320 ms; tapes start 140 ms after the click.
+- **Tapes:** the tracks slide out from behind the sleeve as cassettes (230 × 146 px). Each has a shell, a paper label (track number, title, BPM chip, a colour stripe, "Side A · length"), a window with two reels and the bottom tab. They stack like cards, 48 px apart with a slight tilt, beside the sleeve, toward the centre of the screen. The pointer's height over the stack raises the nearest tape 40 px so its whole label shows. Tapes never jump to the front, so moving to the next one is never blocked. Wheel and ↑/↓ step; click or Enter loads it into the deck; a green toast confirms ("Night Shift → deck A") and the tapes slide back into the sleeve, which drops back into the crate. A click outside or Esc puts the album back.
+- **BPM chips** compare with the other deck: MATCH in cue green (within 1 BPM); the tempo change needed, e.g. "+1.6%", in tempo blue when the ±8% tempo slider can reach it; OUT (of range) on paper; "READING…" while BPM is still being found. Album chips turn tempo blue when any of the range fits.
+- **Data it needs:** artist, album, title and cover from the files' tags; BPM worked out ahead of time (in the background, after a crate is added) and stored locally so the browser can show it before a track is loaded.
+- **Reduced motion:** no bounce, no fold animation; cards and tapes change state with a `--motion-fast` fade; the pulled sleeve appears without lifting.
+- **Colour exception:** covers, generated covers and tape shells are album art, not controls, so they may use any tool colour. The UI around them keeps one colour per tool.
 
 ## Do and don't
 

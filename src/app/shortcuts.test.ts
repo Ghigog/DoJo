@@ -37,7 +37,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('d', { repeat: true }))).not.toBeNull();
   });
 
-  it('ignores text fields and the open sheet', () => {
+  it('ignores text fields, the open sheet and the crate', () => {
     const input = document.createElement('input');
     const editable = document.createElement('div');
     editable.setAttribute('contenteditable', 'true');
@@ -45,7 +45,11 @@ describe('resolveShortcut', () => {
     sheet.className = 'dojo-shortcuts';
     const inner = document.createElement('button');
     sheet.append(inner);
-    for (const target of [input, editable, inner]) {
+    const crate = document.createElement('div');
+    crate.className = 'dojo-crate';
+    const tape = document.createElement('button');
+    crate.append(tape);
+    for (const target of [input, editable, inner, tape]) {
       expect(resolveShortcut(key('s', { target }))).toBeNull();
     }
   });

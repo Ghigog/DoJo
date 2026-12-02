@@ -1,11 +1,36 @@
-/* Paper cutout: flat fills, ink outline, hard offset shadow. Never a control. */
+/* Paper cutout: flat fills, ink outline. The die-cut border and its hard shadow, and the
+   layer shadow under each piece, are drawn in the SVG (coach-svg.ts). Never a control. */
 .dojo-character {
   height: 100%;
   width: auto;
-  aspect-ratio: 160 / 180;
-  filter: drop-shadow(4px 4px 0 var(--color-ink));
+  aspect-ratio: 172 / 184;
   transform-origin: 50% 100%;
   will-change: transform;
   pointer-events: none;
   user-select: none;
+}
+.dojo-character .coach-svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Reduced motion swaps faces with a short fade (character.ts toggles .is-entering). */
+.dojo-character .coach-face { transition: opacity var(--motion-fast) ease-out; }
+.dojo-character .coach-face.is-entering { opacity: 0; transition: none; }
+
+/* Celebrate: paper slips pop out from the middle, then drift down and fade. */
+.dojo-character .coach-confetto {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: coach-confetti 900ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay, 0ms) both;
+}
+@keyframes coach-confetti {
+  0% { opacity: 0; transform: translate(var(--from-x), var(--from-y)) scale(0.3); }
+  25% { opacity: 1; transform: translate(0, 0) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(0, 22px) rotate(var(--spin, 90deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-character .coach-confetti { display: none; }
 }

@@ -77,7 +77,8 @@
   .dojo-mixer-cross { padding: var(--space-2) var(--space-4) var(--space-3); }
 }
 /* Phones: compact channel, knobs stacked beside a short fader. */
-@media (max-width: 759px), (min-width: 760px) and (max-width: 1099px) and (max-height: 820px) {
+/* Phones and tablets: below the desktop breakpoint there is never room for the tall layout. */
+@media (max-width: 1099px) {
   .dojo-mixer-bar { min-height: 32px; padding: 0 var(--space-3); }
   .dojo-mixer-bar h2 { font-size: var(--text-4); }
   .dojo-mixer-channel {
@@ -114,4 +115,9 @@
   .dojo-mixer .dojo-slider.is-vertical { height: 88px; width: 56px; }
   .dojo-mixer-cross { padding: var(--space-1) var(--space-4); }
   .dojo-mixer-cross > .dojo-mixer-label { display: none; }
+}
+
+/* Short phones: the 'Mixer' band goes (the panel keeps its aria-label) so both decks fit. */
+@media (max-width: 759px) and (max-height: 720px), (max-height: 500px) {
+  .dojo-mixer-bar { display: none; }
 }

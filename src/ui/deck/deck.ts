@@ -15,6 +15,11 @@ export interface DeckOptions {
   onActivate?: () => void;
   /** When set, the zone shows a 'From cloud' button that calls this (the app opens the source sheet). */
   onFromCloud?: () => void;
+  /**
+   * When set, the zone shows one 'Browse' button that calls this (the app opens the crate),
+   * replacing 'Choose a track' and 'From cloud'. Dropping a file still loads it directly.
+   */
+  onBrowse?: () => void;
   /** Finds a track's BPM; defaults to web-audio-beat-detector. */
   analyse?: (buffer: AudioBuffer) => Promise<number | null>;
 }
@@ -62,7 +67,9 @@ function text(tag: string, className: string, content: string): HTMLElement {
 
 export const NUDGE_PERCENT = 3;
 
-export function createDeck({ id, player, onActivate, onFromCloud, analyse = analyseBpm }: DeckOptions) {
+export const BROWSE_TEXT = 'Browse';
+
+export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, analyse = analyseBpm }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
   el.setAttribute('aria-label', `Deck ${id}`);
@@ -107,7 +114,8 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
   pick.className = 'dojo-control dojo-button is-ghost dojo-deck-pick';
   pick.dataset.tool = 'cue';
   pick.append(text('span', 'dojo-button-label', 'Choose a track'));
-  pick.addEventListener('click', () => input.click());
+  pick.addEventListener('click', () => (onBrowse ? onBrowse() : input.click()));
+  if (onBrowse) pick.setAttribute('aria-label', `Browse tracks for deck ${id}`);
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     input.value = ''; // allow choosing the same file again
@@ -121,7 +129,7 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
   cloud.dataset.tool = 'tempo';
   const cloudLabel = text('span', 'dojo-button-label', 'From cloud');
   cloud.append(cloudLabel);
-  cloud.hidden = !onFromCloud;
+  cloud.hidden = !onFromCloud || !!onBrowse;
   cloud.addEventListener('click', () => onFromCloud?.());
   const renderOnline = () => {
     const online = navigator.onLine !== false;
@@ -131,7 +139,7 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
   renderOnline();
   window.addEventListener('online', renderOnline);
   window.addEventListener('offline', renderOnline);
-  el.classList.toggle('has-cloud', !!onFromCloud);
+  el.classList.toggle('has-cloud', !!onFromCloud && !onBrowse);
 
   // Drop zone (empty / error message)
   const message = document.createElement('p');
@@ -143,7 +151,11 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
   arrow.innerHTML = DROP_ICON;
   const zone = document.createElement('div');
   zone.className = 'dojo-deck-zone';
-  zone.append(arrow, message, pick, cloud, input);
+  // Browse / pick buttons travel together: centred in the zone, or up in the deck bar (loaded, and always on phones).
+  const actions = document.createElement('div');
+  actions.className = 'dojo-deck-actions';
+  actions.append(pick, cloud);
+  zone.append(arrow, message, actions, input);
 
   // Remote download status: the current track keeps playing while this shows.
   const remoteText = text('p', 'dojo-deck-remote-text', '');
@@ -431,9 +443,11 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
     arrow.hidden = loaded || state === 'error';
     message.textContent =
       state === 'error' ? ERROR_TEXT : loaded ? '' : 'Drop a track here';
-    pick.querySelector('.dojo-button-label')!.textContent = loaded
-      ? 'Change track'
-      : 'Choose a track';
+    pick.querySelector('.dojo-button-label')!.textContent = onBrowse
+      ? BROWSE_TEXT
+      : loaded
+        ? 'Change track'
+        : 'Choose a track';
 
     disc.setDisabled(!loaded);
     play.setDisabled(!loaded);
@@ -471,6 +485,8 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
   return {
     el,
     getBpm: () => bpm,
+    /** Loads a local file, like a drop (cancels a pending remote download). */
+    load: (file: File) => loadFile(file),
     getTempoPercent: () => tempoPercent,
     onChange(listener: () => void) {
       listeners.add(listener);

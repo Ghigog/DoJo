@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as store from '../../cloud/credentials';
 import { createFakeSource, FAKE_DESCRIPTOR } from './fake-source';
-import { createSourceSheet, type SourcePick } from './source-sheet';
+import { createSourceSheet, type FolderPick, type SourcePick } from './source-sheet';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-function mount(onPick: (p: SourcePick) => void = () => {}) {
+function mount(onPick: (p: SourcePick) => void = () => {}, onPickFolder?: (p: FolderPick) => void) {
   const opener = document.createElement('button');
   document.body.append(opener);
   opener.focus();
   const sheet = createSourceSheet({
     store,
     onPick,
+    onPickFolder,
     sources: [
       { descriptor: FAKE_DESCRIPTOR, create: (c) => createFakeSource(c, { failing: c.password === 'down' }) },
       { descriptor: { ...FAKE_DESCRIPTOR, id: 'dropbox', displayName: 'Dropbox' }, comingSoon: true },
@@ -140,6 +141,32 @@ describe('browse', () => {
     expect(q('.dojo-source-crumbs').textContent).toBe('/Music');
     press(q('.dojo-source-row'), 'Escape');
     expect(q('.dojo-source').dataset.view).toBe('picker');
+  });
+
+  it('offers "Use this folder" only when asked, and hands the open folder over as a crate', async () => {
+    const onPickFolder = vi.fn();
+    const { sheet } = mount(() => {}, onPickFolder);
+    sheet.open('B');
+    await connect();
+    await flush();
+    expect(btn('Use this folder').disabled).toBe(true); // the root lists mounts
+    press(q('.dojo-source-folder'), 'Enter'); // Music
+    await flush();
+    press(q('.dojo-source-folder'), 'Enter'); // Breaks
+    await flush();
+    const use = btn('Use this folder');
+    expect(use.disabled).toBe(false);
+    use.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(onPickFolder).toHaveBeenCalledWith({ sourceId: 'koofr', path: '/Music/Breaks', name: 'Breaks', deckId: 'B' });
+    expect(sheet.el.hidden).toBe(true);
+  });
+
+  it('has no "Use this folder" without onPickFolder', async () => {
+    const { sheet } = mount();
+    sheet.open('A');
+    await connect();
+    await flush();
+    expect(btn('Use this folder')).toBeUndefined();
   });
 
   it('Disconnect clears stored credentials and shows the connect view', async () => {

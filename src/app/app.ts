@@ -11,6 +11,10 @@ import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
 import { createShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
 import { createShortcuts, SHORTCUTS } from './shortcuts';
+import { createCrateRegistry } from './crates';
+import { browserLibraryDeps } from '../library/browser';
+import type { PickedFile } from '../library/providers';
+import { createCrate, type Crate, type CratePick } from '../ui/crate/crate';
 import { unlockOnFirstGesture } from './unlock';
 
 const SOUND_ON_ICON =
@@ -52,9 +56,42 @@ export function createApp(root: HTMLElement): void {
   ];
   // eslint-disable-next-line prefer-const
   let decks: Record<'A' | 'B', ReturnType<typeof createDeck>>;
+  // eslint-disable-next-line prefer-const
+  let crates: Record<'A' | 'B', Crate>;
+
+  // Crates: local folders and cloud folders, read in the background (tags, BPM) and shared by both decks.
+  const registry = createCrateRegistry({
+    deps: browserLibraryDeps(),
+    connect(sourceId) {
+      const entry = sources.find((s) => s.descriptor.id === sourceId);
+      const credentials = store.loadCredentials(sourceId);
+      return entry?.create && credentials ? entry.create(credentials) : null;
+    },
+  });
+  const folderInput = document.createElement('input');
+  folderInput.type = 'file';
+  folderInput.multiple = true;
+  folderInput.webkitdirectory = true;
+  folderInput.hidden = true;
+  folderInput.setAttribute('aria-label', 'Choose a folder of tracks');
+  let folderFor: 'A' | 'B' = 'A';
+  folderInput.addEventListener('change', () => {
+    const files = folderInput.files ? (Array.from(folderInput.files) as PickedFile[]) : [];
+    folderInput.value = '';
+    if (!files.length) return;
+    if (!registry.addLocal(files)) {
+      crates[folderFor].say('That folder has no MP3, WAV, OGG, FLAC or M4A files. Try another one.');
+    }
+  });
+
   const cloudSheet = createSourceSheet({
     sources,
     store,
+    onPickFolder(folder) {
+      const added = registry.addCloud({ sourceId: folder.sourceId, path: folder.path, name: folder.name });
+      crates[folder.deckId].open();
+      if (!added) crates[folder.deckId].say('Connect to your cloud first, then pick the folder again.');
+    },
     onPick(pick) {
       const entry = sources.find((s) => s.descriptor.id === pick.sourceId);
       const credentials = store.loadCredentials(pick.sourceId);
@@ -67,21 +104,79 @@ export function createApp(root: HTMLElement): void {
       );
     },
   });
+  const browse = (side: 'A' | 'B') => {
+    registry.start();
+    crates[side === 'A' ? 'B' : 'A'].close();
+    crates[side].toggle(decks[side].el.querySelector<HTMLElement>('.dojo-deck-pick') ?? undefined);
+  };
   const deckA = createDeck({
     id: 'A',
     player: players.A,
     onActivate: () => shortcuts.activate('A'),
-    onFromCloud: () => cloudSheet.open('A'),
+    onBrowse: () => browse('A'),
   });
   const deckB = createDeck({
     id: 'B',
     player: players.B,
     onActivate: () => shortcuts.activate('B'),
-    onFromCloud: () => cloudSheet.open('B'),
+    onBrowse: () => browse('B'),
   });
   decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
+
+  /** The other deck's BPM as it plays now (tempo included), for the crate's chips. */
+  const playingBpm = (deck: typeof deckA): number | null => {
+    const bpm = deck.getBpm();
+    return bpm ? bpm * (1 + deck.getTempoPercent() / 100) : null;
+  };
+  const loadPick = (side: 'A' | 'B', { source, track }: CratePick) => {
+    const entry = registry.get(source.id);
+    if (!entry) return;
+    if (entry.kind === 'local') {
+      void entry.crate.open(track.key).then((blob) => decks[side].load(new File([blob], track.title)));
+    } else {
+      void decks[side].loadRemote(
+        track.title,
+        (onProgress, signal) => entry.crate.open(track.key, { onProgress, signal }),
+        entry.sourceName,
+      );
+    }
+  };
+  const makeCrate = (side: 'A' | 'B') =>
+    createCrate({
+      side,
+      sources: [],
+      getPeerBpm: () => playingBpm(side === 'A' ? deckB : deckA),
+      onLoad: (pick) => loadPick(side, pick),
+      closeOnLoad: true,
+      actions: [
+        {
+          label: 'Add folder',
+          onPress: () => {
+            folderFor = side;
+            folderInput.click();
+          },
+        },
+        {
+          label: 'Koofr',
+          onPress: () => {
+            crates[side].close();
+            cloudSheet.open(side);
+          },
+        },
+      ],
+    });
+  crates = { A: makeCrate('A'), B: makeCrate('B') };
+  const syncCrates = () => {
+    const list = registry.list().map((e) => e.crate);
+    crates.A.setSources(list);
+    crates.B.setSources(list);
+  };
+  registry.subscribe(syncCrates);
+  // The chips compare with the other deck, so refresh when it changes BPM or tempo.
+  deckB.onChange(() => crates.A.refresh());
+  deckA.onChange(() => crates.B.refresh());
   const mixerPanel = createMixerPanel({ mixer });
 
   const sheet = createShortcutSheet({ rows: SHORTCUTS });
@@ -136,5 +231,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, sheet.el, cloudSheet.el);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el);
 }

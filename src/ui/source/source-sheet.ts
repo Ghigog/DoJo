@@ -37,10 +37,22 @@ export interface SourcePick {
   deckId: 'A' | 'B';
 }
 
+/** A whole folder chosen as a crate ("Use this folder"). */
+export interface FolderPick {
+  sourceId: string;
+  /** Port path of the folder. */
+  path: string;
+  /** Folder name for the crate (the mount's name at a mount root). */
+  name: string;
+  deckId: 'A' | 'B';
+}
+
 export interface SourceSheetOptions {
   sources: SourceEntry[];
   store: SourceStore;
   onPick: (pick: SourcePick) => void;
+  /** When set, browsing shows "Use this folder", which hands the open folder over as a crate. */
+  onPickFolder?: (pick: FolderPick) => void;
 }
 
 export interface SourceSheet {
@@ -69,7 +81,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-export function createSourceSheet({ sources, store, onPick }: SourceSheetOptions): SourceSheet {
+export function createSourceSheet({ sources, store, onPick, onPickFolder }: SourceSheetOptions): SourceSheet {
   const titleId = `dojo-source-title-${sheetCount++}`;
 
   const el = h('div', 'dojo-source');
@@ -302,13 +314,31 @@ export function createSourceSheet({ sources, store, onPick }: SourceSheetOptions
       showConnect();
     });
     barActions.replaceChildren(up.el, disconnect.el);
+    const segsForName = path.split('/').filter(Boolean);
+    const folderName =
+      segsForName.length > 1 ? segsForName[segsForName.length - 1] : (mountNames.get(segsForName[0] ?? '') ?? name);
+    let useEl: HTMLElement | null = null;
+    if (onPickFolder) {
+      const use = createButton({
+        label: 'Use this folder',
+        tool: 'cue',
+        onPress: () => {
+          const pick: FolderPick = { sourceId: s.descriptor.id, path, name: folderName, deckId };
+          close();
+          onPickFolder(pick);
+        },
+      });
+      use.el.classList.add('dojo-source-use');
+      use.setDisabled(path === '/');
+      useEl = use.el;
+    }
 
     const crumbs = h('nav', 'dojo-source-crumbs');
     crumbs.setAttribute('aria-label', 'Folder path');
     const segs = path.split('/').filter(Boolean);
     crumbs.textContent = '/' + segs.map((seg, i) => (i === 0 ? (mountNames.get(seg) ?? seg) : seg)).join('/');
     const status = h('p', 'dojo-source-status', 'Loading…');
-    body.append(crumbs, status);
+    body.append(crumbs, ...(useEl ? [useEl] : []), status);
     body.setAttribute('aria-busy', 'true');
     if (fromFolder) playBlip('press');
 

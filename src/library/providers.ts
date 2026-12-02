@@ -1,0 +1,78 @@
+import { isAudioFile } from '../cloud/listing';
+import type { MusicSource } from '../cloud/source';
+import type { CrateFile, CrateProvider } from './library';
+import { blobReader } from './tags/tags';
+import { trackIdentity } from './track-cache';
+
+/** A File from a folder picker; `webkitRelativePath` is "<picked folder>/<sub>/<name>". */
+export type PickedFile = Pick<File, 'name' | 'size' | 'lastModified' | 'webkitRelativePath'> & Blob;
+
+/** Folder of `relativePath` inside the picked folder: "Crate/A/B/x.mp3" → "A/B". */
+export function relativeFolder(relativePath: string): string {
+  const parts = relativePath.split('/').filter(Boolean);
+  return parts.slice(1, -1).join('/');
+}
+
+/** The picked folder's own name from the files' relative paths. */
+export function pickedFolderName(files: ArrayLike<PickedFile>, fallback = 'Local files'): string {
+  const first = files[0]?.webkitRelativePath ?? '';
+  return first.includes('/') ? first.split('/')[0] : fallback;
+}
+
+/** A crate over files from a local folder picker. Nothing leaves the browser. */
+export function createLocalProvider(files: ArrayLike<PickedFile>, name = pickedFolderName(files)): CrateProvider {
+  const audio = Array.from(files).filter((f) => isAudioFile(f.name));
+  return {
+    id: `local:${name}`,
+    name,
+    async scan() {
+      return audio.map(
+        (f): CrateFile => ({
+          key: f.webkitRelativePath || f.name,
+          name: f.name,
+          folder: relativeFolder(f.webkitRelativePath || f.name),
+          size: f.size,
+          // Name, size and date, so the same file in a moved or re-picked folder still hits the cache.
+          identity: trackIdentity('local', f.name, f.size, f.lastModified),
+          reader: blobReader(f),
+          open: async () => f,
+        }),
+      );
+    },
+  };
+}
+
+/** Folders deeper than this are not walked (guards against loops and huge trees). */
+export const MAX_DEPTH = 6;
+
+/** A crate over a folder of a cloud MusicSource, walked recursively. */
+export function createSourceProvider(source: MusicSource, rootPath: string, name: string): CrateProvider {
+  const root = rootPath.replace(/\/+$/, '');
+  const sourceId = source.descriptor.id;
+  return {
+    id: `${sourceId}:${root || '/'}`,
+    name,
+    async scan(signal) {
+      const out: CrateFile[] = [];
+      const walk = async (path: string, depth: number): Promise<void> => {
+        if (signal.aborted) throw signal.reason;
+        const listing = await source.list(path || '/');
+        for (const f of listing.files) {
+          const rel = f.path.slice(root.length).replace(/^\/+/, '');
+          out.push({
+            key: f.path,
+            name: f.name,
+            folder: relativeFolder(`x/${rel}`),
+            size: f.size,
+            identity: trackIdentity(sourceId, f.path, f.size),
+            open: (options) => source.download(f.path, options),
+          });
+        }
+        if (depth >= MAX_DEPTH) return;
+        for (const folder of listing.folders) await walk(folder.path, depth + 1);
+      };
+      await walk(root, 0);
+      return out;
+    },
+  };
+}
