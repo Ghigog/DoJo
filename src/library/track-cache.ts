@@ -6,6 +6,8 @@ export interface CachedTrack {
   bpm?: number | null;
   /** Tags as read; null when the file has none. */
   tags?: TrackTags | null;
+  /** Length in seconds. */
+  duration?: number;
 }
 
 export interface TrackCache {

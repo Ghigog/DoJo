@@ -5,7 +5,7 @@ import { createLocalProvider, createSourceProvider, pickedFolderName, relativeFo
 import { createIdbCache, createMemoryCache, trackIdentity } from './track-cache';
 import type { TrackTags } from './tags/tags';
 
-const buffer = (bpm: number) => ({ bpm }) as unknown as AudioBuffer;
+const buffer = (bpm: number) => ({ bpm, duration: 200 }) as unknown as AudioBuffer;
 
 function fakeFile(key: string, opts: { tags?: TrackTags | null; bpm?: number | null; partial?: boolean } = {}): CrateFile {
   const parts = key.split('/');
@@ -49,7 +49,8 @@ describe('createLibraryCrate', () => {
     expect(state.reading).toBe(0);
     expect(state.albums.map((a) => a.title)).toEqual(['A', 'B']);
     expect(state.albums[0].tracks.map((t) => t.bpm)).toEqual([124, null]);
-    expect(await cache.get('id:A/one.mp3')).toEqual({ tags: null, bpm: 124 });
+    expect(await cache.get('id:A/one.mp3')).toEqual({ tags: null, bpm: 124, duration: 200 });
+    expect(state.albums[0].tracks[0].duration).toBe(200);
     expect(await cache.get('id:B/x.mp3')).toEqual({ tags: null, bpm: null }); // undecodable
   });
 

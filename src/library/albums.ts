@@ -13,6 +13,8 @@ export interface ScannedTrack {
   tags?: TrackTags | null;
   /** Analysed BPM: a number, null (none found) or undefined (still reading). */
   bpm?: KnownBpm;
+  /** Length in seconds, once the file has been decoded. */
+  duration?: number;
 }
 
 export interface AlbumTrack {
@@ -22,6 +24,7 @@ export interface AlbumTrack {
   track?: number;
   disc?: number;
   bpm: KnownBpm;
+  duration?: number;
   source: ScannedTrack;
 }
 
@@ -90,6 +93,7 @@ export function groupAlbums(tracks: ScannedTrack[], crateName: string): Album[] 
       track: t.tags?.track,
       disc: t.tags?.disc,
       bpm: t.bpm,
+      duration: t.duration,
       source: t,
     }));
     albumTracks.sort(

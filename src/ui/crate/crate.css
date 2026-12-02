@@ -1,0 +1,419 @@
+/*
+ * The crate: album sleeves standing in a crate, seen from above (CSS 3D), that
+ * pop up over the trainer in the deck's corner. No backdrop: only the cards,
+ * sleeve and tapes catch the pointer. Geometry follows the approved artboard
+ * ("Crate · thumb through, pull out a tape"), in a 900 × 720 stage scaled to fit.
+ */
+.dojo-crate {
+  --crate-scale: 1;
+  --crate-margin: 170px;
+  position: fixed;
+  z-index: 40;
+  bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  width: var(--crate-stage-w);
+  height: var(--crate-stage-h);
+  pointer-events: none;
+  perspective: 1500px;
+  perspective-origin: 50% -209px;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+.dojo-crate[hidden] { display: none; }
+.dojo-crate[data-side='A'] {
+  left: calc(max(var(--space-4), env(safe-area-inset-left)) - var(--crate-margin) * var(--crate-scale));
+  transform-origin: 0 100%;
+  transform: scale(var(--crate-scale));
+}
+.dojo-crate[data-side='B'] {
+  right: calc(max(var(--space-4), env(safe-area-inset-right)) - var(--crate-margin) * var(--crate-scale));
+  transform-origin: 100% 100%;
+  transform: scale(var(--crate-scale));
+}
+
+/* ---- Sleeve faces (cards and the pulled sleeve) ---- */
+.dojo-crate-face {
+  position: absolute;
+  overflow: hidden;
+  border: var(--line) solid var(--color-ink);
+  background: var(--cover-bg, var(--color-ground));
+}
+.dojo-crate-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dojo-crate-edge {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 8px;
+  background: var(--cover-edge, var(--color-on-ink-soft));
+  border-bottom: var(--line-thin) solid var(--color-ink);
+}
+.dojo-crate-label {
+  position: absolute;
+  inset: 10px 0 auto;
+  padding: 5px 10px 6px;
+  background: var(--color-card);
+  border-bottom: var(--line) solid var(--color-ink);
+}
+.dojo-crate-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.dojo-crate-artist {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-2);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-crate-album {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-4);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* BPM chips: MATCH in cue green, reachable in tempo blue, the rest on paper. */
+.dojo-crate-chip {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1);
+  font-size: var(--text-1);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--color-ink);
+}
+.dojo-crate-chip[data-kind='match'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
+.dojo-crate-chip[data-kind='fit'] { background: var(--color-tool-tempo); color: var(--color-on-tempo); }
+.dojo-crate-chip[data-kind='reading'] { color: var(--color-ink-soft); }
+
+/* ---- The crate of cards ---- */
+.dojo-crate-stack {
+  position: absolute;
+  width: 220px;
+  height: 300px;
+  transform-style: preserve-3d;
+  transition: transform var(--motion-slow) var(--ease-out);
+  outline: none;
+}
+.dojo-crate.is-pulled .dojo-crate-stack { transform: translateY(150px) scale(0.86); }
+.dojo-crate-stack:focus-visible .dojo-crate-card[aria-selected='true'] {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.dojo-crate-card {
+  left: 0;
+  top: 0;
+  width: 220px;
+  height: 300px;
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+  transition:
+    transform 260ms var(--ease-bounce),
+    opacity var(--motion-fast) linear;
+}
+.dojo-crate-card.is-pulled { opacity: 0; }
+
+.dojo-crate-scrub {
+  position: absolute;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.dojo-crate.is-pulled .dojo-crate-scrub { display: none; }
+
+.dojo-crate-hint {
+  position: absolute;
+  inset: auto 0 28px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  color: var(--color-ink-soft);
+  text-align: center;
+  text-transform: uppercase;
+  transition: opacity var(--motion-base) linear;
+}
+.dojo-crate.is-pulled .dojo-crate-hint,
+.dojo-crate:not([data-state='ready']) .dojo-crate-hint { opacity: 0; }
+
+/* Empty, reading and error states: one printed card where the crate stands. */
+.dojo-crate-note {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 220px;
+  height: 300px;
+  padding: var(--space-4);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+}
+.dojo-crate-note[hidden] { display: none; }
+.dojo-crate-note-title { font-size: var(--text-6); }
+.dojo-crate-note-text { margin: 0; font-size: var(--text-3); }
+.dojo-crate[data-state='reading'] .dojo-crate-note {
+  background:
+    repeating-linear-gradient(-45deg, var(--color-ground) 0 12px, var(--color-card) 12px 24px) 0 0 / 34px 34px;
+  animation: dojo-crate-march 1s linear infinite;
+}
+.dojo-crate[data-state='error'] .dojo-crate-note-text { color: var(--color-bad); }
+@keyframes dojo-crate-march { to { background-position: 34px 0; } }
+
+.dojo-crate-actions {
+  position: absolute;
+  top: 620px;
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 300px;
+  pointer-events: auto;
+  transition: opacity var(--motion-base) linear;
+}
+.dojo-crate-actions[hidden] { display: none; }
+.dojo-crate.is-pulled .dojo-crate-actions { opacity: 0; pointer-events: none; }
+.dojo-crate-action { min-height: 44px; }
+
+/* ---- The pulled sleeve ---- */
+.dojo-crate-sleeve {
+  position: absolute;
+  z-index: 50;
+  width: 220px;
+  height: 300px;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transition:
+    transform 320ms var(--ease-bounce),
+    opacity 90ms linear;
+}
+.dojo-crate-sleeve.is-shown { opacity: 1; pointer-events: auto; }
+.dojo-crate-sleeve-face {
+  inset: 0;
+  box-shadow: 10px 10px 0 var(--color-ink);
+}
+.dojo-crate-sleeve-face .dojo-crate-edge { height: 10px; border-bottom-width: var(--line); }
+.dojo-crate-sleeve-face .dojo-crate-label { top: 13px; padding: var(--space-2) var(--space-3) 10px; }
+.dojo-crate-sleeve-face .dojo-crate-album {
+  font-size: var(--text-6);
+  font-stretch: var(--stretch-display);
+  line-height: var(--line-heading);
+  white-space: normal;
+}
+
+/* The round yellow sticker: track count and BPM range. */
+.dojo-crate-sticker {
+  position: absolute;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border: var(--line) solid var(--color-ink);
+  border-radius: var(--radius-full);
+  background: var(--color-star);
+  box-shadow: 4px 4px 0 var(--color-ink);
+  text-align: center;
+  transform: rotate(-40deg) scale(0);
+  transition: transform 360ms var(--ease-bounce) 160ms;
+}
+.dojo-crate[data-side='A'] .dojo-crate-sticker { left: -26px; }
+.dojo-crate[data-side='B'] .dojo-crate-sticker { right: -26px; }
+.dojo-crate.is-out .dojo-crate-sticker { transform: rotate(14deg) scale(1); }
+.dojo-crate-sticker-count {
+  font-size: var(--text-6);
+  font-weight: 900;
+  font-stretch: var(--stretch-display);
+  line-height: 0.85;
+}
+.dojo-crate-sticker-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+/* ---- Tapes ---- */
+.dojo-crate-tapes { position: absolute; inset: 0; pointer-events: none; }
+.dojo-crate-tape {
+  --tape-delay: 0ms;
+  position: absolute;
+  width: 230px;
+  height: 146px;
+  margin: -73px 0 0 -115px;
+  padding: 0;
+  border: var(--line) solid var(--color-ink);
+  border-radius: 0;
+  background: var(--tape-shell);
+  box-shadow: 0 -3px 0 var(--color-ink);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    left 300ms cubic-bezier(0.34, 1.4, 0.64, 1) var(--tape-delay),
+    top 300ms cubic-bezier(0.34, 1.4, 0.64, 1) var(--tape-delay),
+    transform var(--motion-fast) var(--ease-bounce),
+    opacity 80ms linear var(--tape-delay);
+}
+.dojo-crate-tape.is-shown { opacity: 1; }
+.dojo-crate-tape.is-raised { box-shadow: 7px 7px 0 var(--color-ink); }
+.dojo-crate-tape:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.dojo-crate-tape-label {
+  position: absolute;
+  inset: 7px 9px auto;
+  display: flex;
+  flex-direction: column;
+  height: 54px;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+}
+.dojo-crate-tape-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-1) 6px 0;
+}
+.dojo-crate-tape-n { font-size: var(--text-1); font-weight: 700; }
+.dojo-crate-tape-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-3);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-crate-tape-chip {
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  font-size: var(--text-1);
+}
+.dojo-crate-tape-stripe {
+  height: 6px;
+  margin: 5px 6px 0;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--tape-shell);
+}
+.dojo-crate-tape-side {
+  padding: 2px 6px 0;
+  font-size: var(--text-1);
+  color: var(--color-ink-soft);
+  text-transform: uppercase;
+}
+.dojo-crate-tape-window {
+  position: absolute;
+  inset: 68px 44px auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-ink);
+}
+.dojo-crate-reel {
+  width: 26px;
+  height: 26px;
+  border: 5px solid var(--color-card);
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+}
+.dojo-crate-tape-ribbon {
+  flex: 1 1 auto;
+  height: 12px;
+  margin: 0 6px;
+  background: var(--color-ink-soft);
+}
+.dojo-crate-tape-tab {
+  position: absolute;
+  inset: auto 34px -3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: 26px;
+  padding: 0 28px;
+  border: var(--line-thin) solid var(--color-ink);
+  border-bottom: 0;
+  background: var(--color-card);
+}
+.dojo-crate-tape-hole {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+}
+.dojo-crate-tapebox {
+  position: absolute;
+  z-index: 45;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.dojo-crate-tapebox[hidden] { display: none; }
+
+/* ---- Toast ---- */
+.dojo-crate-toast {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  z-index: 60;
+  padding: 10px var(--space-4);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-tool-cue);
+  color: var(--color-on-cue);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-3);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-90px);
+  transition:
+    transform var(--motion-base) var(--ease-bounce),
+    opacity var(--motion-fast) linear;
+}
+.dojo-crate-toast.is-shown { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Reduced motion: no bounce, no fold or lift animation; state changes are a quick fade. */
+@media (prefers-reduced-motion: reduce) {
+  .dojo-crate-stack,
+  .dojo-crate-card,
+  .dojo-crate-sleeve,
+  .dojo-crate-sticker,
+  .dojo-crate-tape,
+  .dojo-crate-toast {
+    transition: opacity var(--motion-fast) linear !important;
+  }
+  .dojo-crate[data-state='reading'] .dojo-crate-note { animation: none; }
+}

@@ -132,15 +132,19 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
       update(file.key, { tags });
       await cache.put(file.identity, { tags });
     }
-    let bpm: number | null;
+    let bpm: number | null = null;
+    let duration: number | undefined;
     try {
-      bpm = await analyse(await decode(blob));
+      const buffer = await decode(blob);
+      duration = Number.isFinite(buffer.duration) ? buffer.duration : undefined;
+      bpm = await analyse(buffer);
     } catch {
-      bpm = null;
+      /* not decodable: no BPM */
     }
     if (abort.signal.aborted) return;
-    update(file.key, { bpm });
-    await cache.put(file.identity, { bpm });
+    const found = duration === undefined ? { bpm } : { bpm, duration };
+    update(file.key, found);
+    await cache.put(file.identity, found);
   }
 
   async function run(): Promise<void> {
@@ -162,7 +166,12 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     await Promise.all(
       [...files.values()].map(async (f) => {
         const hit = await cache.get(f.identity).catch(() => undefined);
-        if (hit) update(f.key, { ...(hit.tags !== undefined ? { tags: hit.tags } : {}), ...(hit.bpm !== undefined ? { bpm: hit.bpm } : {}) });
+        if (!hit) return;
+        const patch: Partial<ScannedTrack> = {};
+        if (hit.tags !== undefined) patch.tags = hit.tags;
+        if (hit.bpm !== undefined) patch.bpm = hit.bpm;
+        if (hit.duration !== undefined) patch.duration = hit.duration;
+        update(f.key, patch);
       }),
     );
 
