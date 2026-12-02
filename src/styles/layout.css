@@ -96,6 +96,16 @@ body::before {
   .app-stage > .dojo-deck:first-child { grid-column: 1; grid-row: 1; }
   .app-stage > .dojo-deck:last-child { grid-column: 2; grid-row: 1; }
 }
+/* Tablets in landscape: too short to stack the mixer under the decks, so deck A | mixer | deck B with a slimmer mixer. */
+@media (min-width: 760px) and (max-width: 1099px) and (orientation: landscape) and (min-height: 501px) {
+  .app-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 300px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-stage > .dojo-mixer { grid-column: 2; grid-row: 1; justify-self: stretch; max-width: none; }
+  .app-stage > .dojo-deck:first-child { grid-column: 1; grid-row: 1; }
+  .app-stage > .dojo-deck:last-child { grid-column: 3; grid-row: 1; }
+}
 
 /* Phones: deck A / mixer / deck B stacked, compact enough to share 100dvh. */
 @media (max-width: 759px) {

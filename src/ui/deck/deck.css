@@ -199,6 +199,10 @@
   font-size: 11px;
 }
 
+/* Shortish windows (an iPad in landscape): the -8 / 0 / +8 numbers are the first thing to go. */
+@media (max-height: 860px) {
+  .dojo-deck-tempo-scale { display: none; }
+}
 /* Short windows: step the deck down so it always fits the stage. */
 @media (max-height: 760px) {
   .dojo-deck-bpm-value { font-size: var(--text-5); }
@@ -206,7 +210,8 @@
   .dojo-deck-arrow { width: 28px; height: 28px; }
   .dojo-deck-tempo-scale { display: none; }
 }
-@media (max-width: 759px), (min-width: 760px) and (max-width: 1099px) and (max-height: 820px) {
+/* Phones and tablets: below the desktop breakpoint there is never room for the tall deck. */
+@media (max-width: 1099px) {
   .dojo-deck-title { font-size: 28px; flex-basis: 40px; }
   .dojo-deck-header { min-height: 40px; }
   .dojo-deck-track { font-size: var(--text-3); }
@@ -224,6 +229,13 @@
   .dojo-deck-sync-note { margin: 0; font-size: var(--text-1); }
   .dojo-deck-zone { padding: var(--space-1) var(--space-3); grid-auto-flow: column; justify-content: center; }
   .dojo-deck-arrow { display: none; }
+}
+
+/* Tablets: the compact deck spreads over the panel's height instead of bunching at the top,
+   and in the narrow columns the tempo readout sits above a full-width slider again. */
+@media (min-width: 760px) and (max-width: 1099px) {
+  .dojo-deck-body { justify-content: space-evenly; }
+  .dojo-deck-tempo { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Phones: the body is a grid so both decks and the mixer share 100dvh with 44px+ targets.
