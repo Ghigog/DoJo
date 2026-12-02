@@ -1,57 +1,137 @@
 import { REST_POSE, poseForLevel, reducedPose, type Pose } from './pose';
+import {
+  CSS_PALETTE,
+  coachSvg,
+  confettiPieces,
+  confettoMarkup,
+  detailForSize,
+  faceMarkup,
+  type Detail,
+  type Mood,
+} from './coach-svg';
 import './character.css';
+
+export type { Detail, Mood } from './coach-svg';
 
 export interface CharacterOptions {
   getLevel: () => number;
   isPlaying: () => boolean;
+  /** Detail tier, or 'auto' (default) to pick it from the rendered height. */
+  detail?: Detail | 'auto';
+  mood?: Mood;
 }
 
+/** How long the celebrate confetti stays in the DOM (the CSS animation is a little shorter). */
+export const CONFETTI_MS = 1100;
+
 // Original character: the coach, a paper-cutout cat in a bucket hat, hoodie and headphones.
-// Flat fills with ink outlines; the hard cut-paper shadow is a CSS drop-shadow.
-const SVG = `
-<svg viewBox="0 0 160 180" width="100%" height="100%" aria-hidden="true" focusable="false">
-  <g transform="rotate(-4 80 100)" stroke="var(--color-ink)" stroke-width="3" stroke-linejoin="round">
-    <path d="M28 180 Q32 126 80 120 Q128 126 132 180 Z" fill="var(--color-tool-tempo)"/>
-    <path d="M66 128 L62 160 M94 128 L98 160" stroke="var(--color-card)" stroke-linecap="round"/>
-    <rect x="60" y="150" width="40" height="18" fill="var(--color-tool-volume)"/>
-    <ellipse cx="80" cy="82" rx="54" ry="46" fill="var(--color-card)"/>
-    <path d="M46 50 Q50 14 80 12 Q110 14 114 50 Z" fill="var(--color-brand)"/>
-    <path d="M24 52 Q80 34 136 52 Q80 66 24 52 Z" fill="var(--color-brand)"/>
-    <path d="M26 58 L24 16 L58 42 Z" fill="var(--color-card)"/>
-    <path d="M32 50 L31 28 L48 42 Z" fill="var(--color-tool-eq)" stroke-width="2"/>
-    <path d="M134 58 L136 16 L102 42 Z" fill="var(--color-card)"/>
-    <path d="M128 50 L129 28 L112 42 Z" fill="var(--color-tool-eq)" stroke-width="2"/>
-    <rect x="18" y="72" width="16" height="28" fill="var(--color-tool-volume)"/>
-    <rect x="126" y="72" width="16" height="28" fill="var(--color-tool-volume)"/>
-    <g stroke="none">
-      <ellipse cx="62" cy="86" rx="6" ry="8" fill="var(--color-ink)"/>
-      <ellipse cx="98" cy="86" rx="6" ry="8" fill="var(--color-ink)"/>
-      <circle cx="64" cy="83" r="2" fill="var(--color-card)"/>
-      <circle cx="100" cy="83" r="2" fill="var(--color-card)"/>
-      <ellipse cx="50" cy="102" rx="8" ry="4.5" fill="var(--color-tool-eq)"/>
-      <ellipse cx="110" cy="102" rx="8" ry="4.5" fill="var(--color-tool-eq)"/>
-    </g>
-    <path d="M72 100 Q76 106 80 100 Q84 106 88 100" fill="none" stroke-linecap="round"/>
-  </g>
-</svg>`;
+// Drawn as a die-cut sticker (card-white border, hard ink shadow) with an ink layer shadow
+// under each cut piece; see coach-svg.ts for the pieces.
 
 function toTransform(p: Pose): string {
   return `translateY(${p.y.toFixed(1)}px) rotate(${p.rotate}deg) scale(${p.scaleX.toFixed(3)}, ${p.scaleY.toFixed(3)})`;
 }
 
-export function createCharacter({ getLevel, isPlaying }: CharacterOptions) {
+export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'auto', mood: initialMood = 'neutral' }: CharacterOptions) {
   const el = document.createElement('div');
   el.className = 'dojo-character';
   el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = SVG;
 
   const reduceQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const reduced = () => reduceQuery?.matches === true;
+
+  let detail: Detail = detailOption === 'auto' ? 'full' : detailOption;
+  let auto = detailOption === 'auto';
+  let mood: Mood = initialMood;
+  let confettiTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function render() {
+    el.innerHTML = coachSvg({ detail, mood });
+    el.dataset.detail = detail;
+    el.dataset.mood = mood;
+  }
+
+  function face(): SVGGElement | null {
+    return el.querySelector('.coach-face');
+  }
+
+  function clearConfetti() {
+    clearTimeout(confettiTimer);
+    confettiTimer = undefined;
+    const layer = el.querySelector('.coach-confetti');
+    if (layer) layer.innerHTML = '';
+  }
+
+  function burst() {
+    clearConfetti();
+    if (reduced()) return; // reduced motion: the star eyes carry it, no falling paper
+    const layer = el.querySelector('.coach-confetti');
+    if (!layer) return;
+    layer.innerHTML = confettiPieces(CSS_PALETTE)
+      .map((c, i) => {
+        // Each slip flies out from the coach's middle, then drifts down and fades.
+        const fromX = ((80 - c.x) * 0.7).toFixed(1);
+        const fromY = ((96 - c.y) * 0.7).toFixed(1);
+        const spin = i % 2 === 0 ? 90 : -90;
+        const style = `--from-x:${fromX}px;--from-y:${fromY}px;--spin:${spin}deg;--delay:${i * 30}ms`;
+        return `<g class="coach-confetto" style="${style}">${confettoMarkup(c, CSS_PALETTE.ink)}</g>`;
+      })
+      .join('');
+    confettiTimer = setTimeout(clearConfetti, CONFETTI_MS);
+  }
+
+  /** Swap only the face layer; the seven cut pieces never move, so the silhouette holds mid-bob. */
+  function setMood(next: Mood) {
+    const g = face();
+    const changed = next !== mood;
+    mood = next;
+    el.dataset.mood = mood;
+    if (g && changed) {
+      g.innerHTML = faceMarkup(mood, detail);
+      g.setAttribute('data-mood', mood);
+      if (reduced()) {
+        // A --motion-fast fade in place of any movement.
+        g.classList.add('is-entering');
+        void g.getBoundingClientRect();
+        g.classList.remove('is-entering');
+      }
+    }
+    if (next === 'celebrate') burst();
+  }
+
+  function setDetail(next: Detail | 'auto') {
+    auto = next === 'auto';
+    const tier = next === 'auto' ? detailForSize(el.getBoundingClientRect().height || Infinity) : next;
+    if (tier === detail && el.firstChild) return;
+    detail = tier;
+    clearConfetti();
+    render();
+  }
+
+  render();
+
+  let observer: ResizeObserver | undefined;
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver((entries) => {
+      if (!auto) return;
+      const height = entries[entries.length - 1]?.contentRect.height ?? 0;
+      if (height <= 0) return; // not laid out yet (hidden or detached)
+      const tier = detailForSize(height);
+      if (tier !== detail) {
+        detail = tier;
+        clearConfetti();
+        render();
+      }
+    });
+    observer.observe(el);
+  }
+
   let frame = 0;
   let last = '';
 
   function tick(now: number) {
     const playing = isPlaying();
-    const pose = reduceQuery?.matches ? reducedPose(playing, now) : poseForLevel(getLevel(), playing);
+    const pose = reduced() ? reducedPose(playing, now) : poseForLevel(getLevel(), playing);
     const transform = toTransform(pose);
     if (transform !== last) {
       el.style.transform = transform;
@@ -65,9 +145,15 @@ export function createCharacter({ getLevel, isPlaying }: CharacterOptions) {
 
   return {
     el,
+    setMood,
+    setDetail,
+    getMood: () => mood,
+    getDetail: () => detail,
     destroy() {
       cancelAnimationFrame(frame);
       frame = 0;
+      observer?.disconnect();
+      clearConfetti();
     },
   };
 }

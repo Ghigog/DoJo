@@ -18,5 +18,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     passWithNoTests: true,
+    // The coach icon test reads tokens.css?raw; other CSS stays stubbed in tests.
+    css: { include: [/tokens\.css/] },
   },
 });
