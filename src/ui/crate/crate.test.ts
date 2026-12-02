@@ -54,6 +54,26 @@ describe('createCrate', () => {
     expect(chips.some((c) => c.dataset.kind === 'fit')).toBe(true);
   });
 
+  it('thumbs the front album when the pointer reaches or leaves the bottom of the scrub box', () => {
+    const { crate, q } = setup();
+    crate.open();
+    const scrub = q('.dojo-crate-scrub');
+    scrub.getBoundingClientRect = () => ({ top: 100, bottom: 300, height: 200, left: 0, right: 0, width: 0, x: 0, y: 100, toJSON() {} });
+    const stack = q('.dojo-crate-stack');
+    const at = (type: string, clientY: number) => scrub.dispatchEvent(new MouseEvent(type, { clientY }));
+    at('pointermove', 100);
+    const back = stack.getAttribute('aria-activedescendant');
+    at('pointermove', 299);
+    const front = stack.getAttribute('aria-activedescendant');
+    expect(front).not.toBe(back);
+    at('pointermove', 200);
+    at('pointerleave', 320);
+    expect(stack.getAttribute('aria-activedescendant')).toBe(front);
+    expect(crate.el.querySelector('[aria-selected="true"]')?.id).toBe(front);
+    at('pointerleave', 50);
+    expect(stack.getAttribute('aria-activedescendant')).toBe(back);
+  });
+
   it('flips with the arrow keys and pulls one out with Enter', () => {
     const { crate, key, q, source, stage } = setup();
     crate.open();

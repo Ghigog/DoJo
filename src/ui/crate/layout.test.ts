@@ -39,6 +39,13 @@ describe('cards', () => {
     expect(thumbForFraction(0.5, 0)).toBe(0);
   });
 
+  it('gives every album an equal band, so the very bottom lands on the front card', () => {
+    expect(thumbForFraction(0.99, 40)).toBe(0);
+    expect(thumbForFraction(1 - 1 / 40 + 0.001, 40)).toBe(0);
+    expect(thumbForFraction(1 - 1 / 40 - 0.001, 40)).toBe(1);
+    expect(thumbForFraction(0.001, 40)).toBe(39);
+  });
+
   it('window long crates around the thumb', () => {
     expect(windowStart(20, 15)).toBe(0);
     expect(windowStart(200, 5)).toBe(0);
