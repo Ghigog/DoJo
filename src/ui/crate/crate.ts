@@ -456,6 +456,9 @@ export function createCrate(options: CrateOptions): Crate {
   }
 
   function renderList(): void {
+    const focusedId = listRows.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.sourceId
+      : undefined;
     const rows = sources.map((source) => {
       const armed = source.id === armedId;
       const row = h('li', 'dojo-crate-list-row');
@@ -479,10 +482,13 @@ export function createCrate(options: CrateOptions): Crate {
       });
       b.el.classList.add('dojo-crate-list-remove');
       b.el.setAttribute('aria-label', `Remove crate ${source.name}`);
+      b.el.dataset.sourceId = source.id;
       row.append(h('span', 'dojo-crate-list-name', source.name), b.el);
       return row;
     });
     listRows.replaceChildren(...rows);
+    // Rebuilding the rows must not drop a keyboard user's place between the two presses.
+    if (focusedId) listRows.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
   }
 
   function setList(open: boolean): void {
