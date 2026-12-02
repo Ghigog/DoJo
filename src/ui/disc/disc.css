@@ -7,6 +7,17 @@
   touch-action: none;
   overscroll-behavior: contain;
   cursor: grab;
+  position: relative;
+}
+/* Cut-paper shadow: a fixed layer under the record, so it never turns with it. */
+.dojo-disc::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  box-shadow: var(--shadow-md);
+  transition: translate var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 .dojo-disc-record {
   position: relative;
@@ -15,9 +26,8 @@
   border-radius: var(--radius-full);
   background: var(--color-ink);
   border: var(--line) solid var(--color-ink);
-  box-shadow: var(--shadow-md);
   rotate: var(--disc-angle, 0deg);
-  transition: translate var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+  transition: translate var(--motion-fast) var(--ease-out);
 }
 /* Grooves: thin card-coloured rings on the ink. */
 .dojo-disc-record::before {
@@ -55,19 +65,25 @@
 }
 /* Held: lifted off the deck while scratching. */
 .dojo-disc.is-dragging { cursor: grabbing; }
+.dojo-disc.is-dragging::before,
 .dojo-disc.is-dragging .dojo-disc-record {
   translate: -2px -2px;
-  box-shadow: var(--shadow-lg);
 }
+.dojo-disc.is-dragging::before { box-shadow: var(--shadow-lg); }
 /* Disabled: faint ink, no marker, nothing to grab. */
 .dojo-disc.is-disabled { cursor: not-allowed; }
+.dojo-disc.is-disabled::before {
+  background: var(--color-ink-faint);
+  box-shadow: 5px 5px 0 var(--color-ink-faint);
+}
 .dojo-disc.is-disabled .dojo-disc-record {
   background: var(--color-ink-faint);
   border-color: var(--color-ink-faint);
-  box-shadow: 5px 5px 0 var(--color-ink-faint);
 }
 .dojo-disc.is-disabled .dojo-disc-label { background: var(--color-card); border-color: var(--color-ink-faint); }
 .dojo-disc.is-disabled .dojo-disc-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .dojo-disc-record { rotate: 0deg; transition: none; }
+  .dojo-disc-record { rotate: 0deg; }
+  .dojo-disc-record,
+  .dojo-disc::before { transition: none; }
 }

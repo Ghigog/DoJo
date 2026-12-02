@@ -24,9 +24,11 @@ class FakeShifter implements Shifter {
 function setup() {
   const shifters: FakeShifter[] = [];
   const ctx = {
+    currentTime: 0,
+    sampleRate: 48000,
     decodeAudioData: async (data: ArrayBuffer) => {
       if (new Uint8Array(data)[0] !== 1) throw new Error('not audio');
-      return { duration: 100 } as AudioBuffer;
+      return { duration: 100, sampleRate: 48000 } as AudioBuffer;
     },
   } as unknown as AudioContext;
   const moves: [number, number][] = [];
@@ -40,13 +42,44 @@ function setup() {
     },
     () => ({ move: (from, to) => void moves.push([from, to]) }),
   );
-  return { deck, shifters, moves };
+  return { deck, shifters, moves, ctx: ctx as unknown as { currentTime: number } };
 }
 
 const audio = new File([new Uint8Array([1])], 'a.wav');
 const text = new File([new Uint8Array([0])], 'a.txt');
 
 describe('deck player', () => {
+  it('extrapolates position between timePlayed updates, capped at one buffer', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    deck.play();
+    shifters[0].timePlayed = 10;
+    expect(deck.getPosition()).toBe(10); // stamps the update
+    ctx.currentTime = 0.04;
+    expect(deck.getPosition()).toBeCloseTo(10.04, 6);
+    shifters[0].tempo = 2;
+    ctx.currentTime = 0.06;
+    expect(deck.getPosition()).toBeCloseTo(10.12, 6); // audio clock x tempo
+    ctx.currentTime = 5;
+    expect(deck.getPosition()).toBeCloseTo(10 + (2 * 4096) / 48000, 6);
+  });
+
+  it('does not move while paused and reports the seek point after a seek', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    deck.play();
+    shifters[0].timePlayed = 10;
+    deck.getPosition();
+    ctx.currentTime = 0.05;
+    deck.pause();
+    ctx.currentTime = 0.2;
+    expect(deck.getPosition()).toBe(10);
+    deck.play();
+    deck.seek(30);
+    ctx.currentTime = 0.3;
+    expect(deck.getPosition()).toBe(30);
+  });
+
   it('cue preview from 0:42 plays while held and returns paused on release', async () => {
     const { deck, shifters } = setup();
     await deck.load(audio);
