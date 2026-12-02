@@ -68,7 +68,7 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
     knobs.className = 'dojo-mixer-eq';
     for (const { band, label, tool } of BANDS) {
       const knob = createKnob({
-        label: `Deck ${id} ${label}`, min: -1, max: 1, step: 0.02, wheelStep: 0.1, value: 0, defaultValue: 0, tool,
+        label: `Deck ${id} ${label}`, min: -1, max: 1, step: 0.01, value: 0, defaultValue: 0, tool,
         format: (v) => (v === 0 ? 'Flat' : v.toFixed(2)),
         onInput: (v) => channel.setEq(band, v),
       });
@@ -76,7 +76,7 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
     }
 
     const volume = createSlider({
-      label: `Deck ${id} Volume`, orientation: 'vertical', min: 0, max: 1, step: 0.01, wheelStep: 0.05,
+      label: `Deck ${id} Volume`, orientation: 'vertical', min: 0, max: 1, step: 0.01,
       value: 0.8, defaultValue: 0.8, tool: 'volume', ticks: 11,
       format: (v) => `${Math.round(v * 100)}%`,
       onInput: (v) => channel.setVolume(v),
@@ -88,7 +88,7 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
   }
 
   const crossfader = createSlider({
-    label: 'Crossfader', orientation: 'horizontal', min: -1, max: 1, step: 0.01, wheelStep: 0.05,
+    label: 'Crossfader', orientation: 'horizontal', min: -1, max: 1, step: 0.01,
     value: 0, defaultValue: 0, tool: 'crossfader', ticks: 11,
     format: (v) => (v === 0 ? 'Centre' : v < 0 ? `A ${Math.round(-v * 100)}%` : `B ${Math.round(v * 100)}%`),
     onInput: (v) => mixer.setCrossfader(v),

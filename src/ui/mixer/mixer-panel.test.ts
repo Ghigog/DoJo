@@ -63,12 +63,42 @@ describe('mixer panel', () => {
     expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Low', 'Mid', 'High', 'Volume', 'Crossfader']));
   });
 
-  it('turns an EQ knob by 0.10 per wheel notch', () => {
+  const notch = (el: HTMLElement, n = 1) => {
+    for (let i = 0; i < n; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }));
+  };
+
+  it('turns an EQ knob by 0.01 per wheel notch', () => {
     const { channels, find } = setup();
     const knob = find('Deck A Mid');
-    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }));
-    expect(knob.getAttribute('aria-valuetext')).toBe('0.10');
-    expect(channels.A.setEq).toHaveBeenLastCalledWith('mid', 0.1);
+    notch(knob);
+    expect(knob.getAttribute('aria-valuetext')).toBe('0.01');
+    expect(channels.A.setEq).toHaveBeenLastCalledWith('mid', 0.01);
+  });
+
+  it('lands an EQ knob on any hundredth', () => {
+    const { find } = setup();
+    const knob = find('Deck A Mid');
+    notch(knob, 37);
+    expect(knob.getAttribute('aria-valuetext')).toBe('0.37');
+    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    knob.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    expect(knob.getAttribute('aria-valuetext')).toBe('0.34');
+  });
+
+  it('moves a volume fader by 1% per wheel notch', () => {
+    const { channels, find } = setup();
+    const fader = find('Deck A Volume');
+    notch(fader);
+    expect(fader.getAttribute('aria-valuetext')).toBe('81%');
+    expect(channels.A.setVolume).toHaveBeenLastCalledWith(0.81);
+  });
+
+  it('moves the crossfader by 1% per wheel notch', () => {
+    const { find } = setup();
+    const fader = find('Crossfader');
+    notch(fader);
+    expect(fader.getAttribute('aria-valuetext')).toBe('B 1%');
   });
 
   it('sets the crossfader from code and centres it', () => {
