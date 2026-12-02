@@ -9,6 +9,7 @@ const BLIPS: Record<BlipKind, { hz: number; seconds: number }> = {
 };
 const BLIP_GAIN = 0.08;
 
+let mutedFallback = true;
 let getCtx: () => AudioContext | null = () => null;
 
 export function initUiSounds(source: () => AudioContext | null): void {
@@ -17,9 +18,10 @@ export function initUiSounds(source: () => AudioContext | null): void {
 
 export function isUiSoundsMuted(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) === '1';
+    // Off by default: only an explicit '0' (the person turned sounds on) unmutes.
+    return localStorage.getItem(STORAGE_KEY) !== '0';
   } catch {
-    return false;
+    return mutedFallback;
   }
 }
 
@@ -32,10 +34,8 @@ export function setUiSoundsMuted(muted: boolean): void {
   }
 }
 
-let mutedFallback = false;
-
 export function playBlip(kind: BlipKind): void {
-  if (isUiSoundsMuted() || mutedFallback) return;
+  if (isUiSoundsMuted()) return;
   const ctx = getCtx();
   if (!ctx) return;
   if (ctx.state === 'suspended') void ctx.resume();

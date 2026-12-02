@@ -92,6 +92,7 @@ describe('button', () => {
     osc.connect.mockReturnValue(gainNode);
     const ctx = { state: 'running', currentTime: 0, destination: {}, createOscillator: () => osc, createGain: () => gainNode };
     initUiSounds(() => ctx as unknown as AudioContext);
+    setUiSoundsMuted(false);
     const { el } = createButton({ label: 'Go', tool: 'tempo', onPress() {} });
     el.dispatchEvent(new MouseEvent('pointerdown'));
     expect(osc.start).toHaveBeenCalledTimes(1);
@@ -105,13 +106,24 @@ describe('button', () => {
 
 describe('ui sounds mute', () => {
   it('persists in localStorage', () => {
+    expect(isUiSoundsMuted()).toBe(true);
+    setUiSoundsMuted(false);
     expect(isUiSoundsMuted()).toBe(false);
+    expect(localStorage.getItem('dojo.ui-sounds-muted')).toBe('0');
     setUiSoundsMuted(true);
     expect(isUiSoundsMuted()).toBe(true);
     expect(localStorage.getItem('dojo.ui-sounds-muted')).toBe('1');
-    setUiSoundsMuted(false);
-    expect(isUiSoundsMuted()).toBe(false);
     expect(() => playBlip('press')).not.toThrow();
+  });
+
+  it('is silent on a fresh browser: no oscillator, onPress still fires', () => {
+    const createOscillator = vi.fn();
+    initUiSounds(() => ({ state: 'running', createOscillator }) as unknown as AudioContext);
+    const onPress = vi.fn();
+    const { el } = createButton({ label: 'Go', tool: 'tempo', onPress });
+    el.dispatchEvent(new MouseEvent('pointerdown'));
+    expect(createOscillator).not.toHaveBeenCalled();
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
 
