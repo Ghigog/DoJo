@@ -283,7 +283,8 @@ export function createDeck({ id, player, onActivate, onFromCloud, analyse = anal
 
   const transport = document.createElement('div');
   transport.className = 'dojo-deck-transport';
-  transport.append(play.el, cue.el, syncRow);
+  transport.append(play.el, cue.el);
+  tempoHead.insertBefore(syncRow, reset.el);
 
   const body = document.createElement('div');
   body.className = 'dojo-deck-body';
