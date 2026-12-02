@@ -25,13 +25,20 @@ const full = createFakeCrate();
 const reading = createFakeCrate([], { id: 'reading', status: 'scanning' });
 const broken = createFakeCrate([], { id: 'broken', status: 'error', error: "Couldn't read Koofr. Check it's still there and try again." });
 
+let current = [full, createFakeCrate([], { id: 'second', name: 'Some Album' })];
+
 const crates: Crate[] = (['A', 'B'] as const).map((side) =>
   createCrate({
     side,
-    sources: [full],
+    sources: current,
     getPeerBpm: () => Number(peer.value),
     onLoad: ({ album, track }) => {
       log.textContent = `Deck ${side} ← ${track.title} (${album.artist} · ${album.title})`;
+    },
+    onRemove: (source) => {
+      log.textContent = `Remove pressed for ${source.name}`;
+      current = current.filter((c) => c !== source);
+      crates.forEach((c) => c.setSources(current));
     },
     actions: [{ label: 'Add folder', onPress: () => (log.textContent = 'Add folder pressed') }],
   }),
@@ -45,6 +52,7 @@ const row = document.createElement('div');
 row.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:center';
 const states: [string, Parameters<Crate['setSources']>[0]][] = [
   ['Albums', [full]],
+  ['Two crates', current],
   ['Reading', [reading]],
   ['Error', [broken]],
   ['Empty', []],

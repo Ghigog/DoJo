@@ -15,6 +15,8 @@ export interface CrateEntry {
   kind: 'local' | 'cloud';
   /** "Local files" or the cloud source's display name, for the deck's fetching status. */
   sourceName: string;
+  /** The remembered folder behind a cloud entry, to forget it on remove. */
+  folder?: RememberedCrate;
 }
 
 export interface CrateRegistryOptions {
@@ -34,6 +36,8 @@ export interface CrateRegistry {
   addLocal(files: ArrayLike<PickedFile>): CrateEntry | null;
   /** Adds and remembers a cloud folder; null without credentials for that source. */
   addCloud(folder: RememberedCrate): CrateEntry | null;
+  /** Disposes and drops a crate; a cloud crate is also forgotten from storage. False for an unknown id. */
+  remove(crateId: string): boolean;
 }
 
 export const REMEMBERED_KEY = 'dojo.crates.cloud';
@@ -81,7 +85,7 @@ export function createCrateRegistry({ deps, connect, storage = safeStorage() }: 
     const source = connect(folder.sourceId);
     if (!source) return null;
     const crate = createLibraryCrate(createSourceProvider(source, folder.path, folder.name), deps);
-    return { crate, kind: 'cloud', sourceName: source.descriptor.displayName };
+    return { crate, kind: 'cloud', sourceName: source.descriptor.displayName, folder };
   }
 
   function remember(folder: RememberedCrate): void {
@@ -91,6 +95,15 @@ export function createCrateRegistry({ deps, connect, storage = safeStorage() }: 
       storage.setItem(REMEMBERED_KEY, JSON.stringify(list));
     } catch {
       /* storage full or blocked: the crate lasts this session */
+    }
+  }
+
+  function forget(folder: RememberedCrate): void {
+    const list = loadRemembered(storage).filter((r) => !(r.sourceId === folder.sourceId && r.path === folder.path));
+    try {
+      storage.setItem(REMEMBERED_KEY, JSON.stringify(list));
+    } catch {
+      /* storage blocked: the crate is gone for this session */
     }
   }
 
@@ -121,6 +134,15 @@ export function createCrateRegistry({ deps, connect, storage = safeStorage() }: 
       if (!entry) return null;
       remember(folder);
       return put(entry);
+    },
+    remove(crateId) {
+      const i = entries.findIndex((e) => e.crate.id === crateId);
+      if (i < 0) return false;
+      const [entry] = entries.splice(i, 1);
+      entry.crate.dispose();
+      if (entry.kind === 'cloud' && entry.folder) forget(entry.folder);
+      emit();
+      return true;
     },
   };
 }

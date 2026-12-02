@@ -49,6 +49,8 @@ export interface CrateOptions {
   onLoad: (pick: CratePick) => void;
   /** Buttons under the crate, e.g. "Add folder"; also offered when the crate is empty. */
   actions?: CrateAction[];
+  /** Shows a 'Crates' card with a two-press Remove per crate; called with the source to remove. */
+  onRemove?: (source: CrateSource) => void;
   /** Called after the crate closes (Esc, click outside, `close()`). */
   onClose?: () => void;
   /** Close the crate once a tape is loaded (the toast stays up). Default false: the album goes back into the crate. */
@@ -84,6 +86,8 @@ export const loadedToast = (title: string, side: Side) => `${title} → deck ${s
 const PULL_TAPES_DELAY = 140;
 const PUT_BACK_DELAY = 260;
 const TOAST_MS = 1800;
+const DISARM_MS = 3000;
+const ACTIONS_TOP = 620;
 const SVG = 'http://www.w3.org/2000/svg';
 const TAPE_COLOURS = ['--color-tool-volume', '--color-tool-eq', '--color-tool-cue', '--color-card', '--color-tool-tempo', '--color-tool-crossfader'];
 
@@ -108,7 +112,7 @@ function reducedMotion(): boolean {
 }
 
 export function createCrate(options: CrateOptions): Crate {
-  const { side, getPeerBpm, onLoad, onClose, actions = [], closeOnLoad = false } = options;
+  const { side, getPeerBpm, onLoad, onClose, onRemove, actions = [], closeOnLoad = false } = options;
   const uid = `dojo-crate-${crateCount++}`;
   const dir = dirFor(side);
   let sources: CrateSource[] = [];
@@ -125,6 +129,8 @@ export function createCrate(options: CrateOptions): Crate {
   let openerEl: HTMLElement | null = null;
   let pullTimer: ReturnType<typeof setTimeout> | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let disarmTimer: ReturnType<typeof setTimeout> | undefined;
+  let armedId: string | null = null;
   const coverUrls = new Map<string, string>();
 
   // ---- Stage ----
@@ -161,7 +167,31 @@ export function createCrate(options: CrateOptions): Crate {
     b.el.classList.add('is-ghost', 'dojo-crate-action');
     actionRow.append(b.el);
   }
-  actionRow.hidden = actions.length === 0;
+  actionRow.hidden = actions.length === 0 && !onRemove;
+
+  // The 'Crates' card: one row per crate, each with a two-press Remove.
+  const crateList = h('div', 'dojo-crate-list');
+  crateList.id = `${uid}-list`;
+  crateList.hidden = true;
+  crateList.setAttribute('role', 'group');
+  crateList.setAttribute('aria-label', 'Your crates');
+  crateList.style.left = `${crateLeft(side) - 40}px`;
+  crateList.style.bottom = `${STAGE_H - ACTIONS_TOP + 8}px`;
+  const listTitle = h('h2', 'dojo-crate-list-title', 'Your crates');
+  const listRows = h('ul', 'dojo-crate-list-rows');
+  crateList.append(listTitle, listRows);
+
+  let cratesButton: HTMLButtonElement | null = null;
+  if (onRemove) {
+    const b = createButton({ label: 'Crates', tool: 'cue', onPress: () => toggleList() });
+    b.el.classList.add('is-ghost', 'dojo-crate-action');
+    b.el.setAttribute('aria-haspopup', 'true');
+    b.el.setAttribute('aria-expanded', 'false');
+    b.el.setAttribute('aria-controls', crateList.id);
+    b.el.hidden = true;
+    cratesButton = b.el;
+    actionRow.append(b.el);
+  }
 
   const tapes = h('div', 'dojo-crate-tapes');
   const tapeHit = h('div', 'dojo-crate-tapebox');
@@ -184,7 +214,7 @@ export function createCrate(options: CrateOptions): Crate {
   toast.setAttribute('role', 'status');
   toast.setAttribute('aria-live', 'polite');
 
-  el.append(stack, scrub, note, actionRow, tapes, tapeHit, sleeve);
+  el.append(stack, scrub, note, crateList, actionRow, tapes, tapeHit, sleeve);
   root.append(el, toast);
 
   // ---- Faces ----
@@ -389,6 +419,10 @@ export function createCrate(options: CrateOptions): Crate {
       );
     }
 
+    if (cratesButton) cratesButton.hidden = sources.length === 0;
+    if (!sources.length) setList(false);
+    else if (!crateList.hidden) renderList();
+
     // Status note when there is nothing to flick through.
     const scanning = states.some((s) => s.status === 'scanning');
     const errors = states.filter((s) => s.status === 'error').map((s) => s.error ?? '');
@@ -413,9 +447,69 @@ export function createCrate(options: CrateOptions): Crate {
     );
   }
 
+  // ---- Crates card ----
+  function disarm(): void {
+    clearTimeout(disarmTimer);
+    if (armedId === null) return;
+    armedId = null;
+    renderList();
+  }
+
+  function renderList(): void {
+    const focusedId = listRows.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.sourceId
+      : undefined;
+    const rows = sources.map((source) => {
+      const armed = source.id === armedId;
+      const row = h('li', 'dojo-crate-list-row');
+      row.classList.toggle('is-armed', armed);
+      const b = createButton({
+        label: armed ? 'Remove?' : 'Remove',
+        tool: 'crossfader',
+        onPress: () => {
+          if (source.id !== armedId) {
+            armedId = source.id;
+            clearTimeout(disarmTimer);
+            disarmTimer = setTimeout(disarm, DISARM_MS);
+            renderList();
+            return;
+          }
+          clearTimeout(disarmTimer);
+          armedId = null;
+          onRemove?.(source);
+          showToast(`Removed ${source.name}.`, 'note');
+        },
+      });
+      b.el.classList.add('dojo-crate-list-remove');
+      b.el.setAttribute('aria-label', `Remove crate ${source.name}`);
+      b.el.dataset.sourceId = source.id;
+      row.append(h('span', 'dojo-crate-list-name', source.name), b.el);
+      return row;
+    });
+    listRows.replaceChildren(...rows);
+    // Rebuilding the rows must not drop a keyboard user's place between the two presses.
+    if (focusedId) listRows.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function setList(open: boolean): void {
+    if (open && !sources.length) open = false;
+    if (!open) disarm();
+    if (open === !crateList.hidden) return;
+    if (open) renderList();
+    crateList.hidden = !open;
+    cratesButton?.setAttribute('aria-expanded', String(open));
+    if (open) {
+      crateList.classList.remove('is-shown');
+      void crateList.offsetWidth; // restart the fade/lift
+      crateList.classList.add('is-shown');
+    }
+  }
+  const toggleList = () => setList(Boolean(crateList.hidden));
+
   // ---- Layout ----
   function layout(): void {
     const isPulled = pulled !== null;
+    if (isPulled) setList(false);
     el.classList.toggle('is-pulled', isPulled);
     el.classList.toggle('is-out', out);
     for (const c of cardEls) {
@@ -583,7 +677,7 @@ export function createCrate(options: CrateOptions): Crate {
 
   /** Elements that count as "inside" the crate for outside clicks. */
   const inside = (target: EventTarget | null) =>
-    target instanceof Node && [stack, scrub, note, actionRow, tapes, tapeHit, sleeve].some((n) => n.contains(target));
+    target instanceof Node && [stack, scrub, note, crateList, actionRow, tapes, tapeHit, sleeve].some((n) => n.contains(target));
 
   function onDocPointerDown(ev: PointerEvent): void {
     if (!opened || inside(ev.target)) return;
@@ -596,6 +690,12 @@ export function createCrate(options: CrateOptions): Crate {
   el.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented) return;
     const onTape = ev.target instanceof HTMLElement && ev.target.classList.contains('dojo-crate-tape');
+    if (ev.key === 'Escape' && !crateList.hidden) {
+      ev.preventDefault();
+      setList(false);
+      cratesButton?.focus({ preventScroll: true });
+      return;
+    }
     if (pulled !== null) {
       if (ev.key === 'Escape') {
         ev.preventDefault();
@@ -635,7 +735,7 @@ export function createCrate(options: CrateOptions): Crate {
     for (const u of unsubscribes) u();
     sources = [...list];
     unsubscribes = sources.map((s) => s.subscribe(render));
-    entryKey = '';
+    entryKey = '\u0000stale'; // differs from the key of an empty list, so the cards rebuild
     render();
   }
 
@@ -662,6 +762,7 @@ export function createCrate(options: CrateOptions): Crate {
     opened = false;
     const hadFocus = el.contains(document.activeElement);
     clearTimeout(pullTimer);
+    setList(false);
     pulled = null;
     pulledId = null;
     out = false;
@@ -692,6 +793,7 @@ export function createCrate(options: CrateOptions): Crate {
       for (const u of unsubscribes) u();
       unsubscribes = [];
       clearTimeout(toastTimer);
+      clearTimeout(disarmTimer);
       for (const url of coverUrls.values()) URL.revokeObjectURL(url);
       coverUrls.clear();
       root.remove();

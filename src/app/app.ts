@@ -150,6 +150,7 @@ export function createApp(root: HTMLElement): void {
       getPeerBpm: () => playingBpm(side === 'A' ? deckB : deckA),
       onLoad: (pick) => loadPick(side, pick),
       closeOnLoad: true,
+      onRemove: (source) => registry.remove(source.id),
       actions: [
         {
           label: 'Add folder',

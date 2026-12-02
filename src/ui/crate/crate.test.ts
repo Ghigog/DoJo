@@ -215,4 +215,56 @@ describe('createCrate', () => {
     const chips = [...crate.el.querySelectorAll<HTMLElement>('.dojo-crate-card .dojo-crate-chip')];
     expect(chips.every((c) => c.dataset.kind === 'fit')).toBe(true);
   });
+
+  describe('Crates card', () => {
+    const press = (b: Element) => b.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    const buttonNamed = (c: Crate, text: string) => [...c.el.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    const removeBtn = (c: Crate) => c.el.querySelector<HTMLButtonElement>('.dojo-crate-list-remove')!;
+
+    it('shows the Crates button only with onRemove and at least one source', () => {
+      const none = setup();
+      expect(buttonNamed(none.crate, 'Crates')).toBeUndefined();
+      none.crate.destroy();
+      const { crate } = setup({ onRemove: vi.fn() });
+      crate.open();
+      expect(buttonNamed(crate, 'Crates').hidden).toBe(false);
+      crate.setSources([]);
+      expect(buttonNamed(crate, 'Crates').hidden).toBe(true);
+      expect(crate.el.querySelector('.dojo-crate-note-title')!.textContent).toBe(EMPTY_TITLE);
+    });
+
+    it('arms on the first press, removes on the second and says so', () => {
+      const onRemove = vi.fn();
+      const { crate, source } = setup({ onRemove });
+      crate.open();
+      press(buttonNamed(crate, 'Crates'));
+      const list = crate.el.querySelector<HTMLElement>('.dojo-crate-list')!;
+      expect(list.hidden).toBe(false);
+      expect(list.textContent).toContain('Your crates');
+      expect(removeBtn(crate).getAttribute('aria-label')).toBe(`Remove crate ${source.name}`);
+      press(removeBtn(crate));
+      expect(removeBtn(crate).textContent).toBe('Remove?');
+      expect(onRemove).not.toHaveBeenCalled();
+      press(removeBtn(crate));
+      expect(onRemove).toHaveBeenCalledWith(source);
+      expect(crate.el.querySelector('.dojo-crate-toast')!.textContent).toBe(`Removed ${source.name}.`);
+    });
+
+    it('disarms after about 3 seconds and on Esc, which first closes only the card', () => {
+      const onRemove = vi.fn();
+      const { crate, keyOn, q } = setup({ onRemove });
+      crate.open();
+      press(buttonNamed(crate, 'Crates'));
+      press(removeBtn(crate));
+      vi.advanceTimersByTime(3100);
+      expect(removeBtn(crate).textContent).toBe('Remove');
+      press(removeBtn(crate));
+      keyOn(removeBtn(crate), 'Escape');
+      expect(q('.dojo-crate-list').hidden).toBe(true);
+      expect(crate.isOpen()).toBe(true);
+      keyOn(q('.dojo-crate-stack'), 'Escape');
+      expect(crate.isOpen()).toBe(false);
+      expect(onRemove).not.toHaveBeenCalled();
+    });
+  });
 });

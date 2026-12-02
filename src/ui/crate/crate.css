@@ -181,6 +181,57 @@
 .dojo-crate.is-pulled .dojo-crate-actions { opacity: 0; pointer-events: none; }
 .dojo-crate-action { min-height: 44px; }
 
+/* The 'Crates' card: a printed paper card above the action row. */
+.dojo-crate-list {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 300px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+  z-index: 5;
+}
+.dojo-crate-list[hidden] { display: none; }
+.dojo-crate-list.is-shown { animation: dojo-crate-list-in var(--motion-base) var(--ease-bounce) both; }
+@keyframes dojo-crate-list-in {
+  from { opacity: 0; transform: translateY(var(--space-3)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.dojo-crate-list-title {
+  margin: 0;
+  font-size: var(--text-3);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.dojo-crate-list-rows { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.dojo-crate-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+}
+.dojo-crate-list-row.is-armed { background: var(--color-tool-crossfader); }
+.dojo-crate-list-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dojo-crate-list-remove { min-height: 44px; flex: none; }
+
 /* ---- The pulled sleeve ---- */
 .dojo-crate-sleeve {
   position: absolute;
@@ -414,5 +465,7 @@
   .dojo-crate-toast {
     transition: opacity var(--motion-fast) linear !important;
   }
+  .dojo-crate-list.is-shown { animation: dojo-crate-list-fade var(--motion-fast) linear both; }
   .dojo-crate[data-state='reading'] .dojo-crate-note { animation: none; }
 }
+@keyframes dojo-crate-list-fade { from { opacity: 0; } to { opacity: 1; } }
