@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { FOLDER_ARTIST, VARIOUS_ARTISTS, baseTitle, folderTitle, groupAlbums, type ScannedTrack } from './albums';
+import {
+  FOLDER_ARTIST,
+  VARIOUS_ARTISTS,
+  baseTitle,
+  folderArtist,
+  folderTitle,
+  groupAlbums,
+  splitTrackNumber,
+  type ScannedTrack,
+} from './albums';
 import { generatedCover, hashString } from './cover';
 
 const t = (key: string, tags?: ScannedTrack['tags']): ScannedTrack => {
@@ -32,6 +41,23 @@ describe('groupAlbums', () => {
       [FOLDER_ARTIST, 'My crate', 'folder'],
     ]);
     expect(albums[0].tracks.map((x) => x.title)).toEqual(['A Side', 'b side']);
+  });
+
+  it('reads Artist/Album folders: the parent folder is the artist, file numbers become track order', () => {
+    const albums = groupAlbums(
+      [
+        t('Lola Ferro/Night Bus Tapes/10 Depot.wav'),
+        t('Lola Ferro/Night Bus Tapes/02 - Fare Dodger.wav'),
+        t('Lola Ferro/Night Bus Tapes/1. Last Stop.wav'),
+      ],
+      'Music',
+    );
+    expect(albums.map((a) => [a.artist, a.title, a.kind])).toEqual([['Lola Ferro', 'Night Bus Tapes', 'folder']]);
+    expect(albums[0].tracks.map((x) => [x.track, x.title])).toEqual([
+      [1, 'Last Stop'],
+      [2, 'Fare Dodger'],
+      [10, 'Depot'],
+    ]);
   });
 
   it('keeps a compilation together and calls it Various artists', () => {
@@ -103,5 +129,29 @@ describe('generatedCover', () => {
 
   it('hashString spreads similar seeds', () => {
     expect(hashString('a')).not.toBe(hashString('b'));
+  });
+});
+
+describe('splitTrackNumber', () => {
+  it('splits a leading track number in the usual spellings', () => {
+    expect(splitTrackNumber('01 Night Bus')).toEqual({ track: 1, title: 'Night Bus' });
+    expect(splitTrackNumber('1. Night Bus')).toEqual({ track: 1, title: 'Night Bus' });
+    expect(splitTrackNumber('07 - Night Bus')).toEqual({ track: 7, title: 'Night Bus' });
+    expect(splitTrackNumber('12_Night Bus')).toEqual({ track: 12, title: 'Night Bus' });
+  });
+
+  it('leaves names alone that only are, or start with a longer, number', () => {
+    expect(splitTrackNumber('1999')).toEqual({ title: '1999' });
+    expect(splitTrackNumber('2024 Summer Mix')).toEqual({ title: '2024 Summer Mix' });
+    expect(splitTrackNumber('Night Bus')).toEqual({ title: 'Night Bus' });
+  });
+});
+
+describe('folderArtist', () => {
+  it('reads the folder above the album folder, none at the top level', () => {
+    expect(folderArtist('Music/Lola Ferro/Night Bus Tapes')).toBe('Lola Ferro');
+    expect(folderArtist('Lola Ferro/Night Bus Tapes')).toBe('Lola Ferro');
+    expect(folderArtist('Downloads')).toBeUndefined();
+    expect(folderArtist('')).toBeUndefined();
   });
 });

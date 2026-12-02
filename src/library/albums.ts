@@ -54,6 +54,23 @@ export function baseTitle(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/**
+ * Splits a leading track number off an untagged file title ("01 Night Bus",
+ * "1. Night Bus", "01 - Night Bus", "01_Night Bus"). Names that are only a
+ * number, or that start with a year-like number, are left alone.
+ */
+export function splitTrackNumber(title: string): { track?: number; title: string } {
+  const m = /^\s*(\d{1,3})(?:\s*[-._)]\s*|\s+)(?=\S)/.exec(title);
+  if (!m) return { title };
+  return { track: Number(m[1]), title: title.slice(m[0].length) };
+}
+
+/** The folder above an album folder, read as its artist ("Artist/Album"); undefined at the top level. */
+export function folderArtist(folder: string): string | undefined {
+  const parts = folder.split('/').filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 2] : undefined;
+}
+
 /** Last segment of a folder path; the crate's own name for the root. */
 export function folderTitle(folder: string, crateName: string): string {
   const parts = folder.split('/').filter(Boolean);
@@ -86,23 +103,26 @@ export function groupAlbums(tracks: ScannedTrack[], crateName: string): Album[] 
 
   const albums: Album[] = [];
   for (const [id, g] of groups) {
-    const albumTracks: AlbumTrack[] = g.items.map((t) => ({
-      key: t.key,
-      title: t.tags?.title ?? baseTitle(t.name),
-      artist: t.tags?.artist ?? t.tags?.albumArtist ?? '',
-      track: t.tags?.track,
-      disc: t.tags?.disc,
-      bpm: t.bpm,
-      duration: t.duration,
-      source: t,
-    }));
+    const albumTracks: AlbumTrack[] = g.items.map((t) => {
+      const fromName = t.tags?.title ? undefined : splitTrackNumber(baseTitle(t.name));
+      return {
+        key: t.key,
+        title: t.tags?.title ?? fromName!.title,
+        artist: t.tags?.artist ?? t.tags?.albumArtist ?? '',
+        track: t.tags?.track ?? fromName?.track,
+        disc: t.tags?.disc,
+        bpm: t.bpm,
+        duration: t.duration,
+        source: t,
+      };
+    });
     albumTracks.sort(
       (a, b) =>
         (a.disc ?? 1) - (b.disc ?? 1) ||
         (a.track ?? Infinity) - (b.track ?? Infinity) ||
         collator.compare(a.title, b.title),
     );
-    let artist = FOLDER_ARTIST;
+    let artist = folderArtist(g.folder) ?? FOLDER_ARTIST;
     if (g.kind === 'album') {
       const tagged = g.items.find((t) => t.tags?.albumArtist)?.tags?.albumArtist;
       const artists = new Set(albumTracks.map((t) => t.artist).filter(Boolean).map(norm));
