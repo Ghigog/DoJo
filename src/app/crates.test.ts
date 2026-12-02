@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createMemoryCache } from '../library/track-cache';
+import type { PickedFile } from '../library/providers';
+import { createFakeSource } from '../ui/source/fake-source';
+import { REMEMBERED_KEY, createCrateRegistry, loadRemembered } from './crates';
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), map };
+}
+
+const deps = { cache: createMemoryCache(), decode: vi.fn(async () => ({ duration: 1 }) as AudioBuffer), analyse: vi.fn(async () => 120), notifyDelay: 0 };
+const file = (path: string): PickedFile =>
+  Object.assign(new Blob(['x']), { name: path.split('/').pop()!, lastModified: 1, webkitRelativePath: path });
+
+function setup(storage = memoryStorage(), connected = true) {
+  const connect = vi.fn((id: string) => (connected && id === 'koofr' ? createFakeSource({ email: 'a', password: 'right' }) : null));
+  return { registry: createCrateRegistry({ deps, connect, storage }), storage, connect };
+}
+
+describe('createCrateRegistry', () => {
+  it('adds local folders, replacing one of the same name, and skips folders without audio', () => {
+    const { registry } = setup();
+    const listener = vi.fn();
+    registry.subscribe(listener);
+    expect(registry.addLocal([file('Notes/a.txt')])).toBeNull();
+    const first = registry.addLocal([file('Crate/a.mp3')])!;
+    expect(first).toMatchObject({ kind: 'local', sourceName: 'Local files' });
+    const dispose = vi.spyOn(first.crate, 'dispose');
+    registry.addLocal([file('Crate/b.mp3')]);
+    expect(dispose).toHaveBeenCalled();
+    expect(registry.list()).toHaveLength(1);
+    expect(registry.get(first.crate.id)).toBeDefined();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('adds and remembers a cloud folder', () => {
+    const { registry, storage } = setup();
+    const entry = registry.addCloud({ sourceId: 'koofr', path: '/Music', name: 'Music' })!;
+    expect(entry).toMatchObject({ kind: 'cloud', sourceName: 'Koofr' });
+    expect(loadRemembered(storage)).toEqual([{ sourceId: 'koofr', path: '/Music', name: 'Music' }]);
+    registry.addCloud({ sourceId: 'koofr', path: '/Music', name: 'Music' });
+    expect(loadRemembered(storage)).toHaveLength(1);
+    expect(registry.list()).toHaveLength(1);
+  });
+
+  it('restores remembered cloud crates once, on start, when signed in', () => {
+    const storage = memoryStorage({ [REMEMBERED_KEY]: JSON.stringify([{ sourceId: 'koofr', path: '/Music', name: 'Music' }]) });
+    const { registry, connect } = setup(storage);
+    expect(registry.list()).toHaveLength(0);
+    registry.start();
+    registry.start();
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(registry.list().map((e) => e.crate.name)).toEqual(['Music']);
+  });
+
+  it('skips remembered crates without credentials, and ignores junk storage', () => {
+    const { registry } = setup(memoryStorage({ [REMEMBERED_KEY]: JSON.stringify([{ sourceId: 'koofr', path: '/x', name: 'x' }]) }), false);
+    registry.start();
+    expect(registry.list()).toHaveLength(0);
+    expect(registry.addCloud({ sourceId: 'koofr', path: '/x', name: 'x' })).toBeNull();
+    expect(loadRemembered(memoryStorage({ [REMEMBERED_KEY]: '{bad' }))).toEqual([]);
+    expect(loadRemembered(memoryStorage({ [REMEMBERED_KEY]: '[1, {"sourceId": 2}]' }))).toEqual([]);
+  });
+});

@@ -73,7 +73,8 @@ export function resolveShortcut(e: KeyEventLike): ShortcutAction | null {
   if (target?.closest('input:not([type=range]), textarea, select, [contenteditable]:not([contenteditable=false])')) {
     return null;
   }
-  if (target?.closest('.dojo-shortcuts')) return null;
+  // The shortcut sheet and the crate handle their own keys.
+  if (target?.closest('.dojo-shortcuts, .dojo-crate')) return null;
   if (ARROWS.has(e.key) && target?.closest('[role=slider], input[type=range]')) return null;
   const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.repeat && NO_REPEAT.has(lower)) return null;

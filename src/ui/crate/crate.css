@@ -380,12 +380,13 @@
 }
 .dojo-crate-tapebox[hidden] { display: none; }
 
-/* ---- Toast ---- */
+/* ---- Toast: fixed at the top centre, so it outlives the crate closing ---- */
 .dojo-crate-toast {
-  position: absolute;
-  top: 24px;
+  position: fixed;
+  top: max(var(--space-5), env(safe-area-inset-top));
   left: 50%;
   z-index: 60;
+  pointer-events: none;
   padding: 10px var(--space-4);
   border: var(--line) solid var(--color-ink);
   background: var(--color-tool-cue);
@@ -398,12 +399,23 @@
   text-transform: uppercase;
   white-space: nowrap;
   opacity: 0;
-  transform: translateX(-50%) translateY(-90px);
+  transform: translateX(-50%) translateY(-120px);
   transition:
     transform var(--motion-base) var(--ease-bounce),
     opacity var(--motion-fast) linear;
 }
 .dojo-crate-toast.is-shown { opacity: 1; transform: translateX(-50%) translateY(0); }
+.dojo-crate-toast[data-kind='note'] {
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: var(--text-3);
+  font-stretch: 100%;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  width: max-content;
+  max-width: min(90vw, 480px);
+}
 
 /* Reduced motion: no bounce, no fold or lift animation; state changes are a quick fade. */
 @media (prefers-reduced-motion: reduce) {

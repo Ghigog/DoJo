@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
-import { createDeck, ERROR_TEXT, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
+import { BROWSE_TEXT, createDeck, ERROR_TEXT, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
   let state: DeckState = "empty";
@@ -82,6 +82,23 @@ describe("deck", () => {
     expect(
       el.querySelector<HTMLButtonElement>(".dojo-deck-play")!.disabled,
     ).toBe(true);
+  });
+
+  it("shows one Browse button instead of the pickers when the app has a crate", async () => {
+    const { player } = fakePlayer();
+    const onBrowse = vi.fn();
+    const deck = createDeck({ id: "B", player, onBrowse, onFromCloud: vi.fn() });
+    const pick = deck.el.querySelector<HTMLButtonElement>(".dojo-deck-pick")!;
+    expect(pick.textContent).toBe(BROWSE_TEXT);
+    expect(pick.getAttribute("aria-label")).toBe("Browse tracks for deck B");
+    expect(deck.el.querySelector<HTMLButtonElement>(".dojo-deck-cloud")!.hidden).toBe(true);
+    expect(deck.el.textContent).toContain("Drop a track here");
+    pick.click();
+    expect(onBrowse).toHaveBeenCalledTimes(1);
+    await deck.load(file("crate.mp3"));
+    expect(player.load).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(deck.el.dataset.state).toBe("ready"));
+    expect(pick.textContent).toBe(BROWSE_TEXT);
   });
 
   it("highlights on drag-over and loads a dropped file: loading, then ready with name", async () => {

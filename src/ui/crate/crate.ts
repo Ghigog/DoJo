@@ -51,17 +51,23 @@ export interface CrateOptions {
   actions?: CrateAction[];
   /** Called after the crate closes (Esc, click outside, `close()`). */
   onClose?: () => void;
+  /** Close the crate once a tape is loaded (the toast stays up). Default false: the album goes back into the crate. */
+  closeOnLoad?: boolean;
 }
 
 export interface Crate {
+  /** Root holding the stage (`.dojo-crate`) and the toast; append it once. */
   el: HTMLElement;
-  open(): void;
+  /** Opens the crate. Presses on `opener` (the Browse button) don't count as outside clicks, so it can toggle. */
+  open(opener?: HTMLElement): void;
   close(): void;
-  toggle(): void;
+  toggle(opener?: HTMLElement): void;
   isOpen(): boolean;
   setSources(sources: CrateSource[]): void;
   /** Re-reads the peer BPM and the sources (call when the other deck's BPM or tempo changes). */
   refresh(): void;
+  /** Shows a short note in the toast spot on paper (not the green "loaded" toast). */
+  say(text: string): void;
   destroy(): void;
 }
 
@@ -103,7 +109,7 @@ function reducedMotion(): boolean {
 }
 
 export function createCrate(options: CrateOptions): Crate {
-  const { side, getPeerBpm, onLoad, onClose, actions = [] } = options;
+  const { side, getPeerBpm, onLoad, onClose, actions = [], closeOnLoad = false } = options;
   const uid = `dojo-crate-${crateCount++}`;
   const dir = dirFor(side);
   let sources: CrateSource[] = [];
@@ -117,11 +123,13 @@ export function createCrate(options: CrateOptions): Crate {
   let raised = 0;
   let opened = false;
   let returnTo: HTMLElement | null = null;
+  let openerEl: HTMLElement | null = null;
   let pullTimer: ReturnType<typeof setTimeout> | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   const coverUrls = new Map<string, string>();
 
   // ---- Stage ----
+  const root = h('div', 'dojo-crate-root');
   const el = h('div', 'dojo-crate');
   el.dataset.side = side;
   el.hidden = true;
@@ -180,7 +188,8 @@ export function createCrate(options: CrateOptions): Crate {
   toast.setAttribute('role', 'status');
   toast.setAttribute('aria-live', 'polite');
 
-  el.append(stack, scrub, note, actionRow, hint, tapes, tapeHit, sleeve, toast);
+  el.append(stack, scrub, note, actionRow, hint, tapes, tapeHit, sleeve);
+  root.append(el, toast);
 
   // ---- Faces ----
   function coverUrl(album: Album): string | null {
@@ -514,9 +523,10 @@ export function createCrate(options: CrateOptions): Crate {
     layout();
   }
 
-  function showToast(text: string): void {
+  function showToast(text: string, kind: 'loaded' | 'note' = 'loaded'): void {
     clearTimeout(toastTimer);
     toast.textContent = text;
+    toast.dataset.kind = kind;
     toast.classList.add('is-shown');
     toastTimer = setTimeout(() => toast.classList.remove('is-shown'), TOAST_MS);
   }
@@ -527,7 +537,8 @@ export function createCrate(options: CrateOptions): Crate {
     if (!e || !track || !out) return;
     onLoad({ source: e.source, album: e.album, track });
     showToast(loadedToast(track.title, side));
-    putBack();
+    if (closeOnLoad) close();
+    else putBack();
   }
 
   // ---- Pointer ----
@@ -580,6 +591,7 @@ export function createCrate(options: CrateOptions): Crate {
 
   function onDocPointerDown(ev: PointerEvent): void {
     if (!opened || inside(ev.target)) return;
+    if (openerEl && ev.target instanceof Node && openerEl.contains(ev.target)) return;
     if (pulled !== null) putBack(false);
     else close();
   }
@@ -631,10 +643,11 @@ export function createCrate(options: CrateOptions): Crate {
     render();
   }
 
-  function open(): void {
+  function open(opener?: HTMLElement): void {
     if (opened) return;
     opened = true;
-    returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openerEl = opener ?? null;
+    returnTo = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     el.hidden = false;
     fit();
     window.addEventListener('resize', fit);
@@ -663,19 +676,21 @@ export function createCrate(options: CrateOptions): Crate {
     document.removeEventListener('pointerdown', onDocPointerDown, true);
     if (hadFocus && returnTo?.isConnected) returnTo.focus();
     returnTo = null;
+    openerEl = null;
     onClose?.();
   }
 
   setSources(options.sources);
 
   return {
-    el,
+    el: root,
     open,
     close,
-    toggle: () => (opened ? close() : open()),
+    toggle: (opener) => (opened ? close() : open(opener)),
     isOpen: () => opened,
     setSources,
     refresh: render,
+    say: (text) => showToast(text, 'note'),
     destroy() {
       close();
       for (const u of unsubscribes) u();
@@ -683,7 +698,7 @@ export function createCrate(options: CrateOptions): Crate {
       clearTimeout(toastTimer);
       for (const url of coverUrls.values()) URL.revokeObjectURL(url);
       coverUrls.clear();
-      el.remove();
+      root.remove();
     },
   };
 }

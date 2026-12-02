@@ -59,6 +59,7 @@
   color: var(--color-ink-soft);
   overflow-wrap: anywhere;
 }
+.dojo-source-use { align-self: flex-start; flex: 0 0 auto; }
 .dojo-source-status,
 .dojo-source-hint,
 .dojo-source-message {
