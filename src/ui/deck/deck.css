@@ -117,7 +117,7 @@
 .dojo-deck-arrow { display: block; width: 40px; height: 40px; }
 .dojo-deck-arrow svg { display: block; width: 100%; height: 100%; }
 
-/* Transport: round play, square cue, sync pushed right */
+/* Transport: round play and square cue */
 .dojo-deck-transport {
   display: flex;
   align-items: center;
@@ -136,7 +136,17 @@
   font-size: var(--text-5);
   font-stretch: var(--stretch-display);
 }
-.dojo-deck-sync { margin-left: auto; }
+.dojo-deck-sync { display: flex; }
+.dojo-deck-sync .dojo-button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border-width: var(--line-thin);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 400;
+  font-stretch: 100%;
+}
 .dojo-deck-sync-target {
   font-family: var(--font-mono);
   font-size: var(--text-1);
@@ -244,10 +254,8 @@
   .dojo-deck-transport { display: contents; }
   .dojo-deck-play { order: 1; }
   .dojo-deck-cue { order: 2; }
-  .dojo-deck-sync-note { order: 3; grid-column: 3; align-self: center; font-size: var(--text-1); line-height: 1.2; }
-  .dojo-deck-sync { order: 4; grid-column: 4; margin: 0; }
+  .dojo-deck-sync-note { order: 3; grid-column: 3 / -1; align-self: center; font-size: var(--text-1); line-height: 1.2; }
   .dojo-deck-tempo { order: 5; }
-  .dojo-deck-sync .dojo-button { min-height: 44px; padding: 0 var(--space-3); }
 
   /* Loaded: 'Change track' sits in the deck bar, right of the BPM. */
   .dojo-deck[data-state='ready'] .dojo-deck-zone,
