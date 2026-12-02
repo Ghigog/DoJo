@@ -1,0 +1,227 @@
+import { groupAlbums, type Album, type ScannedTrack } from './albums';
+import { blobReader, readTags as defaultReadTags, type RangeReader } from './tags/tags';
+import type { TrackCache } from './track-cache';
+
+/** One audio file a crate provider found. */
+export interface CrateFile {
+  /** Stable key inside the crate (its path). */
+  key: string;
+  name: string;
+  /** Folder path relative to the crate root, '' for the root. */
+  folder: string;
+  size: number;
+  /** Cache identity, see `trackIdentity`. */
+  identity: string;
+  /** Cheap partial reads, when the provider has them (local files); tags are read up front then. */
+  reader?: RangeReader;
+  /** The whole file, for analysis and for loading into a deck. */
+  open(options?: { signal?: AbortSignal; onProgress?: (loaded: number, total: number | null) => void }): Promise<Blob>;
+}
+
+/** A folder of tracks, local or cloud. */
+export interface CrateProvider {
+  id: string;
+  /** Shown on folder cards for the crate's root, and in messages. */
+  name: string;
+  /** Lists every audio file in the crate, sub-folders included. */
+  scan(signal: AbortSignal): Promise<CrateFile[]>;
+}
+
+export interface LibraryDeps {
+  cache: TrackCache;
+  decode(blob: Blob): Promise<AudioBuffer>;
+  analyse(buffer: AudioBuffer): Promise<number | null>;
+  readTags?: typeof defaultReadTags;
+  /** How long updates are batched before subscribers hear of them (ms). */
+  notifyDelay?: number;
+}
+
+export type CrateStatus = 'scanning' | 'ready' | 'error';
+
+export interface CrateState {
+  status: CrateStatus;
+  /** Friendly error text when `status` is 'error'. */
+  error?: string;
+  albums: Album[];
+  /** Tracks whose BPM is still being worked out. */
+  reading: number;
+}
+
+/** A crate as the crate UI sees it: albums that fill in (tags, BPM) in the background. */
+export interface LibraryCrate {
+  id: string;
+  name: string;
+  state(): CrateState;
+  subscribe(listener: () => void): () => void;
+  /** The whole file for a track key. */
+  open(key: string, options?: Parameters<CrateFile['open']>[0]): Promise<Blob>;
+  /** Analyse these tracks next (the album that was just pulled out). */
+  focus(keys: string[]): void;
+  /** Resolves when the background work is done (tests, demos). */
+  idle(): Promise<void>;
+  dispose(): void;
+}
+
+export const scanErrorText = (name: string) => `Couldn't read ${name}. Check it's still there and try again.`;
+
+/**
+ * Builds a crate's library in the background: scans the provider, applies what
+ * the cache knows, reads tags (up front when the provider allows partial reads),
+ * then works out each track's BPM one at a time and stores it locally.
+ */
+export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): LibraryCrate {
+  const { cache, decode, analyse, readTags = defaultReadTags, notifyDelay = 250 } = deps;
+  const abort = new AbortController();
+  const listeners = new Set<() => void>();
+  const files = new Map<string, CrateFile>();
+  const tracks = new Map<string, ScannedTrack>();
+  let status: CrateStatus = 'scanning';
+  let error: string | undefined;
+  let albums: Album[] = [];
+  let dirty = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let priority: string[] = [];
+
+  function changed(): void {
+    dirty = true;
+    if (timer !== null || abort.signal.aborted) return;
+    timer = setTimeout(() => {
+      timer = null;
+      for (const l of [...listeners]) l();
+    }, notifyDelay);
+  }
+
+  function state(): CrateState {
+    if (dirty) {
+      albums = groupAlbums([...tracks.values()], provider.name);
+      dirty = false;
+    }
+    let reading = 0;
+    for (const t of tracks.values()) if (t.bpm === undefined) reading++;
+    return { status, ...(error ? { error } : {}), albums, reading };
+  }
+
+  function update(key: string, patch: Partial<ScannedTrack>): void {
+    const t = tracks.get(key);
+    if (!t) return;
+    // A fresh object, so albums from an earlier state() stay as they were.
+    tracks.set(key, { ...t, ...patch });
+    changed();
+  }
+
+  function nextToAnalyse(): CrateFile | undefined {
+    while (priority.length) {
+      const key = priority.shift()!;
+      if (tracks.get(key)?.bpm === undefined) return files.get(key);
+    }
+    for (const t of tracks.values()) if (t.bpm === undefined) return files.get(t.key);
+    return undefined;
+  }
+
+  async function analyseFile(file: CrateFile): Promise<void> {
+    let blob: Blob;
+    try {
+      blob = await file.open({ signal: abort.signal });
+    } catch {
+      // Unreachable right now: show no BPM this session, but don't remember that.
+      update(file.key, { bpm: null });
+      return;
+    }
+    if (tracks.get(file.key)?.tags === undefined) {
+      const tags = await readTags(blobReader(blob), blob.size);
+      update(file.key, { tags });
+      await cache.put(file.identity, { tags });
+    }
+    let bpm: number | null;
+    try {
+      bpm = await analyse(await decode(blob));
+    } catch {
+      bpm = null;
+    }
+    if (abort.signal.aborted) return;
+    update(file.key, { bpm });
+    await cache.put(file.identity, { bpm });
+  }
+
+  async function run(): Promise<void> {
+    try {
+      const found = await provider.scan(abort.signal);
+      for (const f of found) {
+        files.set(f.key, f);
+        tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder });
+      }
+    } catch {
+      if (abort.signal.aborted) return;
+      status = 'error';
+      error = scanErrorText(provider.name);
+      changed();
+      return;
+    }
+
+    // What the cache already knows.
+    await Promise.all(
+      [...files.values()].map(async (f) => {
+        const hit = await cache.get(f.identity).catch(() => undefined);
+        if (hit) update(f.key, { ...(hit.tags !== undefined ? { tags: hit.tags } : {}), ...(hit.bpm !== undefined ? { bpm: hit.bpm } : {}) });
+      }),
+    );
+
+    // Tags up front where partial reads are cheap, a few files at a time.
+    const needTags = [...files.values()].filter((f) => f.reader && tracks.get(f.key)?.tags === undefined);
+    await pool(needTags, 4, async (f) => {
+      if (abort.signal.aborted) return;
+      const tags = await readTags(f.reader!, f.size);
+      update(f.key, { tags });
+      await cache.put(f.identity, { tags });
+    });
+    if (abort.signal.aborted) return;
+    status = 'ready';
+    changed();
+
+    // BPM, one track at a time.
+    for (let file = nextToAnalyse(); file && !abort.signal.aborted; file = nextToAnalyse()) {
+      await analyseFile(file);
+    }
+  }
+
+  const done = run();
+
+  return {
+    id: provider.id,
+    name: provider.name,
+    state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    open(key, options) {
+      const f = files.get(key);
+      if (!f) return Promise.reject(new Error(`No track ${key}`));
+      return f.open(options);
+    },
+    focus(keys) {
+      priority = [...keys];
+    },
+    async idle() {
+      await done;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+        for (const l of [...listeners]) l();
+      }
+    },
+    dispose() {
+      abort.abort();
+      if (timer !== null) clearTimeout(timer);
+      listeners.clear();
+    },
+  };
+}
+
+async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await work(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+}

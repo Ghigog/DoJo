@@ -1,0 +1,159 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createFakeSource } from '../ui/source/fake-source';
+import { createLibraryCrate, scanErrorText, type CrateFile, type CrateProvider } from './library';
+import { createLocalProvider, createSourceProvider, pickedFolderName, relativeFolder, type PickedFile } from './providers';
+import { createIdbCache, createMemoryCache, trackIdentity } from './track-cache';
+import type { TrackTags } from './tags/tags';
+
+const buffer = (bpm: number) => ({ bpm }) as unknown as AudioBuffer;
+
+function fakeFile(key: string, opts: { tags?: TrackTags | null; bpm?: number | null; partial?: boolean } = {}): CrateFile {
+  const parts = key.split('/');
+  const name = parts.pop()!;
+  const blob = new Blob([JSON.stringify(opts)]);
+  return {
+    key,
+    name,
+    folder: parts.join('/'),
+    size: blob.size,
+    identity: `id:${key}`,
+    ...(opts.partial ? { reader: async () => new Uint8Array() } : {}),
+    open: vi.fn(async () => blob),
+  };
+}
+
+function setup(files: CrateFile[], cache = createMemoryCache()) {
+  const provider: CrateProvider = { id: 'p', name: 'Crate', scan: async () => files };
+  const readTags = vi.fn(async (read: unknown, size: number): Promise<TrackTags | null> => (read && size < 0 ? {} : null));
+  const decode = vi.fn(async (blob: Blob) => {
+    const opts = JSON.parse(await blob.text()) as { bpm?: number | null };
+    if (opts.bpm === undefined) throw new Error('bad audio');
+    return buffer(opts.bpm ?? 0);
+  });
+  const analyse = vi.fn(async (b: AudioBuffer) => {
+    const bpm = (b as unknown as { bpm: number }).bpm;
+    return bpm || null;
+  });
+  const crate = createLibraryCrate(provider, { cache, decode, analyse, readTags, notifyDelay: 0 });
+  return { crate, cache, readTags, decode, analyse };
+}
+
+describe('createLibraryCrate', () => {
+  it('scans, then works out every BPM and caches it', async () => {
+    const files = [fakeFile('A/one.mp3', { bpm: 124 }), fakeFile('A/two.mp3', { bpm: null }), fakeFile('B/x.mp3')];
+    const { crate, cache } = setup(files);
+    expect(crate.state().status).toBe('scanning');
+    await crate.idle();
+    const state = crate.state();
+    expect(state.status).toBe('ready');
+    expect(state.reading).toBe(0);
+    expect(state.albums.map((a) => a.title)).toEqual(['A', 'B']);
+    expect(state.albums[0].tracks.map((t) => t.bpm)).toEqual([124, null]);
+    expect(await cache.get('id:A/one.mp3')).toEqual({ tags: null, bpm: 124 });
+    expect(await cache.get('id:B/x.mp3')).toEqual({ tags: null, bpm: null }); // undecodable
+  });
+
+  it('uses the cache instead of analysing again', async () => {
+    const cache = createMemoryCache();
+    await cache.put('id:A/one.mp3', { bpm: 128, tags: { album: 'Saltwater', title: 'One' } });
+    const files = [fakeFile('A/one.mp3', { bpm: 90 })];
+    const { crate, decode } = setup(files, cache);
+    await crate.idle();
+    expect(decode).not.toHaveBeenCalled();
+    expect(files[0].open).not.toHaveBeenCalled();
+    expect(crate.state().albums[0]).toMatchObject({ title: 'Saltwater', kind: 'album' });
+    expect(crate.state().albums[0].tracks[0].bpm).toBe(128);
+  });
+
+  it('reads tags up front when partial reads are possible, and before BPM otherwise', async () => {
+    const files = [fakeFile('a.mp3', { bpm: 120, partial: true }), fakeFile('b.mp3', { bpm: 120 })];
+    const { crate, readTags } = setup(files);
+    await crate.idle();
+    expect(readTags).toHaveBeenCalledTimes(2);
+    expect(readTags.mock.calls[0][0]).toBe(files[0].reader);
+  });
+
+  it('analyses focused tracks first', async () => {
+    const files = ['1', '2', '3'].map((n) => fakeFile(`${n}.mp3`, { bpm: 100 }));
+    const { crate } = setup(files);
+    crate.focus(['3.mp3']);
+    await crate.idle();
+    const order = files.map((f) => (f.open as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]);
+    expect(order[2]).toBeLessThan(order[0]);
+  });
+
+  it('marks a track it cannot download as unknown without caching that', async () => {
+    const file = fakeFile('x.mp3', { bpm: 100 });
+    file.open = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { crate, cache } = setup([file]);
+    await crate.idle();
+    expect(crate.state().albums[0].tracks[0].bpm).toBeNull();
+    expect(await cache.get('id:x.mp3')).toBeUndefined();
+  });
+
+  it('reports a scan failure in friendly words', async () => {
+    const provider: CrateProvider = { id: 'p', name: 'Koofr', scan: async () => Promise.reject(new Error('x')) };
+    const crate = createLibraryCrate(provider, { cache: createMemoryCache(), decode: vi.fn(), analyse: vi.fn(), notifyDelay: 0 });
+    await crate.idle();
+    expect(crate.state()).toMatchObject({ status: 'error', error: scanErrorText('Koofr') });
+  });
+
+  it('tells subscribers about changes, and stops after dispose', async () => {
+    const { crate } = setup([fakeFile('a.mp3', { bpm: 100 })]);
+    const listener = vi.fn();
+    crate.subscribe(listener);
+    await crate.idle();
+    expect(listener).toHaveBeenCalled();
+    crate.dispose();
+    await expect(crate.open('nope')).rejects.toThrow();
+  });
+});
+
+describe('providers', () => {
+  const file = (path: string, size = 10): PickedFile =>
+    Object.assign(new Blob(['x'.repeat(size)]), { name: path.split('/').pop()!, lastModified: 5, webkitRelativePath: path });
+
+  it('local: audio files only, sub-folders relative to the picked folder', async () => {
+    const files = [file('Crate/House/a.mp3'), file('Crate/b.flac'), file('Crate/cover.jpg')];
+    const provider = createLocalProvider(files);
+    expect(provider.name).toBe('Crate');
+    const found = await provider.scan(new AbortController().signal);
+    expect(found.map((f) => [f.key, f.folder])).toEqual([
+      ['Crate/House/a.mp3', 'House'],
+      ['Crate/b.flac', ''],
+    ]);
+    expect(found[0].identity).toBe(trackIdentity('local', 'a.mp3', 10, 5));
+    expect(await found[0].open()).toBe(files[0]);
+    expect(found[0].reader).toBeTypeOf('function');
+  });
+
+  it('local helpers', () => {
+    expect(relativeFolder('Crate/A/B/x.mp3')).toBe('A/B');
+    expect(relativeFolder('x.mp3')).toBe('');
+    expect(pickedFolderName([], 'Fallback')).toBe('Fallback');
+  });
+
+  it('cloud: walks sub-folders of the chosen folder', async () => {
+    const source = createFakeSource({ email: 'a', password: 'right' });
+    const provider = createSourceProvider(source, '/Music', 'Music');
+    const found = await provider.scan(new AbortController().signal);
+    expect(found.map((f) => [f.name, f.folder])).toEqual([
+      ['intro.mp3', ''],
+      ['Loop 124.flac', 'House'],
+      ['Night Drive.wav', 'House'],
+    ]);
+    expect(found[1].identity).toBe(trackIdentity('koofr', '/Music/House/Loop 124.flac', 18_500_000));
+    expect(found[1].reader).toBeUndefined();
+  });
+});
+
+describe('createIdbCache', () => {
+  it('falls back to memory without IndexedDB', async () => {
+    const cache = createIdbCache('x', undefined);
+    await cache.put('k', { bpm: 120 });
+    await cache.put('k', { tags: null });
+    expect(await cache.get('k')).toEqual({ bpm: 120, tags: null });
+  });
+});

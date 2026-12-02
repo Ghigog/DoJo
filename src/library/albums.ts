@@ -1,4 +1,5 @@
 import { generatedCover, type GeneratedCover } from './cover';
+import type { KnownBpm } from './bpm-chip';
 import type { CoverImage, TrackTags } from './tags/tags';
 
 /** One audio file found in a crate, with its tags once read (null: none, undefined: not read yet). */
@@ -10,6 +11,8 @@ export interface ScannedTrack {
   /** Folder path relative to the crate root, '' for the root itself. */
   folder: string;
   tags?: TrackTags | null;
+  /** Analysed BPM: a number, null (none found) or undefined (still reading). */
+  bpm?: KnownBpm;
 }
 
 export interface AlbumTrack {
@@ -18,6 +21,7 @@ export interface AlbumTrack {
   artist: string;
   track?: number;
   disc?: number;
+  bpm: KnownBpm;
   source: ScannedTrack;
 }
 
@@ -85,6 +89,7 @@ export function groupAlbums(tracks: ScannedTrack[], crateName: string): Album[] 
       artist: t.tags?.artist ?? t.tags?.albumArtist ?? '',
       track: t.tags?.track,
       disc: t.tags?.disc,
+      bpm: t.bpm,
       source: t,
     }));
     albumTracks.sort(
