@@ -62,4 +62,52 @@ describe('createCrateRegistry', () => {
     expect(loadRemembered(memoryStorage({ [REMEMBERED_KEY]: '{bad' }))).toEqual([]);
     expect(loadRemembered(memoryStorage({ [REMEMBERED_KEY]: '[1, {"sourceId": 2}]' }))).toEqual([]);
   });
+
+  describe('remove', () => {
+    const music = { sourceId: 'koofr', path: '/Music', name: 'Music' };
+    const album = { sourceId: 'koofr', path: '/Some Album', name: 'Some Album' };
+
+    it('disposes a cloud crate, drops it, emits and forgets only that folder', () => {
+      const { registry, storage } = setup();
+      registry.addCloud(music);
+      const entry = registry.addCloud(album)!;
+      const dispose = vi.spyOn(entry.crate, 'dispose');
+      const listener = vi.fn();
+      registry.subscribe(listener);
+      expect(registry.remove(entry.crate.id)).toBe(true);
+      expect(dispose).toHaveBeenCalled();
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(registry.list().map((e) => e.crate.name)).toEqual(['Music']);
+      expect(loadRemembered(storage)).toEqual([music]);
+    });
+
+    it('does not bring a removed crate back on start', () => {
+      const { registry, storage } = setup();
+      registry.addCloud(album);
+      registry.remove(registry.list()[0].crate.id);
+      const again = setup(storage).registry;
+      again.start();
+      expect(again.list()).toHaveLength(0);
+    });
+
+    it('drops a local crate without touching storage', () => {
+      const { registry, storage } = setup();
+      registry.addCloud(music);
+      const local = registry.addLocal([file('Crate/a.mp3')])!;
+      const before = storage.map.get(REMEMBERED_KEY);
+      expect(registry.remove(local.crate.id)).toBe(true);
+      expect(registry.list()).toHaveLength(1);
+      expect(storage.map.get(REMEMBERED_KEY)).toBe(before);
+    });
+
+    it('is a no-op for an unknown id', () => {
+      const { registry } = setup();
+      registry.addCloud(music);
+      const listener = vi.fn();
+      registry.subscribe(listener);
+      expect(registry.remove('nope')).toBe(false);
+      expect(listener).not.toHaveBeenCalled();
+      expect(registry.list()).toHaveLength(1);
+    });
+  });
 });
