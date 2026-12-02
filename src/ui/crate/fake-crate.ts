@@ -12,9 +12,34 @@ const ALBUMS = [
 ];
 const WORDS = ['Last Stop', 'Paper Moon', 'Fare Dodger', 'Night Shift', 'Ink Spill', 'Top Deck', 'Corner Shop', 'Neon Rain', 'Cut & Paste', 'Rooftop', 'Static Bloom', 'Tape Hiss', 'Slow Bus', 'Glue Factory', 'Halfway', 'Afterhours'];
 
-/** Made-up tracks for demos and tests: 22 tagged albums plus two plain folders. */
+/** A compilation: one album whose tracks come from different artists, so it lands under 'Various artists'. */
+export function fakeCompilation(): ScannedTrack[] {
+  return ['Cardboard Kings', 'Neon Paperboy', 'Tin Can Radio', 'Lola Ferro'].map((artist, t) => ({
+    key: `Compilations/Paper Hits/${t + 1} ${WORDS[t]}.mp3`,
+    name: `${t + 1} ${WORDS[t]}.mp3`,
+    folder: 'Compilations/Paper Hits',
+    tags: { artist, album: 'Paper Hits Vol. 1', title: WORDS[t], track: t + 1 },
+    bpm: 120 + t * 3,
+    duration: 200 + t * 20,
+  }));
+}
+
+/** Four albums that all share one artist, so the crate skips the artist level. */
+export const singleArtistTracks = (): ScannedTrack[] =>
+  fakeTracks()
+    .filter((t) => t.tags?.artist === ARTISTS[0] || t.tags?.artist === ARTISTS[1])
+    .filter((t) => !t.folder.startsWith('Compilations'))
+    .map((t) => ({ ...t, tags: { ...t.tags, artist: ARTISTS[0] } }));
+
+/** Three artists (Cardboard Kings, Dot Matrix Duo, Glue Gun Girls) and the compilation. */
+export const threeArtistTracks = (): ScannedTrack[] => [
+  ...fakeTracks().filter((t) => !t.folder.startsWith('Compilations') && ARTISTS.slice(0, 3).includes(t.tags?.artist ?? '')),
+  ...fakeCompilation(),
+];
+
+/** Made-up tracks for demos and tests: 22 tagged albums, a compilation and two plain folders. */
 export function fakeTracks(): ScannedTrack[] {
-  const tracks: ScannedTrack[] = [];
+  const tracks: ScannedTrack[] = [...fakeCompilation()];
   ARTISTS.forEach((artist, a) =>
     ALBUMS[a].forEach((album, b) => {
       const k = a * 2 + b;

@@ -1,11 +1,18 @@
 import type { Album, AlbumTrack } from '../../library/albums';
+import { groupArtists, type ArtistGroup } from '../../library/artists';
 import { albumChip, trackChip, type Chip } from '../../library/bpm-chip';
 import type { CrateState, LibraryCrate } from '../../library/library';
 import { createButton } from '../controls';
 import { playBlip } from '../ui-sounds';
 import {
+  BACK_TAG_H,
+  BACK_TAG_W,
   CARD_WINDOW,
   CRATE_TOP,
+  NESTED_SCALE,
+  NEST_MOVE_MS,
+  NEST_TOTAL_MS,
+  NEST_DROP_SCALE,
   SLEEVE_TOP,
   STAGE_H,
   STAGE_W,
@@ -14,8 +21,11 @@ import {
   clamp,
   crateLeft,
   dirFor,
+  backTagBox,
   formatLength,
   nearestTape,
+  nestDropTransform,
+  nestStagger,
   pivotX,
   scrubBox,
   stageScale,
@@ -117,11 +127,23 @@ export function createCrate(options: CrateOptions): Crate {
   const dir = dirFor(side);
   let sources: CrateSource[] = [];
   let unsubscribes: (() => void)[] = [];
+  /** Every album of every source, and the same rolled up by artist. */
+  let all: Entry[] = [];
+  let groups: ArtistGroup<Entry>[] = [];
+  /** The albums on show: those of the open artist (or of the only artist). */
   let entries: Entry[] = [];
-  let entryKey = '';
+  let single = false;
+  /** An artist was opened from the artist stack (the album crate is nested, with a back tag). */
+  let nested = false;
+  let albumArtistId: string | null = null;
+  let artistThumb = 0;
+  let artistThumbId: string | null = null;
+  let albumsBuilt = '';
+  let artistsBuilt = '';
   let thumb = 0;
   let pulled: number | null = null;
   let pulledId: string | null = null;
+  let nestTimer: ReturnType<typeof setTimeout> | undefined;
   let out = false;
   let raised = 0;
   let opened = false;
@@ -141,12 +163,29 @@ export function createCrate(options: CrateOptions): Crate {
   el.style.setProperty('--crate-stage-w', `${STAGE_W}px`);
   el.style.setProperty('--crate-stage-h', `${STAGE_H}px`);
 
-  const stack = h('div', 'dojo-crate-stack');
+  const stack = h('div', 'dojo-crate-stack dojo-crate-albums');
   stack.id = `${uid}-stack`;
   stack.tabIndex = 0;
   stack.setAttribute('role', 'listbox');
   stack.style.left = `${crateLeft(side)}px`;
   stack.style.top = `${CRATE_TOP}px`;
+
+  const artistStack = h('div', 'dojo-crate-stack dojo-crate-artists');
+  artistStack.id = `${uid}-artists`;
+  artistStack.tabIndex = 0;
+  artistStack.setAttribute('role', 'listbox');
+  artistStack.style.left = `${crateLeft(side)}px`;
+  artistStack.style.top = `${CRATE_TOP}px`;
+
+  const backTag = h('button', 'dojo-crate-back');
+  backTag.type = 'button';
+  backTag.hidden = true;
+  const bt = backTagBox(side);
+  Object.assign(backTag.style, { left: `${bt.l}px`, top: `${bt.t}px`, width: `${BACK_TAG_W}px`, height: `${BACK_TAG_H}px` });
+  backTag.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    backToArtists();
+  });
 
   const scrub = h('div', 'dojo-crate-scrub');
   scrub.setAttribute('aria-hidden', 'true');
@@ -214,7 +253,10 @@ export function createCrate(options: CrateOptions): Crate {
   toast.setAttribute('role', 'status');
   toast.setAttribute('aria-live', 'polite');
 
-  el.append(stack, scrub, note, crateList, actionRow, tapes, tapeHit, sleeve);
+  el.style.setProperty('--nest-scale', String(NESTED_SCALE));
+  el.style.setProperty('--nest-drop', nestDropTransform());
+  el.style.setProperty('--nest-drop-scale', String(NEST_DROP_SCALE));
+  el.append(artistStack, stack, backTag, scrub, note, crateList, actionRow, tapes, tapeHit, sleeve);
   root.append(el, toast);
 
   // ---- Faces ----
@@ -276,35 +318,85 @@ export function createCrate(options: CrateOptions): Crate {
   }
 
   // ---- Cards ----
-  let cardEls: { el: HTMLElement; chip: HTMLElement; index: number }[] = [];
-  let drawnStart = -1;
+  interface CardEl {
+    el: HTMLElement;
+    chip: HTMLElement;
+    index: number;
+  }
+  interface Level {
+    stack: HTMLElement;
+    cards: CardEl[];
+    start: number;
+  }
+  const albumLevel: Level = { stack, cards: [], start: -1 };
+  const artistLevel: Level = { stack: artistStack, cards: [], start: -1 };
+
+  const entryId = (e: Entry) => `${e.source.id}\u0000${e.album.id}`;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   function cardLabel(e: Entry, chip: Chip): string {
     return `${e.album.artist}, ${e.album.title}, ${e.album.tracks.length} tracks, ${chip.label}`;
   }
+  function artistLabel(g: ArtistGroup<Entry>, chip: Chip): string {
+    return `${g.artist}, ${plural(g.albumCount, 'album')}, ${chip.label}`;
+  }
 
-  function buildCards(): void {
-    const start = windowStart(entries.length, thumb);
-    drawnStart = start;
-    const end = Math.min(entries.length, start + CARD_WINDOW);
-    cardEls = [];
+  /** Draws the window of cards around `at`, back to front so the front card is last in paint order too. */
+  function buildLevel(lvl: Level, count: number, at: number, idPrefix: string, make: (i: number, card: HTMLElement) => HTMLElement, onPick: (i: number) => void): void {
+    const start = windowStart(count, at);
+    lvl.start = start;
+    const end = Math.min(count, start + CARD_WINDOW);
+    lvl.cards = [];
     const nodes: HTMLElement[] = [];
-    // Back to front, so the front card is last in paint order too.
     for (let i = end - 1; i >= start; i--) {
       const card = h('div', 'dojo-crate-card dojo-crate-face');
-      card.id = `${uid}-card-${i}`;
+      card.id = `${uid}-${idPrefix}-${i}`;
       card.setAttribute('role', 'option');
-      const chip = fillFace(card, entries[i].album, false);
+      const chip = make(i, card);
       const index = i;
       card.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (pulled === null) pull(index);
+        onPick(index);
       });
-      cardEls.push({ el: card, chip, index });
+      lvl.cards.push({ el: card, chip, index });
       nodes.push(card);
     }
-    stack.replaceChildren(...nodes);
+    lvl.stack.replaceChildren(...nodes);
   }
+
+  const buildCards = () =>
+    buildLevel(albumLevel, entries.length, thumb, 'card', (i, card) => fillFace(card, entries[i].album, false) as HTMLElement, (i) => {
+      if (pulled === null && onAlbums()) pull(i);
+    });
+
+  /** A record-shop divider: paper card, die-cut tab with the artist's name, up to three covers fanned, album count and BPM range. */
+  function dividerFace(i: number, card: HTMLElement): HTMLElement {
+    const g = groups[i];
+    card.classList.add('dojo-crate-divider');
+    card.style.setProperty('--tab-x', `${6 + (i % 3) * 30}px`);
+    if (g.bucket) card.dataset.bucket = g.bucket;
+    const tab = h('span', 'dojo-crate-divider-tab');
+    tab.append(h('span', 'dojo-crate-divider-name', g.artist));
+    const covers = h('div', 'dojo-crate-divider-covers');
+    g.items.slice(0, 3).forEach((e, k) => {
+      const c = h('div', 'dojo-crate-divider-cover');
+      c.dataset.k = String(k);
+      c.style.setProperty('--cover-bg', cssVar(e.album.generated.bg));
+      c.append(coverArt(e.album));
+      covers.append(c);
+    });
+    const label = h('div', 'dojo-crate-divider-label');
+    const count = h('span', 'dojo-crate-divider-count', plural(g.albumCount, 'album'));
+    const chip = h('span', 'dojo-crate-chip mono');
+    label.append(count, chip);
+    card.append(tab, covers, label);
+    return chip;
+  }
+
+  const buildArtistCards = () =>
+    buildLevel(artistLevel, groups.length, artistThumb, 'artist', dividerFace, (i) => {
+      if (!onAlbums()) openArtist(i);
+    });
 
   // ---- Tapes ----
   let tapeEls: { el: HTMLButtonElement; chip: HTMLElement; track: AlbumTrack; t: number }[] = [];
@@ -368,38 +460,75 @@ export function createCrate(options: CrateOptions): Crate {
     return { states, list };
   }
 
+  /** True while the album stack is the one in front (an artist is open, or there is only one). */
+  const onAlbums = () => single || nested;
+  const activeStack = () => (onAlbums() ? stack : artistStack);
+
   function refreshContent(): void {
     const { states, list } = collect();
-    const key = list.map((e) => `${e.source.id}\u0000${e.album.id}\u0000${e.album.tracks.length}`).join('\u0001');
-    const prevThumbId = entries[thumb]?.album.id;
-    entries = list;
+    const prevThumbId = entries[thumb] ? entryId(entries[thumb]) : null;
+    const wasSingle = single;
+    all = list;
+    groups = groupArtists(list);
+    single = groups.length === 1;
+
+    const foundArtist = artistThumbId === null ? -1 : groups.findIndex((g) => g.id === artistThumbId);
+    if (foundArtist >= 0) artistThumb = foundArtist;
+    artistThumb = clamp(artistThumb, 0, Math.max(0, groups.length - 1));
+    artistThumbId = groups[artistThumb]?.id ?? null;
+
+    if (single) albumArtistId = groups[0].id;
+    else if (albumArtistId !== null && !groups.some((g) => g.id === albumArtistId)) {
+      // The open artist is gone: step back to the artists.
+      albumArtistId = null;
+      nested = false;
+      pulled = null;
+      pulledId = null;
+      out = false;
+      if (opened) artistStack.focus({ preventScroll: true });
+    } else if (wasSingle && albumArtistId !== null) nested = true; // a second artist arrived: keep the open one
+    entries = groups.find((g) => g.id === albumArtistId)?.items ?? [];
+
     if (prevThumbId) {
-      const found = entries.findIndex((e) => e.album.id === prevThumbId);
+      const found = entries.findIndex((e) => entryId(e) === prevThumbId);
       if (found >= 0) thumb = found;
     }
     thumb = clamp(thumb, 0, Math.max(0, entries.length - 1));
     if (pulledId !== null) {
-      const found = entries.findIndex((e) => e.album.id === pulledId);
+      const found = entries.findIndex((e) => entryId(e) === pulledId);
       if (found < 0) {
         pulled = null;
         pulledId = null;
         out = false;
       } else pulled = found;
     }
-    if (key !== entryKey || windowStart(entries.length, thumb) !== drawnStart) {
-      entryKey = key;
+
+    const albumsKey = `${albumArtistId}\u0002${entries.map((e) => `${entryId(e)}\u0000${e.album.tracks.length}`).join('\u0001')}`;
+    if (albumsKey !== albumsBuilt || windowStart(entries.length, thumb) !== albumLevel.start) {
+      albumsBuilt = albumsKey;
       buildCards();
       buildTapes();
     } else if (pulled !== null && tapeEls.length === 0) {
       buildTapes();
     }
+    const artistsKey = groups.map((g) => `${g.id}\u0000${g.albumCount}`).join('\u0001');
+    if (artistsKey !== artistsBuilt || windowStart(groups.length, artistThumb) !== artistLevel.start) {
+      artistsBuilt = artistsKey;
+      buildArtistCards();
+    }
 
     const peer = getPeerBpm();
-    for (const c of cardEls) {
+    for (const c of albumLevel.cards) {
       const e = entries[c.index];
       const chip = albumChip(e.album.tracks.map((t) => t.bpm), peer);
       setChip(c.chip, chip);
       c.el.setAttribute('aria-label', cardLabel(e, chip));
+    }
+    for (const c of artistLevel.cards) {
+      const g = groups[c.index];
+      const chip = albumChip(g.tracks.map((t) => t.bpm), peer);
+      setChip(c.chip, chip);
+      c.el.setAttribute('aria-label', artistLabel(g, chip));
     }
     const pe = pulledEntry();
     if (pe) {
@@ -426,7 +555,7 @@ export function createCrate(options: CrateOptions): Crate {
     // Status note when there is nothing to flick through.
     const scanning = states.some((s) => s.status === 'scanning');
     const errors = states.filter((s) => s.status === 'error').map((s) => s.error ?? '');
-    const empty = entries.length === 0;
+    const empty = all.length === 0;
     note.hidden = !empty;
     el.dataset.state = empty ? (scanning ? 'reading' : errors.length ? 'error' : 'empty') : 'ready';
     if (empty) {
@@ -441,10 +570,19 @@ export function createCrate(options: CrateOptions): Crate {
         noteText.textContent = sources.length ? 'This folder has no MP3, WAV, OGG, FLAC or M4A files.' : EMPTY_TEXT;
       }
     }
+    const openGroup = groups.find((g) => g.id === albumArtistId);
     stack.setAttribute(
       'aria-label',
-      `Crate for deck ${side}: ${entries.length} albums. Arrow keys flip through, Enter pulls one out, Escape closes.`,
+      nested && openGroup
+        ? `${openGroup.artist}: ${plural(entries.length, 'album')}. Arrow keys flip through, Enter pulls one out, Escape goes back to the artists.`
+        : `Crate for deck ${side}: ${plural(entries.length, 'album')}. Arrow keys flip through, Enter pulls one out, Escape closes.`,
     );
+    artistStack.setAttribute(
+      'aria-label',
+      `Crate for deck ${side}: ${plural(groups.length, 'artist')}. Arrow keys flip through, Enter opens one, Escape closes.`,
+    );
+    backTag.textContent = `‹ All artists · ${openGroup?.artist ?? ''}`;
+    backTag.setAttribute('aria-label', `Back to all artists from ${openGroup?.artist ?? ''}`);
   }
 
   // ---- Crates card ----
@@ -512,14 +650,31 @@ export function createCrate(options: CrateOptions): Crate {
     if (isPulled) setList(false);
     el.classList.toggle('is-pulled', isPulled);
     el.classList.toggle('is-out', out);
-    for (const c of cardEls) {
-      const j = c.index - drawnStart;
+    const showAlbums = onAlbums();
+    const isNested = nested && !single;
+    el.classList.toggle('is-nested', isNested);
+    el.classList.toggle('is-single', single);
+    backTag.hidden = !isNested || isPulled;
+    for (const c of albumLevel.cards) {
+      const j = c.index - albumLevel.start;
       c.el.style.transform = cardTransform(c.index, j, thumb, pulled, side);
       c.el.classList.toggle('is-pulled', c.index === pulled);
       c.el.setAttribute('aria-selected', String(c.index === thumb));
     }
+    for (const c of artistLevel.cards) {
+      const j = c.index - artistLevel.start;
+      c.el.style.transform = cardTransform(c.index, j, artistThumb, null, side);
+      c.el.setAttribute('aria-selected', String(c.index === artistThumb));
+    }
+    stack.classList.toggle('is-away', !showAlbums);
+    stack.tabIndex = showAlbums ? 0 : -1;
+    artistStack.tabIndex = showAlbums ? -1 : 0;
+    stack.setAttribute('aria-hidden', String(!showAlbums));
+    artistStack.setAttribute('aria-hidden', String(single));
     if (entries[thumb]) stack.setAttribute('aria-activedescendant', `${uid}-card-${thumb}`);
     else stack.removeAttribute('aria-activedescendant');
+    if (groups[artistThumb]) artistStack.setAttribute('aria-activedescendant', `${uid}-artist-${artistThumb}`);
+    else artistStack.removeAttribute('aria-activedescendant');
 
     const reduce = reducedMotion();
     const lifted = `translateY(0) rotate(${3 * dir}deg) scale(1)`;
@@ -553,14 +708,92 @@ export function createCrate(options: CrateOptions): Crate {
   }
 
   // ---- Actions ----
+  /** Cards on show in the front stack, and the one under the thumb. */
+  const count = () => (onAlbums() ? entries.length : groups.length);
+
   function setThumb(n: number): void {
-    if (pulled !== null || !entries.length) return;
-    const next = clamp(n, 0, entries.length - 1);
-    if (next === thumb) return;
-    thumb = next;
-    if (windowStart(entries.length, thumb) !== drawnStart) buildCards();
+    if (pulled !== null || !count()) return;
+    const next = clamp(n, 0, count() - 1);
+    if (onAlbums()) {
+      if (next === thumb) return;
+      thumb = next;
+      if (windowStart(entries.length, thumb) !== albumLevel.start) buildCards();
+    } else {
+      if (next === artistThumb) return;
+      artistThumb = next;
+      artistThumbId = groups[next].id;
+      if (windowStart(groups.length, artistThumb) !== artistLevel.start) buildArtistCards();
+    }
     refreshContent();
     layout();
+  }
+
+  /** Enter / click on the stack: pull the album under the thumb, or open the artist under it. */
+  function activate(): void {
+    if (pulled !== null) return;
+    if (onAlbums()) pull(thumb);
+    else openArtist(artistThumb);
+  }
+
+  const nestedMotion = () => !reducedMotion();
+
+  /** Lifts the divider, drops the artists back and springs the artist's albums up card by card. */
+  function openArtist(n: number): void {
+    const g = groups[n];
+    if (!g || onAlbums()) return;
+    clearTimeout(nestTimer);
+    artistThumb = n;
+    artistThumbId = g.id;
+    albumArtistId = g.id;
+    nested = true;
+    thumb = 0;
+    playBlip('press');
+    refreshContent();
+    if (nestedMotion()) {
+      for (const c of albumLevel.cards) {
+        c.el.style.transitionDuration = `${NEST_MOVE_MS}ms`;
+        c.el.style.transitionDelay = `${nestStagger(c.index - albumLevel.start)}ms`;
+        c.el.style.opacity = '0';
+        c.el.style.transform = `translate3d(0, 160px, 0) ${c.el.style.transform}`;
+      }
+      void stack.offsetWidth;
+      for (const c of albumLevel.cards) c.el.style.opacity = '';
+      nestTimer = setTimeout(settleCards, NEST_TOTAL_MS);
+    }
+    layout();
+    stack.focus({ preventScroll: true });
+  }
+
+  function settleCards(): void {
+    for (const c of [...albumLevel.cards, ...artistLevel.cards]) {
+      c.el.style.transitionDuration = '';
+      c.el.style.transitionDelay = '';
+    }
+  }
+
+  /** Back to the artist stack with the open artist under the thumb. */
+  function backToArtists(): void {
+    if (!nested || single) return;
+    clearTimeout(pullTimer);
+    clearTimeout(nestTimer);
+    pulled = null;
+    pulledId = null;
+    out = false;
+    nested = false;
+    for (const c of artistLevel.cards) {
+      c.el.style.transitionDelay = '0ms';
+    }
+    layout();
+    artistStack.focus({ preventScroll: true });
+    // The albums fade out with the level change, then the stack empties.
+    nestTimer = setTimeout(() => {
+      settleCards();
+      if (nested) return;
+      albumArtistId = null;
+      buildTapes();
+      refreshContent();
+      layout();
+    }, NEST_TOTAL_MS);
   }
 
   function pull(n: number): void {
@@ -568,7 +801,7 @@ export function createCrate(options: CrateOptions): Crate {
     if (!e) return;
     clearTimeout(pullTimer);
     pulled = n;
-    pulledId = e.album.id;
+    pulledId = entryId(e);
     thumb = n;
     out = false;
     raised = 0;
@@ -639,26 +872,24 @@ export function createCrate(options: CrateOptions): Crate {
 
   scrub.addEventListener('pointermove', (ev) => {
     const r = scrub.getBoundingClientRect();
-    setThumb(thumbForFraction((ev.clientY - r.top) / (r.height || 1), entries.length));
+    setThumb(thumbForFraction((ev.clientY - r.top) / (r.height || 1), count()));
   });
   // A fast flick can leave the box before the last move lands on the end card.
   scrub.addEventListener('pointerleave', (ev) => {
-    if (pulled !== null || !entries.length) return;
+    if (pulled !== null || !count()) return;
     const r = scrub.getBoundingClientRect();
     if (ev.clientY >= r.bottom) setThumb(0);
-    else if (ev.clientY <= r.top) setThumb(entries.length - 1);
+    else if (ev.clientY <= r.top) setThumb(count() - 1);
   });
   scrub.addEventListener(
     'wheel',
     (ev) => {
       ev.preventDefault();
-      setThumb(thumb + (ev.deltaY > 0 ? -1 : 1));
+      setThumb((onAlbums() ? thumb : artistThumb) + (ev.deltaY > 0 ? -1 : 1));
     },
     { passive: false },
   );
-  scrub.addEventListener('click', () => {
-    if (pulled === null) pull(thumb);
-  });
+  scrub.addEventListener('click', activate);
 
   function tapeYs(): number[] {
     const n = pulledEntry()?.album.tracks.length ?? 0;
@@ -684,7 +915,7 @@ export function createCrate(options: CrateOptions): Crate {
 
   /** Elements that count as "inside" the crate for outside clicks. */
   const inside = (target: EventTarget | null) =>
-    target instanceof Node && [stack, scrub, note, crateList, actionRow, tapes, tapeHit, sleeve].some((n) => n.contains(target));
+    target instanceof Node && [artistStack, stack, backTag, scrub, note, crateList, actionRow, tapes, tapeHit, sleeve].some((n) => n.contains(target));
 
   function onDocPointerDown(ev: PointerEvent): void {
     if (!opened || inside(ev.target)) return;
@@ -717,18 +948,20 @@ export function createCrate(options: CrateOptions): Crate {
       }
       return;
     }
+    const at = onAlbums() ? thumb : artistThumb;
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') {
       ev.preventDefault();
-      setThumb(thumb + 1);
+      setThumb(at + 1);
     } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') {
       ev.preventDefault();
-      setThumb(thumb - 1);
-    } else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === stack) {
+      setThumb(at - 1);
+    } else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === activeStack()) {
       ev.preventDefault();
-      pull(thumb);
+      activate();
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
-      close();
+      if (nested && !single) backToArtists();
+      else close();
     }
   });
 
@@ -742,7 +975,7 @@ export function createCrate(options: CrateOptions): Crate {
     for (const u of unsubscribes) u();
     sources = [...list];
     unsubscribes = sources.map((s) => s.subscribe(render));
-    entryKey = '\u0000stale'; // differs from the key of an empty list, so the cards rebuild
+    albumsBuilt = artistsBuilt = '\u0000stale'; // differs from any real key, so the cards rebuild
     render();
   }
 
@@ -755,12 +988,16 @@ export function createCrate(options: CrateOptions): Crate {
     fit();
     window.addEventListener('resize', fit);
     document.addEventListener('pointerdown', onDocPointerDown, true);
-    entryKey = '';
+    // Always open on the artists, with the last artist under the thumb.
+    nested = false;
+    single = false;
+    albumArtistId = null;
+    albumsBuilt = artistsBuilt = '\u0000stale';
     render();
-    stack.focus({ preventScroll: true });
+    activeStack().focus({ preventScroll: true });
     // A mouse press focuses its button after pointerdown (where controls fire), so take focus again after it.
     setTimeout(() => {
-      if (opened && !el.contains(document.activeElement)) stack.focus({ preventScroll: true });
+      if (opened && !el.contains(document.activeElement)) activeStack().focus({ preventScroll: true });
     }, 0);
   }
 
@@ -773,7 +1010,11 @@ export function createCrate(options: CrateOptions): Crate {
     pulled = null;
     pulledId = null;
     out = false;
-    buildTapes();
+    clearTimeout(nestTimer);
+    nested = false;
+    albumArtistId = null;
+    settleCards();
+    refreshContent();
     layout();
     el.hidden = true;
     window.removeEventListener('resize', fit);
@@ -801,6 +1042,7 @@ export function createCrate(options: CrateOptions): Crate {
       unsubscribes = [];
       clearTimeout(toastTimer);
       clearTimeout(disarmTimer);
+      clearTimeout(nestTimer);
       for (const url of coverUrls.values()) URL.revokeObjectURL(url);
       coverUrls.clear();
       root.remove();
