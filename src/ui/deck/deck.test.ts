@@ -192,6 +192,19 @@ describe("deck sync", () => {
   const syncBtn = (el: HTMLElement) =>
     el.querySelector<HTMLButtonElement>(".dojo-deck-sync button")!;
 
+  it("sits in the tempo head right after the readout, not in the transport", async () => {
+    const { deckB } = await pair(120, 124);
+    const head = deckB.el.querySelector(".dojo-deck-tempo-head")!;
+    const sync = head.querySelector(".dojo-deck-sync")!;
+    expect(sync.previousElementSibling).toBe(
+      head.querySelector(".dojo-deck-tempo-value"),
+    );
+    expect(sync.nextElementSibling).toBe(
+      head.querySelector(".dojo-deck-reset"),
+    );
+    expect(deckB.el.querySelector(".dojo-deck-transport .dojo-deck-sync")).toBeNull();
+  });
+
   it("is disabled with a reason until the other deck has a BPM", async () => {
     const { b, deckB } = await pair(120, 124);
     b.set("ready");
