@@ -88,10 +88,36 @@ export function createDeckPlayer(
   };
 
   const duration = () => buffer?.duration ?? 0;
-  const position = () =>
-    scratching ? scratchPosition : (shifter?.timePlayed ?? 0);
+  // timePlayed only moves once per BUFFER_SIZE samples; between updates we extrapolate
+  // from the audio clock so the disc, playhead and readout move smoothly.
+  let sample = Number.NaN;
+  let stamp = 0;
+  const resetStamp = () => {
+    sample = Number.NaN;
+  };
+  const position = () => {
+    if (scratching) return scratchPosition;
+    if (!shifter) return 0;
+    const played = shifter.timePlayed;
+    if (!connected) {
+      resetStamp();
+      return played;
+    }
+    if (played !== sample) {
+      sample = played;
+      stamp = ctx.currentTime;
+      return played;
+    }
+    const tempo = shifter.tempo;
+    const ahead = Math.min(
+      Math.max(ctx.currentTime - stamp, 0) * tempo,
+      (BUFFER_SIZE / (buffer?.sampleRate ?? ctx.sampleRate)) * tempo,
+    );
+    return Math.min(played + ahead, duration());
+  };
 
   function setAudio(on: boolean) {
+    resetStamp();
     if (!shifter || connected === on) return;
     if (on) shifter.connect(output);
     else shifter.disconnect();
@@ -99,6 +125,7 @@ export function createDeckPlayer(
   }
 
   function seekTo(seconds: number) {
+    resetStamp();
     if (!shifter || duration() <= 0) return;
     const clamped = Math.min(Math.max(seconds, 0), duration());
     shifter.percentagePlayed = clamped / duration(); // setter takes a fraction
@@ -112,6 +139,7 @@ export function createDeckPlayer(
   }
 
   function unload() {
+    resetStamp();
     scratching = false;
     voice = null;
     setAudio(false);
@@ -170,14 +198,17 @@ export function createDeckPlayer(
     seek: seekTo,
     setTempo(percent) {
       tempoPercent = percent;
+      resetStamp();
       if (shifter) shifter.tempo = shifterTempo();
     },
     setNudge(percent) {
       nudgePercent = percent;
+      resetStamp();
       if (shifter) shifter.tempo = shifterTempo();
     },
     scratch(deltaSeconds) {
       if (!shifter || !buffer) return;
+      resetStamp();
       if (!scratching) {
         scratching = true;
         scratchPosition = shifter.timePlayed;
@@ -192,6 +223,7 @@ export function createDeckPlayer(
     endScratch() {
       if (!scratching) return;
       scratching = false;
+      resetStamp();
       seekTo(scratchPosition);
       if (resumeAfterScratch) setAudio(true);
     },
