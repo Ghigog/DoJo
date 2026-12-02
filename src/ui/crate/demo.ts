@@ -3,7 +3,7 @@ import '../../styles/tokens.css';
 import '../../styles/global.css';
 import { createButton } from '../controls';
 import { createCrate, type Crate } from './crate';
-import { createFakeCrate } from './fake-crate';
+import { createFakeCrate, singleArtistTracks, threeArtistTracks } from './fake-crate';
 
 // Two crates, one per deck. The peer BPM slider stands in for the other deck.
 const root = document.getElementById('demo')!;
@@ -22,6 +22,8 @@ const peerOut = document.createElement('output');
 peerOut.textContent = `Other deck: ${peer.value} BPM`;
 
 const full = createFakeCrate();
+const oneArtist = createFakeCrate(singleArtistTracks(), { id: 'one-artist', name: 'One artist' });
+const fewArtists = createFakeCrate(threeArtistTracks(), { id: 'few-artists', name: 'Three artists' });
 const reading = createFakeCrate([], { id: 'reading', status: 'scanning' });
 const broken = createFakeCrate([], { id: 'broken', status: 'error', error: "Couldn't read Koofr. Check it's still there and try again." });
 
@@ -51,7 +53,9 @@ peer.addEventListener('input', () => {
 const row = document.createElement('div');
 row.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:center';
 const states: [string, Parameters<Crate['setSources']>[0]][] = [
-  ['Albums', [full]],
+  ['Artists', [full]],
+  ['Three artists + compilation', [fewArtists]],
+  ['One artist (skips artists)', [oneArtist]],
   ['Two crates', current],
   ['Reading', [reading]],
   ['Error', [broken]],
