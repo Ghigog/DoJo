@@ -393,11 +393,7 @@
   .dojo-deck-sync-target { display: none; }
 }
 
-/* Active deck: the one the keyboard shortcuts act on. Outline takes no layout space. */
-.dojo-deck[data-active] {
-  outline: var(--line-rule) solid var(--color-ink);
-  outline-offset: var(--space-1);
-}
+/* Active deck: the one the keyboard shortcuts act on. Its letter badge turns ink. */
 .dojo-deck-title { transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .dojo-deck[data-active] .dojo-deck-title {
   background: var(--color-ink);
