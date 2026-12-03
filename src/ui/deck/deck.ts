@@ -449,6 +449,16 @@ export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, anal
         ? 'Change track'
         : 'Choose a track';
 
+    // Empty or failed: the (disabled) disc sits behind the drop message as the zone's background.
+    const discBehind = state === 'empty' || state === 'error';
+    platter.hidden = discBehind;
+    if (discBehind) {
+      if (disc.el.parentElement !== zone) zone.prepend(disc.el);
+      disc.el.setAttribute('aria-hidden', 'true');
+    } else {
+      if (disc.el.parentElement !== platter) platter.append(disc.el);
+      disc.el.removeAttribute('aria-hidden');
+    }
     disc.setDisabled(!loaded);
     play.setDisabled(!loaded);
     cue.setDisabled(!loaded);

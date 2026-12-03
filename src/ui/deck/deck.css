@@ -89,6 +89,23 @@
   border: var(--line) dashed var(--color-ink);
   background: var(--color-ground);
   text-align: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+/* Empty or error: the disabled disc is the box's background, under the message and Browse. */
+.dojo-deck-zone > .dojo-disc {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  height: 80%;
+  width: auto;
+  margin: 0;
+  aspect-ratio: 1;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.4;
 }
 /* Loaded: the zone shrinks to a 'Change track' button at the bottom of the card. */
 .dojo-deck[data-state='ready'] .dojo-deck-zone,
@@ -125,16 +142,18 @@
   gap: var(--space-4);
 }
 .dojo-deck-play {
-  width: clamp(56px, 11dvh, 88px);
-  height: clamp(56px, 11dvh, 88px);
+  --play-size: clamp(44px, min(8dvh, 6vw), 88px);
+  width: var(--play-size);
+  height: var(--play-size);
   padding: 0;
 }
-.dojo-deck-play .dojo-button-icon { font-size: 30px; }
+.dojo-deck-play .dojo-button-icon { font-size: calc(var(--play-size) * 0.4); }
 .dojo-deck-cue {
-  width: clamp(48px, 9dvh, 72px);
-  height: clamp(48px, 9dvh, 72px);
+  --cue-size: clamp(44px, min(6.5dvh, 4.9vw), 72px);
+  width: var(--cue-size);
+  height: var(--cue-size);
   padding: 0;
-  font-size: var(--text-5);
+  font-size: calc(var(--cue-size) * 0.34);
   font-stretch: var(--stretch-display);
 }
 .dojo-deck-sync { display: flex; }
@@ -202,6 +221,7 @@
 /* Shortish windows (an iPad in landscape): the -8 / 0 / +8 numbers are the first thing to go. */
 @media (max-height: 860px) {
   .dojo-deck-tempo-scale { display: none; }
+  .dojo-deck-body { gap: var(--space-2); padding: var(--space-3); }
 }
 /* Short windows: step the deck down so it always fits the stage. */
 @media (max-height: 760px) {
@@ -257,7 +277,9 @@
   }
   .dojo-deck-transport { display: contents; }
   .dojo-deck-play { grid-column: 1; grid-row: 1; width: 48px; height: 48px; }
+  .dojo-deck-play .dojo-button-icon { font-size: 30px; }
   .dojo-deck-cue { grid-column: 2; grid-row: 1; width: 48px; height: 48px; font-size: var(--text-4); }
+  .dojo-deck-zone > .dojo-disc { display: none; }
   .dojo-deck-platter,
   .dojo-deck-zone { grid-column: 3; grid-row: 1; align-self: stretch; min-height: 0; }
   .dojo-deck-platter { gap: var(--space-2); }

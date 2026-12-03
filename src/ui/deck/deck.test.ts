@@ -131,6 +131,32 @@ describe("deck", () => {
     expect(player.load).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the empty disc behind the drop message, and returns it to the platter on load", async () => {
+    const { player } = fakePlayer();
+    const { el } = createDeck({ id: "A", player });
+    const disc = el.querySelector<HTMLElement>(".dojo-disc")!;
+    const zone = el.querySelector<HTMLElement>(".dojo-deck-zone")!;
+    const platter = el.querySelector<HTMLElement>(".dojo-deck-platter")!;
+    expect(disc.parentElement).toBe(zone);
+    expect(disc.getAttribute("aria-hidden")).toBe("true");
+    expect(platter.hidden).toBe(true);
+    drop(el, file("a.mp3"));
+    await vi.waitFor(() => expect(el.dataset.state).toBe("ready"));
+    expect(disc.parentElement).toBe(platter);
+    expect(disc.hasAttribute("aria-hidden")).toBe(false);
+    expect(platter.hidden).toBe(false);
+  });
+
+  it("puts the disc back in the zone after a failed load", async () => {
+    const { player } = fakePlayer(true);
+    const { el } = createDeck({ id: "A", player });
+    drop(el, file("notes.txt"));
+    await vi.waitFor(() => expect(el.dataset.state).toBe("error"));
+    const disc = el.querySelector<HTMLElement>(".dojo-disc")!;
+    expect(disc.parentElement).toBe(el.querySelector(".dojo-deck-zone"));
+    expect(disc.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("plays, pauses and holds cue", () => {
     const { player, set } = fakePlayer();
     const { el } = createDeck({ id: "A", player });
