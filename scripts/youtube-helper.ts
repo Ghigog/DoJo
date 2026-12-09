@@ -1,0 +1,253 @@
+/// <reference types="node" />
+// Dev-only YouTube helper: a Vite dev-server route that runs yt-dlp on this machine and
+// hands the audio to the browser, so a YouTube video loads into a deck like any track.
+// Private use only: it is on by default in `npm run dev` (DOJO_YOUTUBE=0 turns it off), and
+// `apply: 'serve'` keeps it out of `vite build`, so the deployed site never has it.
+// Needs yt-dlp on PATH (brew install yt-dlp, or pipx install yt-dlp).
+import { spawn } from 'node:child_process';
+import { createReadStream, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
+import { extname, join, resolve } from 'node:path';
+import type { Plugin } from 'vite';
+import { HELPER_HEADER, PLAYLIST_ID, VIDEO_ID } from '../src/cloud/youtube/links.ts';
+
+export const YOUTUBE_FLAG_ENV = 'DOJO_YOUTUBE';
+/** Playlists longer than this are cut (each track is fetched once for its BPM). */
+export const MAX_PLAYLIST_ENTRIES = 300;
+/** Longer videos (and live streams) are refused: 3 hours covers long DJ mixes. */
+export const MAX_SECONDS = 3 * 60 * 60;
+
+export interface HelperEntry {
+  id: string;
+  title: string;
+  duration: number | null;
+}
+
+export interface HelperListing {
+  title: string;
+  entries: HelperEntry[];
+}
+
+export class HelperError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const NOT_INSTALLED =
+  "yt-dlp isn't installed. Install it (brew install yt-dlp, or pipx install yt-dlp), then restart npm run dev.";
+
+/** Same-origin requests from DoJo only: the custom header forces a preflight on any cross-site request. */
+export function isAllowedRequest(method: string | undefined, headers: IncomingHttpHeaders): boolean {
+  if (method !== 'GET') return false;
+  if (headers[HELPER_HEADER] !== '1') return false;
+  const site = headers['sec-fetch-site'];
+  return site === undefined || site === 'same-origin';
+}
+
+type RawEntry = { id?: unknown; title?: unknown; duration?: unknown; is_live?: unknown; live_status?: unknown };
+const UNAVAILABLE = /^\[(private|deleted|unavailable)/i;
+
+/** yt-dlp's `-J` output (a video, or a `--flat-playlist` playlist) as a listing. */
+export function listingFromInfo(info: RawEntry & { entries?: unknown }): HelperListing {
+  const toEntry = (e: RawEntry): HelperEntry | null => {
+    if (typeof e.id !== 'string' || !VIDEO_ID.test(e.id)) return null;
+    const title = typeof e.title === 'string' && e.title.trim() ? e.title.trim() : e.id;
+    if (UNAVAILABLE.test(title)) return null;
+    if (e.is_live === true || e.live_status === 'is_live' || e.live_status === 'is_upcoming') return null;
+    const duration = typeof e.duration === 'number' && e.duration > 0 ? e.duration : null;
+    return { id: e.id, title, duration };
+  };
+  const title = typeof info.title === 'string' && info.title.trim() ? info.title.trim() : 'YouTube';
+  if (Array.isArray(info.entries)) {
+    const entries = (info.entries as RawEntry[])
+      .map((e) => (e && typeof e === 'object' ? toEntry(e) : null))
+      .filter((e): e is HelperEntry => e !== null);
+    return { title, entries };
+  }
+  if (info.is_live === true || info.live_status === 'is_live' || info.live_status === 'is_upcoming') {
+    throw new HelperError(422, "Live streams aren't supported yet. Try a regular video.");
+  }
+  const entry = toEntry(info);
+  return { title, entries: entry ? [entry] : [] };
+}
+
+/** yt-dlp's last ERROR line, cleaned for the deck's status text. */
+export function errorFromStderr(stderr: string): string {
+  const lines = stderr.split('\n').filter((l) => l.startsWith('ERROR:'));
+  const last = lines.pop();
+  if (!last) return 'yt-dlp failed. Try updating it (yt-dlp -U).';
+  return last
+    .replace(/^ERROR:\s*/, '')
+    .replace(/^\[[^\]]+\]\s*[A-Za-z0-9_-]+:\s*/, '')
+    .trim();
+}
+
+const TYPES: Record<string, string> = {
+  '.m4a': 'audio/mp4',
+  '.mp4': 'audio/mp4',
+  '.webm': 'audio/webm',
+  '.opus': 'audio/ogg',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+};
+export const contentTypeFor = (file: string): string => TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+
+interface Run {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+function run(bin: string, args: string[]): Promise<Run> {
+  return new Promise((done, fail) => {
+    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+    child.on('error', (err: NodeJS.ErrnoException) =>
+      fail(err.code === 'ENOENT' ? new HelperError(503, NOT_INSTALLED) : err),
+    );
+    child.on('close', (code) => done({ code, stdout, stderr }));
+  });
+}
+
+export interface HelperOptions {
+  /** yt-dlp binary; default `yt-dlp` on PATH. */
+  bin?: string;
+  /** Where fetched audio is kept, so a track loads instantly the second time. */
+  cacheDir?: string;
+}
+
+export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache/youtube') }: HelperOptions = {}) {
+  /** One download per video, shared by a deck load and the crate's background BPM read. */
+  const inFlight = new Map<string, Promise<string>>();
+
+  const cached = (id: string): string | null => {
+    try {
+      const hit = readdirSync(cacheDir).find((f) => f.startsWith(`${id}.`));
+      return hit ? join(cacheDir, hit) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  async function version(): Promise<string> {
+    const r = await run(bin, ['--version']);
+    if (r.code !== 0) throw new HelperError(503, NOT_INSTALLED);
+    return r.stdout.trim();
+  }
+
+  async function list(kind: string, id: string): Promise<HelperListing> {
+    let args: string[];
+    if (kind === 'playlist' && PLAYLIST_ID.test(id)) {
+      args = ['-J', '--flat-playlist', '--playlist-end', String(MAX_PLAYLIST_ENTRIES), '--no-warnings'];
+      args.push(`https://www.youtube.com/playlist?list=${id}`);
+    } else if (kind === 'video' && VIDEO_ID.test(id)) {
+      args = ['-J', '--no-playlist', '--no-warnings', `https://www.youtube.com/watch?v=${id}`];
+    } else throw new HelperError(400, "That isn't a YouTube video or playlist link.");
+    const r = await run(bin, args);
+    if (r.code !== 0) throw new HelperError(502, errorFromStderr(r.stderr));
+    try {
+      return listingFromInfo(JSON.parse(r.stdout));
+    } catch (err) {
+      if (err instanceof HelperError) throw err;
+      throw new HelperError(502, "Couldn't read yt-dlp's answer. Try updating it (yt-dlp -U).");
+    }
+  }
+
+  async function download(id: string): Promise<string> {
+    mkdirSync(cacheDir, { recursive: true });
+    const tmp = mkdtempSync(join(cacheDir, `.tmp-${id}-`));
+    try {
+      const r = await run(bin, [
+        '-f',
+        'bestaudio[ext=m4a]/bestaudio',
+        '--no-playlist',
+        '--no-warnings',
+        '--no-progress',
+        '--match-filter',
+        `!is_live & duration < ${MAX_SECONDS}`,
+        '-o',
+        join(tmp, `${id}.%(ext)s`),
+        `https://www.youtube.com/watch?v=${id}`,
+      ]);
+      if (r.code !== 0) throw new HelperError(502, errorFromStderr(r.stderr));
+      const file = readdirSync(tmp).find((f) => f.startsWith(`${id}.`) && !f.endsWith('.part'));
+      if (!file) throw new HelperError(422, 'That video is live or longer than 3 hours, so DoJo skipped it.');
+      const target = join(cacheDir, file);
+      renameSync(join(tmp, file), target);
+      return target;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
+  /** The cached file for a video, fetching it first if needed. */
+  function audio(id: string): Promise<string> {
+    if (!VIDEO_ID.test(id)) return Promise.reject(new HelperError(400, "That isn't a YouTube video id."));
+    const hit = cached(id);
+    if (hit) return Promise.resolve(hit);
+    let job = inFlight.get(id);
+    if (!job) {
+      job = download(id).finally(() => inFlight.delete(id));
+      inFlight.set(id, job);
+    }
+    return job;
+  }
+
+  /** Connect-style middleware for `/__yt/*`. */
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const sendJson = (status: number, body: unknown) => {
+      res.statusCode = status;
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(body));
+    };
+    if (!isAllowedRequest(req.method, req.headers)) return sendJson(403, { error: 'Forbidden' });
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    try {
+      if (url.pathname === '/health') return sendJson(200, { version: await version() });
+      if (url.pathname === '/list') {
+        return sendJson(200, await list(url.searchParams.get('kind') ?? '', url.searchParams.get('id') ?? ''));
+      }
+      if (url.pathname === '/audio') {
+        const file = await audio(url.searchParams.get('id') ?? '');
+        if (req.destroyed) return; // the deck moved on; the file stays cached
+        res.statusCode = 200;
+        res.setHeader('Content-Type', contentTypeFor(file));
+        res.setHeader('Content-Length', String(statSync(file).size));
+        res.setHeader('Cache-Control', 'no-store');
+        createReadStream(file).pipe(res);
+        return;
+      }
+      sendJson(404, { error: 'Not found' });
+    } catch (err) {
+      const status = err instanceof HelperError ? err.status : 500;
+      const message = err instanceof Error ? err.message : 'The YouTube helper failed.';
+      sendJson(status, { error: message });
+    }
+  }
+
+  return { handle, list, audio, version };
+}
+
+/** The Vite plugin: registers `/__yt` and the flag on the dev server only; DOJO_YOUTUBE=0 turns it off. */
+export function youtubeHelper(options: HelperOptions = {}): Plugin {
+  const enabled = process.env[YOUTUBE_FLAG_ENV] !== '0';
+  return {
+    name: 'dojo-youtube-helper',
+    apply: 'serve',
+    config: () =>
+      enabled ? { define: { 'import.meta.env.VITE_FEATURE_YOUTUBE': JSON.stringify('1') } } : undefined,
+    configureServer(server) {
+      if (!enabled) return;
+      const helper = createYouTubeHelper(options);
+      server.middlewares.use('/__yt', (req, res) => void helper.handle(req, res));
+      server.config.logger.info('  YouTube helper on: paste links from the crate (private use, dev only)');
+    },
+  };
+}

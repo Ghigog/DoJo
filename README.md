@@ -83,6 +83,16 @@ If `caddy validate` reports an error, restore the backup (`sudo cp /etc/caddy/Ca
 
 The browser calls Koofr directly over HTTPS (`https://app.koofr.net`, which allows cross-origin requests with the `Authorization` header). There is no relay on the box, and the app password goes from the DJ's browser straight to Koofr; DoJo's server never sees it. The app carries its own Content-Security-Policy in `index.html` (`connect-src 'self' https://app.koofr.net`), so the Deploy button, which uploads `dist/`, is all it takes to go live: no SSH and no Caddy edit. A new provider is a new adapter, a picker entry and its origin in that CSP.
 
+## YouTube (private, local dev only)
+
+`npm run dev` can load YouTube videos and playlists into the decks, with waveform, EQ, BPM and Sync like any other track. In a deck's crate, press **YouTube** and paste a video or playlist link. A video loads straight into the deck; a playlist lists its tracks, and **Use this playlist** turns it into a crate.
+
+- It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your PATH (`brew install yt-dlp` or `pipx install yt-dlp`). When loads start failing, update it first (`yt-dlp -U` or `brew upgrade yt-dlp`): YouTube changes often.
+- The dev server runs yt-dlp on your machine (`scripts/youtube-helper.ts`, routes under `/__yt`) and keeps fetched audio in `.cache/youtube/` (gitignored), so a track loads instantly the second time. A playlist crate fetches every track once in the background for its BPM. Delete the folder to clear it.
+- It's on by default in `npm run dev`; `DOJO_YOUTUBE=0 npm run dev` turns it off. It is never in `npm run build`, so the deployed site has no YouTube code or helper.
+- Live streams and videos over 3 hours are refused. Playlists stop at 300 tracks.
+- This downloads audio from YouTube, which YouTube's Terms of Service don't allow. It's for private practice on your own machine only; don't run the helper anywhere other people can reach it.
+
 ## More
 
 The full design document, including licensing, costs, monetization, and risks, is in [docs/design-document.md](docs/design-document.md).

@@ -1,0 +1,115 @@
+// @vitest-environment node
+import { chmodSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  contentTypeFor,
+  createYouTubeHelper,
+  errorFromStderr,
+  HelperError,
+  isAllowedRequest,
+  listingFromInfo,
+} from './youtube-helper';
+
+/** A stand-in yt-dlp: answers --version, -J and downloads, and counts downloads. */
+function fakeYtDlp(dir: string): string {
+  const bin = join(dir, 'yt-dlp');
+  writeFileSync(
+    bin,
+    `#!/bin/sh
+case "$*" in
+  *--version*) echo 2026.12.06 ;;
+  *--flat-playlist*) echo '{"title":"Warm-up","entries":[{"id":"aaaaaaaaaaa","title":"One","duration":61},{"id":"bbbbbbbbbbb","title":"[Deleted video]"}]}' ;;
+  *-J*xxxxxxxxxxx*) echo 'ERROR: [youtube] xxxxxxxxxxx: Video unavailable' >&2; exit 1 ;;
+  *-J*) echo '{"id":"aaaaaaaaaaa","title":"One","duration":61}' ;;
+  *)
+    out=""; prev=""
+    for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+    echo download >> "${dir}/downloads.log"
+    printf 'm4adata' > "$(echo "$out" | sed 's/%(ext)s/m4a/')" ;;
+esac
+`,
+  );
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+describe('pure helpers', () => {
+  it('lets only same-origin GETs with the header through', () => {
+    expect(isAllowedRequest('GET', { 'x-dojo-youtube': '1', 'sec-fetch-site': 'same-origin' })).toBe(true);
+    expect(isAllowedRequest('GET', { 'x-dojo-youtube': '1' })).toBe(true);
+    expect(isAllowedRequest('GET', {})).toBe(false);
+    expect(isAllowedRequest('GET', { 'x-dojo-youtube': '1', 'sec-fetch-site': 'cross-site' })).toBe(false);
+    expect(isAllowedRequest('POST', { 'x-dojo-youtube': '1' })).toBe(false);
+  });
+
+  it('drops private, deleted and live entries from a playlist', () => {
+    const listing = listingFromInfo({
+      title: 'Mix',
+      entries: [
+        { id: 'aaaaaaaaaaa', title: 'Ok', duration: 10 },
+        { id: 'bbbbbbbbbbb', title: '[Private video]' },
+        { id: 'ccccccccccc', title: 'Now live', live_status: 'is_live' },
+        { id: 'bad', title: 'Bad id' },
+      ],
+    });
+    expect(listing).toEqual({ title: 'Mix', entries: [{ id: 'aaaaaaaaaaa', title: 'Ok', duration: 10 }] });
+  });
+
+  it('refuses a live video', () => {
+    expect(() => listingFromInfo({ id: 'aaaaaaaaaaa', title: 'Live', is_live: true })).toThrow(HelperError);
+  });
+
+  it("keeps yt-dlp's reason from its last error line", () => {
+    expect(errorFromStderr('WARNING: x\nERROR: [youtube] abcdefghijk: Video unavailable\n')).toBe('Video unavailable');
+    expect(errorFromStderr('')).toContain('yt-dlp -U');
+  });
+
+  it('types audio by extension', () => {
+    expect(contentTypeFor('/c/a.m4a')).toBe('audio/mp4');
+    expect(contentTypeFor('/c/a.webm')).toBe('audio/webm');
+  });
+});
+
+describe('createYouTubeHelper with a stand-in yt-dlp', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dojo-yt-'));
+  const cacheDir = join(dir, 'cache');
+  const helper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir });
+
+  it('reports the version', async () => {
+    expect(await helper.version()).toBe('2026.12.06');
+  });
+
+  it('lists a playlist and a video', async () => {
+    expect(await helper.list('playlist', 'PLwarm')).toEqual({
+      title: 'Warm-up',
+      entries: [{ id: 'aaaaaaaaaaa', title: 'One', duration: 61 }],
+    });
+    expect((await helper.list('video', 'aaaaaaaaaaa')).entries).toHaveLength(1);
+  });
+
+  it('rejects bad ids before running anything', async () => {
+    await expect(helper.list('video', '--exec=rm')).rejects.toMatchObject({ status: 400 });
+    await expect(helper.audio('../../etc/pw')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("passes yt-dlp's error on", async () => {
+    await expect(helper.list('video', 'xxxxxxxxxxx')).rejects.toMatchObject({ status: 502, message: 'Video unavailable' });
+  });
+
+  it('downloads once, shares a concurrent request, and serves the cache after', async () => {
+    const [a, b] = await Promise.all([helper.audio('aaaaaaaaaaa'), helper.audio('aaaaaaaaaaa')]);
+    expect(a).toBe(join(cacheDir, 'aaaaaaaaaaa.m4a'));
+    expect(b).toBe(a);
+    expect(await helper.audio('aaaaaaaaaaa')).toBe(a);
+    expect(readdirSync(cacheDir)).toEqual(['aaaaaaaaaaa.m4a']);
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync(join(dir, 'downloads.log'), 'utf8').trim().split('\n')).toHaveLength(1);
+  });
+
+  it('says yt-dlp is missing', async () => {
+    const missing = createYouTubeHelper({ bin: join(dir, 'nope'), cacheDir });
+    await expect(missing.version()).rejects.toMatchObject({ status: 503 });
+  });
+});
