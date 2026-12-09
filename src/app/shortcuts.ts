@@ -19,6 +19,7 @@ export type ShortcutAction =
   | { type: 'eq'; band: EqBand; direction: -1 | 1; shift: boolean }
   | { type: 'volume'; direction: -1 | 1 }
   | { type: 'genres' }
+  | { type: 'hints' }
   | { type: 'sheet' }
   | { type: 'closeSheet' };
 
@@ -52,11 +53,12 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['⇧I', '⇧K', '⇧M'], action: 'Put High / Mid / Low back to the middle' },
   { keys: ['↑', '↓'], action: 'Volume up / down on the selected deck' },
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
+  { keys: ['H'], action: 'Show / hide the key hints on the controls' },
   { keys: ['?'], action: 'Show / hide this sheet' },
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
 
-const NO_REPEAT = new Set([' ', 's', 'x', 'p', 't', '1', '2', 'c', 'g', '?']);
+const NO_REPEAT = new Set([' ', 's', 'x', 'p', 't', '1', '2', 'c', 'g', 'h', '?']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const EQ_KEYS: Record<string, { band: EqBand; direction: -1 | 1 }> = {
   u: { band: 'high', direction: -1 }, i: { band: 'high', direction: 1 },
@@ -84,6 +86,7 @@ function actionForKey(key: string, shift = false): ShortcutAction | null {
     case ',': return { type: 'nudge', direction: -1 };
     case '.': return { type: 'nudge', direction: 1 };
     case 'g': return { type: 'genres' };
+    case 'h': return { type: 'hints' };
     case '?': return { type: 'sheet' };
     case 'Escape': return { type: 'closeSheet' };
     default: return null;
@@ -135,9 +138,11 @@ export interface ShortcutsOptions {
   sheet: Pick<ShortcutSheet, 'toggle' | 'close' | 'isOpen'>;
   /** Opens the genre browser for the selected deck. */
   onGenres?: (deck: DeckId) => void;
+  /** Shows or hides the key hints on the controls. */
+  onHints?: () => void;
 }
 
-export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: ShortcutsOptions) {
+export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints }: ShortcutsOptions) {
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
@@ -265,6 +270,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
       }
       case 'volume': mixer?.channels[active].nudgeVolume(action.direction); break;
       case 'genres': onGenres?.(active); break;
+      case 'hints': onHints?.(); break;
       case 'sheet': sheet.toggle(); break;
       case 'closeSheet': sheet.close(); break;
     }

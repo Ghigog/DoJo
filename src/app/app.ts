@@ -12,6 +12,7 @@ import { createDeck } from '../ui/deck/deck';
 import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
 import { createShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
+import { createKeyHints, keyCap } from '../ui/key-hints/key-hints';
 import { createShortcuts, SHORTCUTS } from './shortcuts';
 import { createCrateRegistry } from './crates';
 import { browserLibraryDeps } from '../library/browser';
@@ -26,6 +27,8 @@ import { unlockOnFirstGesture } from './unlock';
 
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
+const KEYS_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 10h2M11 10h2M16 10h2M7 14h10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 const SOUND_OFF_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 
@@ -391,7 +394,7 @@ export function createApp(root: HTMLElement): void {
       onLoad: (pick) => loadPick(side, pick),
       closeOnLoad: true,
       actions: actionsFor(side),
-      tags: genres ? [{ label: 'Genres', onPress: () => openGenres(side) }] : [],
+      tags: genres ? [{ label: 'Genres', key: 'G', onPress: () => openGenres(side) }] : [],
     });
   crates = { A: makeCrate('A'), B: makeCrate('B') };
   function syncCrates() {
@@ -417,8 +420,34 @@ export function createApp(root: HTMLElement): void {
     mixer: mixerPanel,
     sheet,
     ...(genres ? { onGenres: (side: 'A' | 'B') => (genres.isOpen() ? genres.close() : openGenres(side)) } : {}),
+    onHints: () => hints.toggle(),
   });
   shortcuts.install();
+
+  // Key hints: caps on the controls naming their keys. H or the header button hides them.
+  const hints = createKeyHints(root);
+  const hintsButton = createButton({
+    label: 'Key hints',
+    icon: '⌨',
+    tool: 'volume',
+    onPress: () => hints.toggle(),
+  });
+  hintsButton.el.classList.add('app-hints');
+  hintsButton.el.querySelector('.dojo-button-icon')!.innerHTML = KEYS_ICON;
+  hintsButton.el.title = 'Show / hide the key hints (H)';
+  hintsButton.el.append(keyCap('H', { corner: true }));
+  const allKeys = document.createElement('button');
+  allKeys.type = 'button';
+  allKeys.className = 'app-all-keys';
+  allKeys.append(keyCap('?'), ' All keys');
+  allKeys.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
+  allKeys.addEventListener('click', () => sheet.toggle());
+  const renderHints = () => {
+    hintsButton.el.setAttribute('aria-pressed', String(hints.isOn()));
+    allKeys.hidden = !hints.isOn();
+  };
+  hints.onChange(renderHints);
+  renderHints();
 
   const muted = () => isUiSoundsMuted();
   const sounds = createButton({
@@ -458,7 +487,10 @@ export function createApp(root: HTMLElement): void {
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';
   coachSlot.append(coach.el);
-  header.append(brand, coachSlot, sounds.el);
+  const tools = document.createElement('div');
+  tools.className = 'app-tools';
+  tools.append(allKeys, hintsButton.el, sounds.el);
+  header.append(brand, coachSlot, tools);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';

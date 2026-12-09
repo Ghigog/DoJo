@@ -1,0 +1,49 @@
+/* Key caps: small paper keys printed beside the controls they drive. */
+.dojo-key {
+  display: none;
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  place-items: center;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-stretch: 100%;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  pointer-events: none;
+  user-select: none;
+}
+[data-key-hints='on'] .dojo-key { display: inline-grid; }
+
+/* Pinned to a control's top-right corner (the control is position: relative). */
+.dojo-key.is-corner {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 1;
+}
+
+/* Deck keys act on the selected deck only: the other deck and mixer strip keep the room but
+   hide their caps, so nothing shifts when ←/→ moves the selection. */
+.dojo-deck:not([data-active]) .dojo-key:not(.is-always),
+.dojo-mixer-channel:not([data-active]) .dojo-key:not(.is-always) { visibility: hidden; }
+
+/* No keyboard on touch screens: no caps. */
+@media (hover: none) and (pointer: coarse) {
+  [data-key-hints='on'] .dojo-key { display: none; }
+}
+
+/* Below the desktop breakpoint the mixer strips and deck badges are compact: no caps there
+   (the strip's tooltips still name the keys). */
+@media (max-width: 1099px) {
+  [data-key-hints='on'] .dojo-mixer-channel .dojo-key,
+  [data-key-hints='on'] .dojo-deck-title .dojo-key { display: none; }
+}

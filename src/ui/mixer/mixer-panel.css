@@ -69,6 +69,35 @@
 }
 .dojo-mixer-cross .dojo-slider.is-horizontal { --along: 28px; --across: 52px; height: 60px; }
 
+/* Key hints (see key-hints.css): caps beside the knobs, under the fader, at the crossfader ends. */
+.dojo-mixer-keys {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+@media (min-width: 1100px) {
+  [data-key-hints='on'] .dojo-mixer-knob { gap: var(--space-1); }
+  [data-key-hints='on'] .dojo-mixer-knob .dojo-mixer-label { margin-left: var(--space-1); }
+}
+.dojo-mixer-cross-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.dojo-mixer-cross-centre {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+[data-key-hints='off'] .dojo-mixer-cross-centre { display: none; }
+.dojo-mixer-cross-end { display: grid; place-items: center; min-width: 26px; }
+.dojo-mixer-cross-key { min-width: 26px; height: 26px; font-size: var(--text-3); }
+[data-key-hints='on'] .dojo-mixer-cross-letter { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  [data-key-hints='on'] .dojo-mixer-cross-letter { display: inline; }
+  .dojo-mixer-cross-centre { display: none; }
+}
+
 /* Short windows: tighter gaps; faders already shorten through dvh in controls.css. */
 @media (max-height: 900px) {
   .dojo-mixer-channel { gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-4); }
@@ -119,7 +148,7 @@
   .dojo-mixer-volume { grid-column: 2; grid-row: 2; gap: 0; }
   .dojo-mixer .dojo-slider.is-vertical { height: 88px; width: 56px; }
   .dojo-mixer-cross { padding: var(--space-1) var(--space-4); }
-  .dojo-mixer-cross > .dojo-mixer-label { display: none; }
+  .dojo-mixer-cross-head { display: none; }
 }
 
 /* Short phones: the 'Mixer' band goes (the panel keeps its aria-label) so both decks fit. */
