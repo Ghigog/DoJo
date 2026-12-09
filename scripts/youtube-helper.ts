@@ -9,7 +9,7 @@ import { createReadStream, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSy
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
-import { HELPER_HEADER, PLAYLIST_ID, VIDEO_ID } from '../src/cloud/youtube/links.ts';
+import { HELPER_HEADER, MIX_ENTRIES, PLAYLIST_ID, VIDEO_ID, isMix, playlistUrl } from '../src/cloud/youtube/links.ts';
 
 export const YOUTUBE_FLAG_ENV = 'DOJO_YOUTUBE';
 /** Playlists longer than this are cut (each track is fetched once for its BPM). */
@@ -165,8 +165,8 @@ export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache
   async function list(kind: string, id: string): Promise<HelperListing> {
     let args: string[];
     if (kind === 'playlist' && PLAYLIST_ID.test(id)) {
-      args = ['-J', '--flat-playlist', '--playlist-end', String(MAX_PLAYLIST_ENTRIES), '--no-warnings'];
-      args.push(`https://www.youtube.com/playlist?list=${id}`);
+      const end = isMix(id) ? MIX_ENTRIES : MAX_PLAYLIST_ENTRIES;
+      args = ['-J', '--flat-playlist', '--playlist-end', String(end), '--no-warnings', playlistUrl(id)];
     } else if (kind === 'video' && VIDEO_ID.test(id)) {
       args = ['-J', '--no-playlist', '--no-warnings', `https://www.youtube.com/watch?v=${id}`];
     } else throw new HelperError(400, "That isn't a YouTube video or playlist link.");

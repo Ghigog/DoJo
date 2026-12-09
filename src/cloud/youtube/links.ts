@@ -23,7 +23,8 @@ const HOSTS = new Set([
 
 /**
  * A pasted video or playlist link, or a bare video id. A watch link that also names a
- * playlist opens the playlist, except auto-generated mixes (RD…), which open the video.
+ * playlist opens the playlist; that includes YouTube's own Mixes (RD…), which open as a
+ * playlist of their first `MIX_ENTRIES` tracks.
  */
 export function parseYouTubeLink(text: string): YouTubeLink | null {
   const raw = text.trim();
@@ -45,9 +46,27 @@ export function parseYouTubeLink(text: string): YouTubeLink | null {
   else if (segs[0] === 'watch') video = url.searchParams.get('v');
   else if (['shorts', 'embed', 'live', 'v'].includes(segs[0] ?? '')) video = segs[1] ?? null;
 
-  if (list && PLAYLIST_ID.test(list) && !list.startsWith('RD')) return { kind: 'playlist', id: list };
+  if (list && PLAYLIST_ID.test(list)) return { kind: 'playlist', id: list };
   if (video && VIDEO_ID.test(video)) return { kind: 'video', id: video };
   return null;
+}
+
+/** A Mix is generated for each listener and never ends: a crate holds this many of its first tracks. */
+export const MIX_ENTRIES = 25;
+
+/** YouTube's auto-generated Mixes ("RD…"; "Mix - <title>"), as opposed to playlists someone made. */
+export const isMix = (playlistId: string) => playlistId.startsWith('RD');
+
+/**
+ * The page yt-dlp reads a playlist from. A Mix only exists next to a video: its id ends with
+ * the seed video's id ("RD<id>", "RDAMVM<id>"), so it is read from that video's watch page.
+ */
+export function playlistUrl(playlistId: string): string {
+  const seed = playlistId.slice(-11);
+  if (isMix(playlistId) && playlistId.length >= 13 && VIDEO_ID.test(seed)) {
+    return `https://www.youtube.com/watch?v=${seed}&list=${playlistId}`;
+  }
+  return `https://www.youtube.com/playlist?list=${playlistId}`;
 }
 
 /** The source path for a link: "/video/<id>" or "/playlist/<id>". */
