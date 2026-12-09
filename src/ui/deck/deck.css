@@ -79,6 +79,7 @@
   font-size: 14px;
   font-weight: 700;
 }
+.dojo-deck-cue-time { color: var(--color-tool-cue); cursor: help; }
 
 /* Empty, error and change-track zone */
 .dojo-deck-zone {
