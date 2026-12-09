@@ -14,8 +14,9 @@
   display: grid;
   place-items: center;
   flex: 0 0 clamp(48px, 9dvh, 72px);
-  background: var(--color-brand);
-  color: var(--color-ink);
+  /* Not selected: a quiet paper badge. The selected deck's badge turns red (see 'Active deck'). */
+  background: var(--color-ground);
+  color: var(--color-ink-soft);
   font-size: clamp(36px, 7dvh, 60px);
   line-height: 1;
 }
@@ -391,11 +392,11 @@
   .dojo-deck-sync-target { display: none; }
 }
 
-/* Active deck: the one the keyboard shortcuts act on. Its letter badge turns ink. */
+/* Active deck: the one the keyboard shortcuts act on. Only its letter badge is red. */
 .dojo-deck-title { transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .dojo-deck[data-active] .dojo-deck-title {
-  background: var(--color-ink);
-  color: var(--color-on-ink);
+  background: var(--color-brand);
+  color: var(--color-ink);
 }
 
 /* From cloud, next to 'Choose a track' */

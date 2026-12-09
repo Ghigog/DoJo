@@ -408,7 +408,7 @@ export function createApp(root: HTMLElement): void {
   // The Genres card's chips and 'Key fits' compare with the other deck too.
   deckA.onChange(() => genres?.refresh());
   deckB.onChange(() => genres?.refresh());
-  const mixerPanel = createMixerPanel({ mixer });
+  const mixerPanel = createMixerPanel({ mixer, onActivate: (id) => shortcuts.activate(id) });
 
   const sheet = createShortcutSheet({ rows: genres ? SHORTCUTS : SHORTCUTS.filter((r) => !r.keys.includes('G')) });
   shortcuts = createShortcuts({
