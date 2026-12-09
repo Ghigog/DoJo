@@ -19,6 +19,7 @@ import {
   nearestTape,
   pivotX,
   scrubBox,
+  thumbForFraction,
   stageScale,
   tapeBox,
   tapePlace,
@@ -26,7 +27,6 @@ import {
   windowStart,
   type Side,
 } from './layout';
-import { SETTLE_MS, createScrubAim } from './scrub-aim';
 import './crate.css';
 
 /** The slice of a library crate the crate UI needs. */
@@ -148,8 +148,6 @@ export function createCrate(options: CrateOptions): Crate {
   let thumb = 0;
   let pulled: number | null = null;
   let pulledId: string | null = null;
-  let settleTimer: ReturnType<typeof setTimeout> | undefined;
-  const aim = createScrubAim();
   let out = false;
   let raised = 0;
   let opened = false;
@@ -488,7 +486,6 @@ export function createCrate(options: CrateOptions): Crate {
       albumsBuilt = albumsKey;
       buildCards();
       buildTapes();
-      aim.reset(thumb, entries.length);
     } else if (pulled !== null && tapeEls.length === 0) {
       buildTapes();
     }
@@ -698,10 +695,9 @@ export function createCrate(options: CrateOptions): Crate {
   // ---- Actions ----
   const count = () => entries.length;
 
-  function setThumb(n: number, fromScrub = false): void {
+  function setThumb(n: number): void {
     if (pulled !== null || !count()) return;
     const next = clamp(n, 0, count() - 1);
-    if (!fromScrub) aim.reset(next, count());
     if (next === thumb) return;
     thumb = next;
     if (windowStart(entries.length, thumb) !== albumLevel.start) buildCards();
@@ -793,21 +789,19 @@ export function createCrate(options: CrateOptions): Crate {
     const r = scrub.getBoundingClientRect();
     return (ev.clientY - r.top) / (r.height || 1);
   };
+  // The pointer's height over the crate picks the album; only while it is over the crate.
   const scrubMove = (ev: PointerEvent) => {
     if (pulled !== null || !count()) return;
-    setThumb(aim.move(scrubFraction(ev)), true);
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => setThumb(aim.settle(), true), SETTLE_MS);
+    setThumb(thumbForFraction(scrubFraction(ev), count()));
   };
   scrub.addEventListener('pointerenter', scrubMove);
   scrub.addEventListener('pointermove', scrubMove);
-  // A fast flick can leave the box before the last move lands on the end card.
+  // Leaving through the top or bottom lands on the end card a fast flick was heading for;
+  // leaving through a side keeps what is showing.
   scrub.addEventListener('pointerleave', (ev) => {
-    clearTimeout(settleTimer);
     if (pulled !== null || !count()) return;
     const r = scrub.getBoundingClientRect();
-    const edge = ev.clientY >= r.bottom ? 'bottom' : ev.clientY <= r.top ? 'top' : 'side';
-    setThumb(aim.leave(edge), true);
+    if (ev.clientY >= r.bottom || ev.clientY <= r.top) scrubMove(ev);
   });
   scrub.addEventListener(
     'wheel',
@@ -936,7 +930,6 @@ export function createCrate(options: CrateOptions): Crate {
     pulled = null;
     pulledId = null;
     out = false;
-    clearTimeout(settleTimer);
     refreshContent();
     layout();
     el.hidden = true;
@@ -978,7 +971,6 @@ export function createCrate(options: CrateOptions): Crate {
       unsubscribes = [];
       clearTimeout(toastTimer);
       clearTimeout(disarmTimer);
-      clearTimeout(settleTimer);
       for (const url of coverUrls.values()) URL.revokeObjectURL(url);
       coverUrls.clear();
       root.remove();

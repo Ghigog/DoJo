@@ -200,7 +200,7 @@ describe('createCrate', () => {
     expect(crate.isOpen()).toBe(true);
   });
 
-  it('with two albums, the back one rested on stays thumbed while the pointer heads down to click it', () => {
+  it('scrubs only over the crate and a click there pulls whichever album is showing', () => {
     const { crate, q, stage } = setup({ sources: [createFakeCrate(singleArtistTracks().filter((t) => /Tape Deck Summer|Boombox/.test(t.folder)))] });
     crate.open();
     const stack = q('.dojo-crate-albums');
@@ -210,12 +210,13 @@ describe('createCrate', () => {
     const at = (type: string, clientY: number) => scrub.dispatchEvent(new MouseEvent(type, { clientY }));
     at('pointermove', 120);
     expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-1$/);
-    vi.advanceTimersByTime(200); // rests on the back album
+    vi.advanceTimersByTime(1000); // resting changes nothing
     at('pointermove', 250);
-    at('pointermove', 295);
-    at('pointerleave', 310);
+    expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-0$/);
+    at('pointermove', 120);
+    at('pointerleave', 150); // off through a side: the back album stays showing
     expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-1$/);
-    crate.el.querySelector<HTMLElement>('.dojo-crate-card[aria-selected="true"]')!.click();
+    scrub.click();
     expect(stage.classList.contains('is-pulled')).toBe(true);
     expect(crate.el.querySelector('.dojo-crate-card.is-pulled')!.id).toMatch(/card-1$/);
   });

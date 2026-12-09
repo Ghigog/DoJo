@@ -69,10 +69,14 @@ export function thumbForFraction(f: number, count: number): number {
   return clamp(Math.floor((1 - clamp(f, 0, 1)) * count), 0, count - 1);
 }
 
-/** The scrub area over the tops of the cards. */
+/**
+ * The scrub area: the whole crate, from above the tops of the cards down to their
+ * bottom edge (the buttons below stay clear). Pointer height picks the album only
+ * while the pointer is in here, and a click anywhere in it pulls the album showing.
+ */
 export function scrubBox(side: Side) {
   const centre = crateLeft(side) + CARD_W / 2;
-  return { l: centre - 210, t: 150, w: 420, h: 200 };
+  return { l: centre - 210, t: 150, w: 420, h: CRATE_TOP + CARD_H - 150 };
 }
 
 /** Vertical step between tapes: 48 px, tighter for long albums. */
