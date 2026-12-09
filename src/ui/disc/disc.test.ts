@@ -58,4 +58,67 @@ describe('disc', () => {
     expect(onScratch).not.toHaveBeenCalled();
     expect(onScratchEnd).not.toHaveBeenCalled();
   });
+
+  describe('drag', () => {
+    // A 200px disc at the origin: centre (100, 100).
+    const pointer = (disc: ReturnType<typeof setup>['disc'], type: string, x: number, y: number) => {
+      const e = new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, button: 0, bubbles: true, cancelable: true });
+      disc.el.dispatchEvent(e);
+      return e;
+    };
+    const place = (disc: ReturnType<typeof setup>['disc']) => {
+      disc.el.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
+    };
+
+    it('turns forward a quarter revolution (0.45s) dragged clockwise, and ends on release', () => {
+      const { disc, onScratch, onScratchEnd } = setup();
+      place(disc);
+      disc.setDisabled(false);
+      expect(pointer(disc, 'pointerdown', 200, 100).defaultPrevented).toBe(true); // 3 o'clock
+      expect(disc.el.classList.contains('is-dragging')).toBe(true);
+      pointer(disc, 'pointermove', 171, 171); // half-way round
+      pointer(disc, 'pointermove', 100, 200); // 6 o'clock
+      const total = onScratch.mock.calls.reduce((sum, [d]) => sum + d, 0);
+      expect(total).toBeCloseTo(0.45);
+      expect(onScratchEnd).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(300); // holding still does not end it
+      expect(onScratchEnd).not.toHaveBeenCalled();
+      pointer(disc, 'pointerup', 100, 200);
+      expect(onScratchEnd).toHaveBeenCalledTimes(1);
+      expect(disc.el.classList.contains('is-dragging')).toBe(false);
+    });
+
+    it('turns backward counter-clockwise, across the 180 degree seam', () => {
+      const { disc, onScratch } = setup();
+      place(disc);
+      disc.setDisabled(false);
+      pointer(disc, 'pointerdown', 0, 101); // just below 9 o'clock
+      pointer(disc, 'pointermove', 0, 99); // just above it: clockwise, tiny
+      pointer(disc, 'pointermove', 0, 101); // back: counter-clockwise, tiny
+      expect(onScratch.mock.calls[0][0]).toBeGreaterThan(0);
+      expect(onScratch.mock.calls[0][0]).toBeLessThan(0.02);
+      expect(onScratch.mock.calls[1][0]).toBeLessThan(0);
+    });
+
+    it('ignores the spindle and a disabled disc', () => {
+      const { disc, onScratch } = setup();
+      place(disc);
+      pointer(disc, 'pointerdown', 200, 100);
+      expect(disc.el.classList.contains('is-dragging')).toBe(false);
+      disc.setDisabled(false);
+      pointer(disc, 'pointerdown', 200, 100);
+      pointer(disc, 'pointermove', 101, 101); // on the spindle
+      expect(onScratch).not.toHaveBeenCalled();
+    });
+
+    it('lets go when the deck disables mid-drag', () => {
+      const { disc, onScratchEnd } = setup();
+      place(disc);
+      disc.setDisabled(false);
+      pointer(disc, 'pointerdown', 200, 100);
+      disc.setDisabled(true);
+      expect(onScratchEnd).toHaveBeenCalledTimes(1);
+      expect(disc.el.classList.contains('is-dragging')).toBe(false);
+    });
+  });
 });

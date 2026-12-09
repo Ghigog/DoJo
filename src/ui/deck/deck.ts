@@ -200,7 +200,7 @@ export function createDeck({
   const stage = document.createElement('div');
   stage.className = 'dojo-deck-stage';
   stage.append(waveform.el, loadingText);
-  // Disc: scrolling over it scratches the track; the waveform and disc follow the scratch.
+  // Disc: scrolling over it or dragging it round scratches the track; the waveform and disc follow the scratch.
   const disc = createDisc({
     label: `Deck ${id} disc`,
     onScratch(delta) {
