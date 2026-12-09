@@ -17,8 +17,8 @@ function fakePlayer(failLoad = false) {
     }),
     play: vi.fn(() => set("playing")),
     pause: vi.fn(() => set("ready")),
-    cueDown: vi.fn(),
-    cueUp: vi.fn(),
+    setCue: vi.fn(),
+    jumpToCue: vi.fn(),
     seek: vi.fn(),
     scratch: vi.fn(),
     endScratch: vi.fn(),
@@ -184,9 +184,10 @@ describe("deck", () => {
     cue.dispatchEvent(
       new KeyboardEvent("keydown", { key: " ", bubbles: true }),
     );
-    expect(player.cueDown).toHaveBeenCalled();
+    expect(player.setCue).toHaveBeenCalledOnce();
     cue.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
-    expect(player.cueUp).toHaveBeenCalled();
+    expect(player.play).toHaveBeenCalledOnce();
+    expect(player.pause).toHaveBeenCalledOnce();
   });
 
   it("sets tempo from the slider and Reset springs it back to 0.0%", () => {
@@ -291,7 +292,7 @@ describe("deck sync", () => {
 describe("deck shortcut actions", () => {
   const setup = () => {
     const f = fakePlayer();
-    Object.assign(f.player, { playFromCue: vi.fn(), setNudge: vi.fn() });
+    Object.assign(f.player, { setNudge: vi.fn() });
     const onActivate = vi.fn();
     const deck = createDeck({ id: "A", player: f.player, onActivate });
     return { ...f, deck, onActivate };
@@ -317,15 +318,15 @@ describe("deck shortcut actions", () => {
     expect(onActivate).toHaveBeenCalledTimes(1);
   });
 
-  it("cueDown/cueUp press the Cue button and drive the player", async () => {
+  it("cueDown/cueUp press the Cue button, which sets the cue", async () => {
     const { deck, player } = setup();
     await player.load(file("a.mp3"));
     deck.cueDown();
     expect(btn(deck, "cue").classList.contains("is-pressed")).toBe(true);
-    expect(player.cueDown).toHaveBeenCalled();
+    expect(player.setCue).toHaveBeenCalledOnce();
     deck.cueUp();
     expect(btn(deck, "cue").classList.contains("is-pressed")).toBe(false);
-    expect(player.cueUp).toHaveBeenCalled();
+    expect(player.setCue).toHaveBeenCalledOnce();
   });
 
   it("togglePlay presses Play and sync presses Sync", async () => {
@@ -336,12 +337,14 @@ describe("deck shortcut actions", () => {
     expect(btn(deck, "play").classList.contains("is-pressed")).toBe(false);
   });
 
-  it("playFromCue shows Play pressed and calls the player", async () => {
+  it("jumpToCue and a click on the cue readout jump without playing or pausing", async () => {
     const { deck, player } = setup();
     await player.load(file("a.mp3"));
-    deck.playFromCue();
-    expect(player.playFromCue).toHaveBeenCalled();
-    expect(btn(deck, "play").classList.contains("is-pressed")).toBe(true);
+    deck.jumpToCue();
+    btn(deck, "cue-time").click();
+    expect(player.jumpToCue).toHaveBeenCalledTimes(2);
+    expect(player.play).not.toHaveBeenCalled();
+    expect(player.pause).not.toHaveBeenCalled();
   });
 
   it("nudge sets the player nudge and holds the tempo slider only in between", () => {

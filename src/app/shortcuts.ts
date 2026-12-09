@@ -8,7 +8,7 @@ export type DeckId = 'A' | 'B';
 export type ShortcutAction =
   | { type: 'selectDeck'; deck: DeckId }
   | { type: 'cue' }
-  | { type: 'playFromCue' }
+  | { type: 'jumpToCue' }
   | { type: 'togglePlay' }
   | { type: 'sync' }
   | { type: 'crossfade'; direction: -1 | 1 }
@@ -31,8 +31,8 @@ export interface KeyEventLike {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
-  { keys: ['Space'], action: 'Cue: paused, set the cue point here (hold to listen); playing, jump back to it and stop' },
-  { keys: ['S'], action: 'Play from cue (or from 0:00)' },
+  { keys: ['Space'], action: 'Set cue: mark this spot (never plays or pauses)' },
+  { keys: ['S'], action: 'Jump to cue (or 0:00), still playing or paused' },
   { keys: ['P'], action: 'Play / pause' },
   { keys: ['T'], action: 'Sync tempo to the other deck' },
   { keys: ['A', '←'], action: 'Tap to fade to Deck A (hold to speed up)' },
@@ -54,7 +54,7 @@ function actionForKey(key: string): ShortcutAction | null {
     case '1': return { type: 'selectDeck', deck: 'A' };
     case '2': return { type: 'selectDeck', deck: 'B' };
     case ' ': return { type: 'cue' };
-    case 's': return { type: 'playFromCue' };
+    case 's': return { type: 'jumpToCue' };
     case 'p': return { type: 'togglePlay' };
     case 't': return { type: 'sync' };
     case 'a': case 'ArrowLeft': return { type: 'crossfade', direction: -1 };
@@ -88,7 +88,7 @@ export interface ShortcutDeck {
   setActive(active: boolean): void;
   cueDown(): void;
   cueUp(): void;
-  playFromCue(): void;
+  jumpToCue(): void;
   togglePlay(): void;
   sync(): void;
   nudge(direction: -1 | 0 | 1): void;
@@ -195,7 +195,7 @@ export function createShortcuts({ decks, crossfader, sheet, onGenres }: Shortcut
           deck.cueDown();
         }
         break;
-      case 'playFromCue': deck.playFromCue(); break;
+      case 'jumpToCue': deck.jumpToCue(); break;
       case 'togglePlay': deck.togglePlay(); break;
       case 'sync': deck.sync(); break;
       case 'crossfade':

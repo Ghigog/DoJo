@@ -142,33 +142,20 @@ describe('deck player', () => {
     expect(deck.getPosition()).toBe(30);
   });
 
-  it('cue preview from 0:42 plays while held and returns paused on release', async () => {
+  it('set cue marks the playhead without playing or pausing', async () => {
     const { deck, shifters } = setup();
     await deck.load(audio);
     deck.seek(42);
-    deck.cueDown();
-    expect(shifters[0].connected).toBe(true);
-    expect(deck.state).toBe('playing');
-    shifters[0].timePlayed = 45;
-    deck.cueUp();
-    expect(shifters[0].connected).toBe(false);
-    expect(deck.getPosition()).toBe(42);
+    deck.setCue();
     expect(deck.getCuePoint()).toBe(42);
     expect(deck.state).toBe('ready');
-  });
-
-  it('cue while playing returns to the cue point and pauses', async () => {
-    const { deck, shifters } = setup();
-    await deck.load(audio);
-    deck.seek(42);
-    deck.cueDown();
-    deck.cueUp();
-    deck.play();
-    shifters[0].timePlayed = 70;
-    deck.cueDown();
-    expect(deck.getPosition()).toBe(42);
     expect(shifters[0].connected).toBe(false);
-    expect(deck.state).toBe('ready');
+    deck.play();
+    deck.seek(70);
+    deck.setCue();
+    expect(deck.getCuePoint()).toBe(70);
+    expect(deck.state).toBe('playing');
+    expect(shifters[0].connected).toBe(true);
   });
 
   it('maps tempo without touching pitch', async () => {
@@ -202,27 +189,27 @@ describe('deck player', () => {
     expect(deck.state).toBe('ready');
   });
 
-  it('play from cue jumps to the cue point and plays', async () => {
+  it('jump to cue moves to the cue point and keeps playing', async () => {
     const { deck, shifters } = setup();
     await deck.load(audio);
     deck.seek(12);
-    deck.cueDown();
-    deck.cueUp();
+    deck.setCue();
+    deck.play();
     deck.seek(40);
-    deck.playFromCue();
+    deck.jumpToCue();
     expect(deck.getPosition()).toBe(12);
     expect(deck.state).toBe('playing');
     expect(shifters[0].connected).toBe(true);
   });
 
-  it('play from cue with no cue set plays from 0:00', async () => {
-    const { deck } = setup();
+  it('jump to cue while paused stays paused, and goes to 0:00 with no cue set', async () => {
+    const { deck, shifters } = setup();
     await deck.load(audio);
     deck.seek(40);
-    deck.play();
-    deck.playFromCue();
+    deck.jumpToCue();
     expect(deck.getPosition()).toBe(0);
-    expect(deck.state).toBe('playing');
+    expect(deck.state).toBe('ready');
+    expect(shifters[0].connected).toBe(false);
   });
 
   it('nudge multiplies the slider tempo and restores it exactly', async () => {

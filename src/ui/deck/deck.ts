@@ -54,11 +54,11 @@ export function formatTempo(percent: number): string {
   return `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
 }
 
-/** What Cue does, in plain words: the Cue button's and cue readout's tooltip. */
+/** What Cue does, in plain words: the Cue button's tooltip. */
 export const CUE_HELP =
-  'Cue (Space) marks where a track starts. Paused: press Cue to set the cue point here, ' +
-  'hold it to listen. Playing: press Cue to jump back to the cue point and stop. ' +
-  'S plays from the cue point.';
+  'Set cue (Space): marks this spot as the cue point. It never plays or pauses.';
+/** The cue readout's tooltip: clicking it jumps back to the cue point. */
+export const JUMP_HELP = 'Jump to cue (S): back to the cue point, still playing or paused.';
 
 const PLAY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
@@ -218,8 +218,13 @@ export function createDeck({
   platter.append(stage, disc.el);
   const elapsed = text('span', '', '');
   const remaining = text('span', '', '');
-  const cueTime = text('span', 'dojo-deck-cue-time', '');
-  cueTime.title = CUE_HELP;
+  // The cue readout is also the way back: click it to jump to the cue point.
+  const cueTime = document.createElement('button');
+  cueTime.type = 'button';
+  cueTime.className = 'dojo-deck-cue-time';
+  cueTime.title = JUMP_HELP;
+  cueTime.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space a shortcut
+  cueTime.addEventListener('click', () => jumpToCue());
   const time = document.createElement('div');
   time.className = 'dojo-deck-time';
   time.append(elapsed, cueTime, remaining);
@@ -236,8 +241,7 @@ export function createDeck({
   const cue = createButton({
     label: 'Cue',
     tool: 'cue',
-    onPress: () => player.cueDown(),
-    onRelease: () => player.cueUp(),
+    onPress: () => player.setCue(),
   });
   cue.el.classList.add('dojo-deck-cue');
   cue.el.title = CUE_HELP;
@@ -423,6 +427,16 @@ export function createDeck({
     await player.load(file);
   }
 
+  /** Back to the cue point, playing or paused as before; the readout flashes. */
+  function jumpToCue() {
+    if (cue.el.disabled) return;
+    cueTime.classList.add('is-pressed');
+    setTimeout(() => cueTime.classList.remove('is-pressed'), 120);
+    playBlip('press');
+    player.jumpToCue();
+    sync();
+  }
+
   function setPlayIcon(playing: boolean) {
     play.el.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     play.el.querySelector('.dojo-button-icon')!.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
@@ -498,6 +512,7 @@ export function createDeck({
     disc.setDisabled(!loaded);
     play.setDisabled(!loaded);
     cue.setDisabled(!loaded);
+    cueTime.disabled = !loaded;
     setPlayIcon(state === 'playing');
     sync();
     if (state === 'playing' && !frame) frame = requestAnimationFrame(tick);
@@ -567,14 +582,7 @@ export function createDeck({
     },
     cueDown: () => cue.press(),
     cueUp: () => cue.release(),
-    /** Starts playing from the cue point, showing the Play button pressed for a moment. */
-    playFromCue() {
-      if (play.el.disabled) return;
-      play.el.classList.add('is-pressed');
-      setTimeout(() => play.el.classList.remove('is-pressed'), 120);
-      playBlip('press');
-      player.playFromCue();
-    },
+    jumpToCue,
     togglePlay() {
       play.press();
       play.release();

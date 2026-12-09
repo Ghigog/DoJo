@@ -8,7 +8,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('1'))).toEqual({ type: 'selectDeck', deck: 'A' });
     expect(resolveShortcut(key('2'))).toEqual({ type: 'selectDeck', deck: 'B' });
     expect(resolveShortcut(key(' '))).toEqual({ type: 'cue' });
-    expect(resolveShortcut(key('S'))).toEqual({ type: 'playFromCue' });
+    expect(resolveShortcut(key('S'))).toEqual({ type: 'jumpToCue' });
     expect(resolveShortcut(key('p'))).toEqual({ type: 'togglePlay' });
     expect(resolveShortcut(key('t'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'crossfade', direction: -1 });
@@ -78,7 +78,7 @@ describe('SHORTCUTS', () => {
 
 function fakeDeck(): ShortcutDeck & Record<string, ReturnType<typeof vi.fn>> {
   return {
-    setActive: vi.fn(), cueDown: vi.fn(), cueUp: vi.fn(), playFromCue: vi.fn(),
+    setActive: vi.fn(), cueDown: vi.fn(), cueUp: vi.fn(), jumpToCue: vi.fn(),
     togglePlay: vi.fn(), sync: vi.fn(), nudge: vi.fn(),
   };
 }
@@ -132,10 +132,10 @@ describe('createShortcuts', () => {
     expect(B.setActive).toHaveBeenLastCalledWith(false);
   });
 
-  it('S plays the active deck from cue, P toggles, T syncs', () => {
+  it('S jumps the active deck to its cue, P toggles, T syncs', () => {
     press('2');
     press('s'); press('p'); press('t');
-    expect(B.playFromCue).toHaveBeenCalledOnce();
+    expect(B.jumpToCue).toHaveBeenCalledOnce();
     expect(B.togglePlay).toHaveBeenCalledOnce();
     expect(B.sync).toHaveBeenCalledOnce();
   });
