@@ -13,9 +13,18 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('p'))).toEqual({ type: 'togglePlay' });
     expect(resolveShortcut(key('t'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'crossfade', direction: -1 });
-    expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'crossfade', direction: -1 });
+    expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
     expect(resolveShortcut(key('d'))).toEqual({ type: 'crossfade', direction: 1 });
-    expect(resolveShortcut(key('ArrowRight'))).toEqual({ type: 'crossfade', direction: 1 });
+    expect(resolveShortcut(key('ArrowRight'))).toEqual({ type: 'selectDeck', deck: 'B' });
+    expect(resolveShortcut(key('ArrowUp'))).toEqual({ type: 'volume', direction: 1 });
+    expect(resolveShortcut(key('ArrowDown'))).toEqual({ type: 'volume', direction: -1 });
+    expect(resolveShortcut(key('u'))).toEqual({ type: 'eq', band: 'high', direction: -1, shift: false });
+    expect(resolveShortcut(key('I'))).toEqual({ type: 'eq', band: 'high', direction: 1, shift: false });
+    expect(resolveShortcut(key('j'))).toEqual({ type: 'eq', band: 'mid', direction: -1, shift: false });
+    expect(resolveShortcut(key('k'))).toEqual({ type: 'eq', band: 'mid', direction: 1, shift: false });
+    expect(resolveShortcut(key('n'))).toEqual({ type: 'eq', band: 'low', direction: -1, shift: false });
+    expect(resolveShortcut(key('m'))).toEqual({ type: 'eq', band: 'low', direction: 1, shift: false });
+    expect(resolveShortcut(key('N', { shiftKey: true }))).toEqual({ type: 'eq', band: 'low', direction: -1, shift: true });
     expect(resolveShortcut(key('c'))).toEqual({ type: 'centre' });
     expect(resolveShortcut(key(','))).toEqual({ type: 'nudge', direction: -1 });
     expect(resolveShortcut(key('.'))).toEqual({ type: 'nudge', direction: 1 });
@@ -38,6 +47,9 @@ describe('resolveShortcut', () => {
       expect(resolveShortcut(key(k, { repeat: true }))).toBeNull();
     }
     expect(resolveShortcut(key('d', { repeat: true }))).not.toBeNull();
+    expect(resolveShortcut(key('k', { repeat: true }))).not.toBeNull();
+    expect(resolveShortcut(key('ArrowUp', { repeat: true }))).not.toBeNull();
+    expect(resolveShortcut(key('U', { repeat: true, shiftKey: true }))).toBeNull();
   });
 
   it('ignores text fields, the open sheet and the crate', () => {
@@ -63,7 +75,9 @@ describe('resolveShortcut', () => {
     const range = document.createElement('input');
     range.type = 'range';
     for (const target of [slider, range]) {
-      expect(resolveShortcut(key('ArrowRight', { target }))).toBeNull();
+      for (const arrow of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+        expect(resolveShortcut(key(arrow, { target }))).toBeNull();
+      }
       expect(resolveShortcut(key('d', { target }))).toEqual({ type: 'crossfade', direction: 1 });
     }
   });
@@ -72,7 +86,10 @@ describe('resolveShortcut', () => {
 describe('SHORTCUTS', () => {
   it('lists every shortcut', () => {
     expect(SHORTCUTS.flatMap((r) => r.keys)).toEqual(
-      expect.arrayContaining(['1', '2', 'Space', 'S', 'X', 'P', 'T', 'A', 'D', 'C', ',', '.', '?', 'Esc']),
+      expect.arrayContaining([
+        '1', '2', '←', '→', 'Space', 'S', 'X', 'P', 'T', 'A', 'D', 'C', ',', '.',
+        'U', 'I', 'J', 'K', 'N', 'M', '↑', '↓', '?', 'Esc',
+      ]),
     );
   });
 });
@@ -98,6 +115,8 @@ describe('createShortcuts', () => {
     centre: vi.fn(),
   };
   const sheet = { toggle: vi.fn(), close: vi.fn(), isOpen: () => false };
+  const channel = () => ({ nudgeEq: vi.fn(), killEq: vi.fn(), resetEq: vi.fn(), nudgeVolume: vi.fn() });
+  const mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
   const frame = (ms: number) => {
     now += ms;
     const run = queue;
@@ -113,7 +132,7 @@ describe('createShortcuts', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => queue.push(cb));
     vi.stubGlobal('cancelAnimationFrame', () => { queue = []; });
-    uninstall = createShortcuts({ decks: { A, B }, crossfader, sheet }).install();
+    uninstall = createShortcuts({ decks: { A, B }, crossfader, mixer, sheet }).install();
   });
   afterEach(() => {
     uninstall();
@@ -131,6 +150,31 @@ describe('createShortcuts', () => {
     expect(A.cueUp).toHaveBeenCalledOnce();
     expect(B.cueDown).not.toHaveBeenCalled();
     expect(B.setActive).toHaveBeenLastCalledWith(false);
+  });
+
+  it('← and → select the deck, and the mixer strip follows', () => {
+    press('ArrowRight');
+    expect(B.setActive).toHaveBeenLastCalledWith(true);
+    expect(mixer.setActive).toHaveBeenLastCalledWith('B');
+    press('ArrowLeft');
+    expect(A.setActive).toHaveBeenLastCalledWith(true);
+    expect(mixer.setActive).toHaveBeenLastCalledWith('A');
+    expect(crossfader.setHeld).not.toHaveBeenCalled();
+  });
+
+  it('EQ and volume keys act on the selected deck; Shift kills or resets', () => {
+    const shift = (k: string) =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: true, bubbles: true, cancelable: true }));
+    press('u'); press('k'); press('ArrowUp');
+    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('high', -1);
+    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('mid', 1);
+    expect(mixer.channels.A.nudgeVolume).toHaveBeenCalledWith(1);
+    press('2');
+    shift('N'); shift('M'); press('ArrowDown');
+    expect(mixer.channels.B.killEq).toHaveBeenCalledWith('low');
+    expect(mixer.channels.B.resetEq).toHaveBeenCalledWith('low');
+    expect(mixer.channels.B.nudgeVolume).toHaveBeenCalledWith(-1);
+    expect(mixer.channels.B.nudgeEq).not.toHaveBeenCalled();
   });
 
   it('X jumps the active deck to its cue, Space and P toggle play, T syncs', () => {
@@ -171,7 +215,7 @@ describe('createShortcuts', () => {
   it('the opposite key stops the fade in place and the next press fades the other way', () => {
     press('a'); press('a', 'keyup');
     run(1000);
-    press('ArrowRight'); press('ArrowRight', 'keyup');
+    press('d'); press('d', 'keyup');
     const stopped = value;
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
     run(1000);
@@ -207,7 +251,7 @@ describe('createShortcuts', () => {
     expect(value).toBeGreaterThan(0);
     press('d', 'keyup');
     uninstall();
-    uninstall = createShortcuts({ decks: { A, B }, crossfader, sheet }).install();
+    uninstall = createShortcuts({ decks: { A, B }, crossfader, mixer, sheet }).install();
     value = -1;
     crossfader.setHeld.mockClear();
     press('a');
