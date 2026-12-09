@@ -414,6 +414,7 @@ export function createApp(root: HTMLElement): void {
   shortcuts = createShortcuts({
     decks: { A: deckA, B: deckB },
     crossfader: mixerPanel.crossfader,
+    mixer: mixerPanel,
     sheet,
     ...(genres ? { onGenres: (side: 'A' | 'B') => (genres.isOpen() ? genres.close() : openGenres(side)) } : {}),
   });
