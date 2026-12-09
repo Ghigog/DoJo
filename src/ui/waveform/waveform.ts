@@ -105,12 +105,38 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     el.setAttribute('aria-disabled', String(!seekable()));
   }
 
-  el.addEventListener('click', (e) => {
-    if (!seekable()) return;
+  // Press to jump there, keep holding and drag to scrub through the track.
+  let dragId: number | null = null;
+  const seekAt = (clientX: number) => {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0) return;
-    onSeek(clamp(((e.clientX - rect.left) / rect.width) * duration));
+    progress = clamp(((clientX - rect.left) / rect.width) * duration);
+    onSeek(progress);
+    draw();
+  };
+  const endDrag = (e: PointerEvent) => {
+    if (e.pointerId !== dragId) return;
+    dragId = null;
+    el.classList.remove('is-scrubbing');
+    if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    if (!seekable() || e.button !== 0 || dragId !== null) return;
+    e.preventDefault();
+    el.focus({ preventScroll: true });
+    dragId = e.pointerId;
+    el.setPointerCapture?.(e.pointerId);
+    el.classList.add('is-scrubbing');
+    seekAt(e.clientX);
   });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== dragId || !seekable()) return;
+    seekAt(e.clientX);
+  });
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+  el.addEventListener('lostpointercapture', endDrag);
 
   el.addEventListener('keydown', (e) => {
     if (!seekable()) return;
