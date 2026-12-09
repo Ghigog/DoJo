@@ -41,6 +41,7 @@ export interface DeckPlayer {
 
 /** The slice of PitchShifter the deck uses; lets tests inject a fake. */
 export interface Shifter {
+  /** Write-only on soundtouchjs's PitchShifter (no getter: reading it gives undefined). */
   tempo: number;
   pitch: number;
   percentagePlayed: number;
@@ -88,6 +89,7 @@ export function createDeckPlayer(
   };
 
   const duration = () => buffer?.duration ?? 0;
+  const shifterTempo = () => tempoRatio(tempoPercent) * (1 + nudgePercent / 100);
   // timePlayed only moves once per BUFFER_SIZE samples; between updates we extrapolate
   // from the audio clock so the disc, playhead and readout move smoothly.
   let sample = Number.NaN;
@@ -108,7 +110,8 @@ export function createDeckPlayer(
       stamp = ctx.currentTime;
       return played;
     }
-    const tempo = shifter.tempo;
+    // Not shifter.tempo: PitchShifter only has a setter, so reading it is undefined (NaN times).
+    const tempo = shifterTempo();
     const ahead = Math.min(
       Math.max(ctx.currentTime - stamp, 0) * tempo,
       (BUFFER_SIZE / (buffer?.sampleRate ?? ctx.sampleRate)) * tempo,
@@ -154,8 +157,6 @@ export function createDeckPlayer(
     setAudio(false);
     setState('ready');
   }
-
-  const shifterTempo = () => tempoRatio(tempoPercent) * (1 + nudgePercent / 100);
 
   const isReady = () => shifter !== null;
 
