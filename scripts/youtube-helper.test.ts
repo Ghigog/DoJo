@@ -2,7 +2,7 @@
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   contentTypeFor,
   createYouTubeHelper,
@@ -126,5 +126,17 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
   it('says yt-dlp is missing', async () => {
     const missing = createYouTubeHelper({ bin: join(dir, 'nope'), cacheDir });
     await expect(missing.version()).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('finds yt-dlp once through a lookup, and tries a failed lookup again', async () => {
+    const find = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(fakeYtDlp(dir));
+    const lazy = createYouTubeHelper({ bin: find, cacheDir });
+    await expect(lazy.version()).rejects.toMatchObject({ status: 503, message: expect.stringContaining('offline') });
+    expect(await lazy.version()).toBe('2026.12.06');
+    expect(await lazy.version()).toBe('2026.12.06');
+    expect(find).toHaveBeenCalledTimes(2);
   });
 });
