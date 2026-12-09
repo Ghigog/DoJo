@@ -18,11 +18,11 @@ function fakeYtDlp(dir: string): string {
   writeFileSync(
     bin,
     `#!/bin/sh
-case "$*" in
+case " $* " in  # spaced, so a temp folder name such as .tmp-…-Jx2 is not taken for -J
   *--version*) echo 2026.12.06 ;;
   *--flat-playlist*) echo "$*" >> "${dir}/args.log"; echo '{"title":"Warm-up","entries":[{"id":"aaaaaaaaaaa","title":"One","duration":61},{"id":"bbbbbbbbbbb","title":"[Deleted video]"}]}' ;;
-  *-J*xxxxxxxxxxx*) echo 'ERROR: [youtube] xxxxxxxxxxx: Video unavailable' >&2; exit 1 ;;
-  *-J*) echo '{"id":"aaaaaaaaaaa","title":"One","duration":61}' ;;
+  *" -J "*xxxxxxxxxxx*) echo 'ERROR: [youtube] xxxxxxxxxxx: Video unavailable' >&2; exit 1 ;;
+  *" -J "*) echo '{"id":"aaaaaaaaaaa","title":"One","duration":61}' ;;
   *)
     out=""; prev=""
     for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
