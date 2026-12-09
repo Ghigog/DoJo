@@ -15,6 +15,8 @@ export interface ScannedTrack {
   bpm?: KnownBpm;
   /** Length in seconds, once the file has been decoded. */
   duration?: number;
+  /** The DJ's own genre, which wins over the tags'. */
+  genre?: string;
 }
 
 export interface AlbumTrack {

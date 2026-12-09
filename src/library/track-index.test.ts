@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { groupAlbums, type ScannedTrack } from './albums';
+import { NO_GENRE, NO_GENRE_KEY, genreKey } from './genre';
+import { buildTrackIndex, listGenres, queryTracks, sameArtist, type IndexSource } from './track-index';
+
+const t = (key: string, extra: Partial<ScannedTrack> = {}): ScannedTrack => {
+  const parts = key.split('/');
+  const name = parts.pop()!;
+  return { key, name, folder: parts.join('/'), ...extra };
+};
+
+const source = (id: string, name: string, tracks: ScannedTrack[]): IndexSource => ({
+  id,
+  name,
+  state: () => ({ albums: groupAlbums(tracks, name) }),
+});
+
+const koofr = source('koofr:/Music', 'Music', [
+  // Artist/Album/track, as Nico's Koofr is laid out; tags carry the genre.
+  t('Lola Ferro/Night Bus/01 Night Shift.mp3', { tags: { title: 'Night Shift', artist: 'Lola Ferro', genre: 'Deep House' }, bpm: 122 }),
+  t('Lola Ferro/Night Bus/02 Last Stop.mp3', { tags: { title: 'Last Stop', artist: 'Lola Ferro', genre: 'deep house; Disco' }, bpm: 118 }),
+  t('Kiko Brandt/Ink/03 Halfway.mp3', { tags: { title: 'Halfway', genre: 'Drum and Bass' }, bpm: 174 }),
+  t('Kiko Brandt/Ink/04 Rinse.mp3', { bpm: null }),
+]);
+const local = source('local:Crate', 'Crate', [
+  t('Crate/Café.flac', { tags: { title: 'Café', artist: 'Mira Okafor', genre: 'DnB' }, bpm: 172 }),
+  t('Crate/Paper.mp3', { tags: { title: 'Paper', artist: 'Mira Okafor' }, genre: 'Disco', bpm: undefined }),
+]);
+
+describe('track index', () => {
+  const index = buildTrackIndex([koofr, local]);
+
+  it('flattens every crate into one list with genres resolved', () => {
+    expect(index).toHaveLength(6);
+    const rinse = index.find((x) => x.title === 'Rinse')!;
+    expect(rinse).toMatchObject({ artist: 'Kiko Brandt', genres: [], genreKeys: [NO_GENRE_KEY], genreFrom: 'none' });
+    expect(index.find((x) => x.title === 'Halfway')!.artist).toBe('Kiko Brandt'); // folder artist when untagged
+    expect(index.find((x) => x.title === 'Paper')).toMatchObject({ genres: ['Disco'], genreFrom: 'mine', sourceName: 'Crate' });
+    expect(new Set(index.map((x) => x.id)).size).toBe(6);
+  });
+
+  it('counts genres across sources, folding spellings, biggest first, No genre last', () => {
+    expect(listGenres(index)).toEqual([
+      { key: genreKey('Deep House'), name: 'Deep House', count: 2 },
+      { key: genreKey('Disco'), name: 'Disco', count: 2 },
+      { key: genreKey('Drum & Bass'), name: 'Drum and Bass', count: 2 },
+      { key: NO_GENRE_KEY, name: NO_GENRE, count: 1 },
+    ]);
+  });
+
+  it('filters by genre and text, sorts by BPM with unknowns last', () => {
+    const dnb = queryTracks(index, { genre: genreKey('dnb'), text: '', sort: 'bpm' });
+    expect(dnb.map((x) => x.title)).toEqual(['Café', 'Halfway']);
+    expect(queryTracks(index, { genre: null, text: 'cafe okafor', sort: 'bpm' }).map((x) => x.title)).toEqual(['Café']);
+    expect(queryTracks(index, { genre: null, text: 'disco', sort: 'bpm' }).map((x) => x.title)).toEqual(['Last Stop', 'Paper']);
+    const all = queryTracks(index, { genre: null, text: '', sort: 'bpm' }).map((x) => x.bpm);
+    expect(all).toEqual([118, 122, 172, 174, null, undefined]);
+    expect(queryTracks(index, { genre: NO_GENRE_KEY, text: '', sort: 'bpm' }).map((x) => x.title)).toEqual(['Rinse']);
+  });
+
+  it('sorts nearest to the other deck and keeps only tracks in tempo reach', () => {
+    const near = queryTracks(index, { genre: null, text: '', sort: 'nearest', peerBpm: 120 });
+    expect(near.slice(0, 2).map((x) => x.bpm)).toEqual([122, 118]); // −1.6% beats +1.7%
+    const reach = queryTracks(index, { genre: null, text: '', sort: 'artist', peerBpm: 120, inReachOnly: true });
+    expect(reach.map((x) => x.title)).toEqual(['Last Stop', 'Night Shift']);
+  });
+
+  it('finds the same artist across crates', () => {
+    const cafe = index.find((x) => x.title === 'Café')!;
+    expect(sameArtist(index, cafe).map((x) => x.title).sort()).toEqual(['Café', 'Paper']);
+  });
+});

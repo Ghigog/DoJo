@@ -79,6 +79,23 @@ describe('koofr client', () => {
     await client(f as unknown as typeof fetch).download('m', '/a.mp3', { onProgress: (_l, t) => seen.push(t) });
     expect(seen.every((t) => t === null)).toBe(true);
   });
+
+  it('reads a byte range with a Range header and refuses a server that ignores it', async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response(new Uint8Array([1, 2, 3]), { status: 206 }));
+    const bytes = await client(f as unknown as typeof fetch).readRange('m1', '/a.mp3', 10, 3);
+    expect(Array.from(bytes)).toEqual([1, 2, 3]);
+    expect(f.mock.calls[0]![0]).toBe('/koofr/content/api/v2/mounts/m1/files/get?path=%2Fa.mp3');
+    expect((f.mock.calls[0]![1]!.headers as Record<string, string>).Range).toBe('bytes=10-12');
+
+    let aborted = false;
+    const whole = vi.fn<typeof fetch>(async (_u, init) => {
+      init!.signal!.addEventListener('abort', () => (aborted = true));
+      return new Response(new Uint8Array(1000), { status: 200 });
+    });
+    const err = await client(whole as unknown as typeof fetch).readRange('m1', '/a.mp3', 0, 10).catch((e: unknown) => e);
+    expect((err as SourceError).kind).toBe('unreachable');
+    expect(aborted).toBe(true);
+  });
 });
 
 describe('koofr source', () => {

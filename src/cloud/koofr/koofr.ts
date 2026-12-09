@@ -32,6 +32,7 @@ export interface KoofrClient {
   listMounts(): Promise<KoofrMount[]>;
   list(mountId: string, path: string): Promise<Listing>;
   download(mountId: string, path: string, options?: DownloadOptions): Promise<Blob>;
+  readRange(mountId: string, path: string, offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>;
 }
 
 function basicAuth({ email, password }: Credentials): string {
@@ -50,10 +51,10 @@ function joinPath(parent: string, name: string): string {
 export function createKoofrClient({ fetch: doFetch, baseUrl = '/koofr', credentials }: KoofrClientOptions): KoofrClient {
   const authorization = basicAuth(credentials);
 
-  async function request(url: string, signal?: AbortSignal): Promise<Response> {
+  async function request(url: string, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<Response> {
     let res: Response;
     try {
-      res = await doFetch(url, { headers: { Authorization: authorization }, signal });
+      res = await doFetch(url, { headers: { Authorization: authorization, ...extra }, signal });
     } catch (err) {
       if (signal?.aborted) throw err;
       throw unreachable();
@@ -92,6 +93,28 @@ export function createKoofrClient({ fetch: doFetch, baseUrl = '/koofr', credenti
           .filter((e) => e.type !== 'dir')
           .map((e) => ({ name: e.name, path: joinPath(path, e.name), size: e.size ?? 0 })),
       );
+    },
+
+    async readRange(mountId, path, offset, length, signal) {
+      if (length <= 0) return new Uint8Array(0);
+      // Our own controller, so a server that ignores Range doesn't stream the whole file.
+      const controller = new AbortController();
+      const stop = () => controller.abort(signal?.reason);
+      signal?.addEventListener('abort', stop, { once: true });
+      try {
+        const res = await request(
+          `${baseUrl}/content/api/v2/mounts/${q(mountId)}/files/get?path=${q(path)}`,
+          controller.signal,
+          { Range: `bytes=${offset}-${offset + length - 1}` },
+        );
+        if (res.status !== 206) {
+          controller.abort();
+          throw unreachable();
+        }
+        return new Uint8Array(await res.arrayBuffer());
+      } finally {
+        signal?.removeEventListener('abort', stop);
+      }
     },
 
     async download(mountId, path, { onProgress, signal } = {}) {
@@ -159,6 +182,10 @@ export function createKoofrSource(options: KoofrClientOptions): MusicSource {
     download(path, opts) {
       const { mountId, rest } = split(path);
       return client.download(mountId, rest, opts);
+    },
+    readRange(path, offset, length, signal) {
+      const { mountId, rest } = split(path);
+      return client.readRange(mountId, rest, offset, length, signal);
     },
   };
 }

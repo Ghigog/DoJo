@@ -1,4 +1,5 @@
 import { clean, latin1, leadingNumber, synchsafe, u24be, u32be, ascii, type RangeReader } from './bytes';
+import { decodeId3Genre, id3v1Genre, joinGenres } from '../genre';
 import type { CoverImage, TrackTags } from './types';
 
 /** Size of the ID3v2 tag at the start of `head` (header and footer included), or 0. */
@@ -57,6 +58,23 @@ function textFrame(data: Uint8Array): string | undefined {
   const wide = encoding === 1 || encoding === 2;
   const first = end < body.length ? body.subarray(0, end - (wide ? 2 : 1)) : body;
   return clean(decodeText(encoding, first));
+}
+
+/** Every value of a text frame (v2.4 separates several with NULs). */
+function textValues(data: Uint8Array): string[] {
+  if (data.length < 1) return [];
+  const encoding = data[0];
+  const body = data.subarray(1);
+  const wide = encoding === 1 || encoding === 2;
+  const out: string[] = [];
+  for (let start = 0; start < body.length; ) {
+    const end = afterTerminator(body, start, encoding);
+    const terminated = wide ? body[end - 1] === 0 && body[end - 2] === 0 : body[end - 1] === 0;
+    const value = clean(decodeText(encoding, body.subarray(start, terminated ? end - (wide ? 2 : 1) : end)));
+    if (value) out.push(value);
+    start = end;
+  }
+  return out;
 }
 
 function pictureFrame(data: Uint8Array, v22: boolean): { type: number; image: CoverImage } | null {
@@ -139,6 +157,10 @@ export function parseId3v2(tag: Uint8Array): TrackTags {
       case 'TPA':
         out.disc ??= leadingNumber(textFrame(data));
         break;
+      case 'TCON':
+      case 'TCO':
+        out.genre ??= joinGenres(textValues(data).flatMap(decodeId3Genre));
+        break;
       case 'APIC':
       case 'PIC': {
         const pic = pictureFrame(data, v22);
@@ -161,6 +183,8 @@ export function parseId3v1(tail: Uint8Array): TrackTags {
   const out: TrackTags = { title: field(3, 30), artist: field(33, 30), album: field(63, 30) };
   // ID3v1.1: a zero byte before the last comment byte means that byte is the track number.
   if (b[125] === 0 && b[126] !== 0) out.track = b[126];
+  const genre = id3v1Genre(b[127]);
+  if (genre) out.genre = genre;
   return out;
 }
 
