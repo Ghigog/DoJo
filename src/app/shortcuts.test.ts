@@ -7,8 +7,9 @@ describe('resolveShortcut', () => {
   it('maps keys to actions', () => {
     expect(resolveShortcut(key('1'))).toEqual({ type: 'selectDeck', deck: 'A' });
     expect(resolveShortcut(key('2'))).toEqual({ type: 'selectDeck', deck: 'B' });
-    expect(resolveShortcut(key(' '))).toEqual({ type: 'cue' });
-    expect(resolveShortcut(key('S'))).toEqual({ type: 'jumpToCue' });
+    expect(resolveShortcut(key(' '))).toEqual({ type: 'togglePlay' });
+    expect(resolveShortcut(key('S'))).toEqual({ type: 'cue' });
+    expect(resolveShortcut(key('X'))).toEqual({ type: 'jumpToCue' });
     expect(resolveShortcut(key('p'))).toEqual({ type: 'togglePlay' });
     expect(resolveShortcut(key('t'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'crossfade', direction: -1 });
@@ -22,7 +23,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('g'))).toEqual({ type: 'genres' });
     expect(resolveShortcut(key('G'))).toEqual({ type: 'genres' });
     expect(resolveShortcut(key('Escape'))).toEqual({ type: 'closeSheet' });
-    expect(resolveShortcut(key('x'))).toBeNull();
+    expect(resolveShortcut(key('q'))).toBeNull();
   });
 
   it('ignores handled events and chords', () => {
@@ -33,7 +34,7 @@ describe('resolveShortcut', () => {
   });
 
   it('ignores repeats of one-shot keys but not of sweep or nudge keys', () => {
-    for (const k of [' ', 's', 'p', 't', '1', '2', 'c']) {
+    for (const k of [' ', 's', 'x', 'p', 't', '1', '2', 'c']) {
       expect(resolveShortcut(key(k, { repeat: true }))).toBeNull();
     }
     expect(resolveShortcut(key('d', { repeat: true }))).not.toBeNull();
@@ -71,7 +72,7 @@ describe('resolveShortcut', () => {
 describe('SHORTCUTS', () => {
   it('lists every shortcut', () => {
     expect(SHORTCUTS.flatMap((r) => r.keys)).toEqual(
-      expect.arrayContaining(['1', '2', 'Space', 'S', 'P', 'T', 'A', 'D', 'C', ',', '.', '?', 'Esc']),
+      expect.arrayContaining(['1', '2', 'Space', 'S', 'X', 'P', 'T', 'A', 'D', 'C', ',', '.', '?', 'Esc']),
     );
   });
 });
@@ -124,19 +125,19 @@ describe('createShortcuts', () => {
     expect(A.setActive).toHaveBeenLastCalledWith(true);
     press('2');
     press('1');
-    press(' ');
-    press(' ', 'keyup');
+    press('s');
+    press('s', 'keyup');
     expect(A.cueDown).toHaveBeenCalledOnce();
     expect(A.cueUp).toHaveBeenCalledOnce();
     expect(B.cueDown).not.toHaveBeenCalled();
     expect(B.setActive).toHaveBeenLastCalledWith(false);
   });
 
-  it('S jumps the active deck to its cue, P toggles, T syncs', () => {
+  it('X jumps the active deck to its cue, Space and P toggle play, T syncs', () => {
     press('2');
-    press('s'); press('p'); press('t');
+    press('x'); press(' '); press('p'); press('t');
     expect(B.jumpToCue).toHaveBeenCalledOnce();
-    expect(B.togglePlay).toHaveBeenCalledOnce();
+    expect(B.togglePlay).toHaveBeenCalledTimes(2);
     expect(B.sync).toHaveBeenCalledOnce();
   });
 
@@ -228,7 +229,7 @@ describe('createShortcuts', () => {
   });
 
   it('window blur releases cue and nudge but a running fade carries on', () => {
-    press(' '); press(','); press('d');
+    press('s'); press(','); press('d');
     window.dispatchEvent(new Event('blur'));
     run(100);
     expect(value).toBeGreaterThan(0);

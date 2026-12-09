@@ -57,8 +57,8 @@ export function createButton(options: ButtonOptions): ButtonControl {
     options.onRelease?.();
   };
 
-  // A mouse click must not take focus: a focused button would swallow Space (the Cue shortcut)
-  // and press itself instead. Tab still focuses buttons for keyboard users.
+  // A mouse click must not take focus: a focused button would swallow Space (the Play / pause
+  // shortcut) and press itself instead. Tab still focuses buttons for keyboard users.
   el.addEventListener('mousedown', (e) => e.preventDefault());
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;

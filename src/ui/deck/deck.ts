@@ -56,9 +56,9 @@ export function formatTempo(percent: number): string {
 
 /** What Cue does, in plain words: the Cue button's tooltip. */
 export const CUE_HELP =
-  'Set cue (Space): marks this spot as the cue point. It never plays or pauses.';
+  'Set cue (S): marks this spot as the cue point. It never plays or pauses.';
 /** The cue readout's tooltip: clicking it jumps back to the cue point. */
-export const JUMP_HELP = 'Jump to cue (S): back to the cue point, still playing or paused.';
+export const JUMP_HELP = 'Jump to cue (X): back to the cue point, still playing or paused.';
 
 const PLAY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
@@ -223,7 +223,7 @@ export function createDeck({
   cueTime.type = 'button';
   cueTime.className = 'dojo-deck-cue-time';
   cueTime.title = JUMP_HELP;
-  cueTime.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space a shortcut
+  cueTime.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   cueTime.addEventListener('click', () => jumpToCue());
   const time = document.createElement('div');
   time.className = 'dojo-deck-time';
@@ -237,7 +237,7 @@ export function createDeck({
     onPress: () => (player.state === 'playing' ? player.pause() : player.play()),
   });
   play.el.classList.add('dojo-deck-play', 'is-round');
-  play.el.title = 'Play / pause (P)';
+  play.el.title = 'Play / pause (Space)';
   const cue = createButton({
     label: 'Cue',
     tool: 'cue',
