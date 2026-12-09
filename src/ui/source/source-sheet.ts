@@ -439,8 +439,10 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     const segsForName = path.split('/').filter(Boolean);
     let folderName =
       segsForName.length > 1 ? segsForName[segsForName.length - 1] : (mountNames.get(segsForName[0] ?? '') ?? name);
+    // A playlist link that becomes a crate by itself needs no Use button: it would only race the load.
+    const autoUse = !!(link?.autoUse && onPickFolder && !direct && path !== '/');
     let useEl: HTMLElement | null = null;
-    if (onPickFolder) {
+    if (onPickFolder && !autoUse) {
       const use = createButton({
         label: link?.useLabel ?? 'Use this folder',
         tool: 'cue',
@@ -460,7 +462,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     crumbs.setAttribute('aria-label', 'Folder path');
     const segs = path.split('/').filter(Boolean);
     crumbs.textContent = link ? '' : '/' + segs.map((seg, i) => (i === 0 ? (mountNames.get(seg) ?? seg) : seg)).join('/');
-    const status = h('p', 'dojo-source-status', 'Loading…');
+    const status = h('p', 'dojo-source-status', autoUse ? 'Reading the playlist. It opens as a crate on its own.' : 'Loading…');
     body.append(crumbs, ...(useEl ? [useEl] : []), status);
     body.setAttribute('aria-busy', 'true');
     if (fromFolder) playBlip('press');
@@ -497,7 +499,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
       folderName = listing.title;
       crumbs.textContent = listing.title;
     }
-    if (link?.autoUse && onPickFolder && !direct && path !== '/') {
+    if (autoUse && onPickFolder) {
       const pick: FolderPick = { sourceId: s.descriptor.id, path, name: folderName, deckId };
       close();
       onPickFolder(pick);
