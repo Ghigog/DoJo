@@ -195,7 +195,7 @@ describe("deck", () => {
     const { el } = createDeck({ id: "A", player });
     set("playing");
     const slider = el.querySelector<HTMLInputElement>("input[type=range]")!;
-    expect([slider.min, slider.max, slider.step]).toEqual(["-8", "8", "0.1"]);
+    expect([slider.min, slider.max, slider.step]).toEqual(["-20", "20", "0.1"]);
     slider.value = "8";
     slider.dispatchEvent(new Event("input"));
     expect(player.setTempo).toHaveBeenLastCalledWith(8);
@@ -277,13 +277,13 @@ describe("deck sync", () => {
     );
   });
 
-  it("stops at 8% and turns the tempo red until the tempo changes", async () => {
+  it("stops at 20% and turns the tempo red until the tempo changes", async () => {
     const { a, b, deckB } = await pair(100, 130);
     a.set("ready");
     b.set("ready");
     await flush();
     press(syncBtn(deckB.el));
-    expect(b.player.setTempo).toHaveBeenCalledWith(-8);
+    expect(b.player.setTempo).toHaveBeenCalledWith(-20);
     const readout = deckB.el.querySelector(".dojo-deck-tempo-value") as HTMLElement;
     expect(readout.classList.contains("is-warn")).toBe(true);
     expect(readout.title).toBe(TOO_FAR_TEXT);

@@ -85,7 +85,7 @@ export function keyFromCamelot(code: string): MusicalKey | null {
 /**
  * How two keys mix: 'same' key, a 'near' one (one step round the wheel, or the
  * relative major/minor), or null. Tempo changes on the decks shift pitch a
- * little, but within ±8% it stays the same key for this purpose.
+ * little, but it stays the same key for this purpose.
  */
 export function harmonicMatch(a: string | null | undefined, b: string | null | undefined): 'same' | 'near' | null {
   const x = parseCamelot(a);

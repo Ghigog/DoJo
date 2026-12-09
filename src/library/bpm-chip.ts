@@ -6,7 +6,7 @@ export type KnownBpm = number | null | undefined;
 /**
  * How a chip compares with the other deck:
  * - `match`: within 1 BPM (cue green)
- * - `fit`: the ±8% tempo slider can reach it (tempo blue)
+ * - `fit`: the ±20% tempo slider can reach it (tempo blue)
  * - `out`: out of range (paper)
  * - `plain`: nothing to compare with (paper)
  * - `reading`: BPM still being worked out
@@ -31,7 +31,7 @@ export function tempoChangeTo(bpm: number, peerBpm: number): number {
   return (peerBpm / bpm - 1) * 100;
 }
 
-/** True when the ±8% tempo slider can bring `bpm` to `peerBpm`. */
+/** True when the ±20% tempo slider can bring `bpm` to `peerBpm`. */
 export function inReach(bpm: number, peerBpm: number): boolean {
   return Math.abs(tempoChangeTo(bpm, peerBpm)) <= MAX_TEMPO_PERCENT + 1e-9;
 }
