@@ -8,8 +8,8 @@ const sheet = createShortcutSheet({
   rows: [
     { keys: ['Space'], action: 'Play / pause' },
     { keys: ['S'], action: 'Play from cue' },
-    { keys: ['←', 'A'], action: 'Crossfade toward deck A' },
-    { keys: ['→', 'D'], action: 'Crossfade toward deck B' },
+    { keys: ['A'], action: 'Crossfade toward deck A' },
+    { keys: ['D'], action: 'Crossfade toward deck B' },
     { keys: ['Scroll'], action: 'Turn a dial' },
     { keys: ['Scroll'], action: 'Scratch the disc' },
     { keys: ['?'], action: 'Show this sheet' },

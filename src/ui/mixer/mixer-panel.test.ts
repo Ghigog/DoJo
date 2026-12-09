@@ -12,14 +12,42 @@ function setup() {
     setCrossfader: vi.fn(),
     getLevel: () => 0,
   };
-  const { el, crossfader } = createMixerPanel({ mixer });
+  const panel = createMixerPanel({ mixer });
+  const { el, crossfader } = panel;
   const find = (label: string) => el.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
-  return { channels, mixer, el, find, crossfader };
+  return { channels, mixer, el, find, crossfader, panel };
 }
 const key = (el: HTMLElement, k: string) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 
 describe('mixer panel', () => {
+  it('keyboard handles step, kill and reset the EQ and step the volume', () => {
+    const { channels, find, panel } = setup();
+    const high = panel.channels.B;
+    high.nudgeEq('high', 1);
+    high.nudgeEq('high', 1);
+    expect(channels.B.setEq).toHaveBeenLastCalledWith('high', 0.2);
+    expect(find('Deck B High').getAttribute('aria-valuenow')).toBe('0.2');
+    high.killEq('high');
+    expect(channels.B.setEq).toHaveBeenLastCalledWith('high', -1);
+    high.nudgeEq('high', -1);
+    expect(channels.B.setEq).toHaveBeenLastCalledWith('high', -1);
+    high.resetEq('high');
+    expect(channels.B.setEq).toHaveBeenLastCalledWith('high', 0);
+    panel.channels.A.nudgeVolume(-1);
+    expect(channels.A.setVolume).toHaveBeenLastCalledWith(0.75);
+    expect((find('Deck A Volume') as HTMLInputElement).value).toBe('0.75');
+    expect(channels.B.setVolume).not.toHaveBeenCalledWith(0.75);
+  });
+
+  it('marks the selected strip', () => {
+    const { el, panel } = setup();
+    panel.setActive('B');
+    const strip = (id: string) => el.querySelector(`.dojo-mixer-channel[data-deck="${id}"]`)!;
+    expect(strip('B').hasAttribute('data-active')).toBe(true);
+    expect(strip('A').hasAttribute('data-active')).toBe(false);
+  });
+
   it('moves the crossfader and centres it on double-click', () => {
     const { mixer, find } = setup();
     const input = find('Crossfader') as HTMLInputElement;

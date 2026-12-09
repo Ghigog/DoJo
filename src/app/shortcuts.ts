@@ -1,6 +1,7 @@
 import { crossfadeSpeed, crossfadeStep, tapLevel } from './crossfade';
 import type { ShortcutRow, ShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
-import type { CrossfaderHandle } from '../ui/mixer/mixer-panel';
+import type { ChannelHandle, CrossfaderHandle } from '../ui/mixer/mixer-panel';
+import type { EqBand } from '../audio/mixer/mixer';
 import { playBlip } from '../ui/ui-sounds';
 
 export type DeckId = 'A' | 'B';
@@ -14,6 +15,9 @@ export type ShortcutAction =
   | { type: 'crossfade'; direction: -1 | 1 }
   | { type: 'centre' }
   | { type: 'nudge'; direction: -1 | 1 }
+  /** EQ band of the selected deck; Shift turns down into kill and up into Flat. */
+  | { type: 'eq'; band: EqBand; direction: -1 | 1; shift: boolean }
+  | { type: 'volume'; direction: -1 | 1 }
   | { type: 'genres' }
   | { type: 'sheet' }
   | { type: 'closeSheet' };
@@ -24,6 +28,7 @@ export interface KeyEventLike {
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
+  shiftKey?: boolean;
   repeat?: boolean;
   defaultPrevented?: boolean;
   target?: EventTarget | null;
@@ -31,34 +36,50 @@ export interface KeyEventLike {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
+  { keys: ['←', '→'], action: 'Select Deck A / B' },
   { keys: ['Space', 'P'], action: 'Play / pause' },
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
   { keys: ['T'], action: 'Sync tempo to the other deck' },
-  { keys: ['A', '←'], action: 'Fade toward Deck A (tap again: faster; D slows, then reverses)' },
-  { keys: ['D', '→'], action: 'Fade toward Deck B (tap again: faster; A slows, then reverses)' },
-  { keys: ['A', 'D'], action: 'The opposite key stops a fade' },
+  { keys: ['A'], action: 'Fade toward Deck A (tap again: faster; D slows, then reverses)' },
+  { keys: ['D'], action: 'Fade toward Deck B (tap again: faster; A slows, then reverses)' },
   { keys: ['C'], action: 'Centre the crossfader' },
   { keys: [',', '.'], action: 'Hold to nudge slower / faster' },
+  { keys: ['U', 'I'], action: 'High down / up on the selected deck' },
+  { keys: ['J', 'K'], action: 'Mid down / up' },
+  { keys: ['N', 'M'], action: 'Low down / up' },
+  { keys: ['⇧U', '⇧J', '⇧N'], action: 'Kill High / Mid / Low (Shift)' },
+  { keys: ['⇧I', '⇧K', '⇧M'], action: 'Put High / Mid / Low back to the middle' },
+  { keys: ['↑', '↓'], action: 'Volume up / down on the selected deck' },
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
   { keys: ['?'], action: 'Show / hide this sheet' },
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
 
 const NO_REPEAT = new Set([' ', 's', 'x', 'p', 't', '1', '2', 'c', 'g', '?']);
-const ARROWS = new Set(['ArrowLeft', 'ArrowRight']);
+const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+const EQ_KEYS: Record<string, { band: EqBand; direction: -1 | 1 }> = {
+  u: { band: 'high', direction: -1 }, i: { band: 'high', direction: 1 },
+  j: { band: 'mid', direction: -1 }, k: { band: 'mid', direction: 1 },
+  n: { band: 'low', direction: -1 }, m: { band: 'low', direction: 1 },
+};
 
 /** Key → action, ignoring where the event came from. */
-function actionForKey(key: string): ShortcutAction | null {
-  switch (key.length === 1 ? key.toLowerCase() : key) {
-    case '1': return { type: 'selectDeck', deck: 'A' };
-    case '2': return { type: 'selectDeck', deck: 'B' };
+function actionForKey(key: string, shift = false): ShortcutAction | null {
+  const lower = key.length === 1 ? key.toLowerCase() : key;
+  const eq = EQ_KEYS[lower];
+  if (eq) return { type: 'eq', ...eq, shift };
+  switch (lower) {
+    case '1': case 'ArrowLeft': return { type: 'selectDeck', deck: 'A' };
+    case '2': case 'ArrowRight': return { type: 'selectDeck', deck: 'B' };
+    case 'ArrowUp': return { type: 'volume', direction: 1 };
+    case 'ArrowDown': return { type: 'volume', direction: -1 };
     case ' ': case 'p': return { type: 'togglePlay' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
     case 't': return { type: 'sync' };
-    case 'a': case 'ArrowLeft': return { type: 'crossfade', direction: -1 };
-    case 'd': case 'ArrowRight': return { type: 'crossfade', direction: 1 };
+    case 'a': return { type: 'crossfade', direction: -1 };
+    case 'd': return { type: 'crossfade', direction: 1 };
     case 'c': return { type: 'centre' };
     case ',': return { type: 'nudge', direction: -1 };
     case '.': return { type: 'nudge', direction: 1 };
@@ -81,7 +102,9 @@ export function resolveShortcut(e: KeyEventLike): ShortcutAction | null {
   if (ARROWS.has(e.key) && target?.closest('[role=slider], input[type=range]')) return null;
   const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.repeat && NO_REPEAT.has(lower)) return null;
-  return actionForKey(e.key);
+  // Kill and Flat are one-shots; a held band key keeps turning.
+  if (e.repeat && e.shiftKey && EQ_KEYS[lower]) return null;
+  return actionForKey(e.key, e.shiftKey === true);
 }
 
 export interface ShortcutDeck {
@@ -97,12 +120,14 @@ export interface ShortcutDeck {
 export interface ShortcutsOptions {
   decks: Record<DeckId, ShortcutDeck>;
   crossfader: CrossfaderHandle;
+  /** The mixer strips the EQ and volume keys act on, with the selected-strip mark. */
+  mixer?: { channels: Record<DeckId, ChannelHandle>; setActive(id: DeckId): void };
   sheet: Pick<ShortcutSheet, 'toggle' | 'close' | 'isOpen'>;
   /** Opens the genre browser for the selected deck. */
   onGenres?: (deck: DeckId) => void;
 }
 
-export function createShortcuts({ decks, crossfader, sheet, onGenres }: ShortcutsOptions) {
+export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: ShortcutsOptions) {
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
@@ -115,6 +140,7 @@ export function createShortcuts({ decks, crossfader, sheet, onGenres }: Shortcut
     active = id;
     decks.A.setActive(id === 'A');
     decks.B.setActive(id === 'B');
+    mixer?.setActive(id);
   }
 
   function stopFade(sound = false) {
@@ -200,6 +226,15 @@ export function createShortcuts({ decks, crossfader, sheet, onGenres }: Shortcut
           deck.nudge(action.direction);
         }
         break;
+      case 'eq': {
+        const channel = mixer?.channels[active];
+        if (!channel) break;
+        if (!action.shift) channel.nudgeEq(action.band, action.direction);
+        else if (action.direction < 0) channel.killEq(action.band);
+        else channel.resetEq(action.band);
+        break;
+      }
+      case 'volume': mixer?.channels[active].nudgeVolume(action.direction); break;
       case 'genres': onGenres?.(active); break;
       case 'sheet': sheet.toggle(); break;
       case 'closeSheet': sheet.close(); break;
