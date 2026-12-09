@@ -7,6 +7,7 @@ DoJo is a browser DJ trainer built with Vite + TypeScript (strict), no UI framew
 - `README.md` — short product overview: pitch, phases, Phase 1 focus, planned tech stack, visual style, status.
 - `docs/` — documentation. Representative file: `docs/design-document.md`, the product and visual design document; follow it for look and feel.
 - `.github/workflows/deploy.yml` — manual-only Deploy workflow (`workflow_dispatch`): `npm ci`, test, build, then `deploy/deploy.sh --skip-build` to Lightsail with the `LIGHTSAIL_SSH_KEY` secret. Never add a push or merge trigger.
+- `.github/workflows/ci.yml` — CI on every pull request and push to main: `npm ci`, lint, build, test (no browser tests). Not a required check.
 - `.github/workflows/formic-agent.yml` — the Formic agent workflow. It runs the Formic coding agent on `workflow_dispatch` and pushes work to a `formic-staging/` branch. Installed and replaced by Formic; don't edit by hand.
 - `AGENTS.md` — this file. `CLAUDE.md` just imports it (`@AGENTS.md`).
 

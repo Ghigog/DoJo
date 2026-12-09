@@ -1,4 +1,4 @@
-import { FOLDER_ARTIST, UNKNOWN_ARTIST, VARIOUS_ARTISTS, type Album, type AlbumTrack } from './albums';
+import { FOLDER_ARTIST, UNKNOWN_ARTIST, VARIOUS_ARTISTS, shownTags, type Album, type AlbumTrack } from './albums';
 import { inReach, tempoChangeTo, type KnownBpm } from './bpm-chip';
 import { genreKey, NO_GENRE, NO_GENRE_KEY, splitGenres } from './genre';
 import type { CrateState } from './library';
@@ -85,7 +85,7 @@ export function buildTrackIndex(sources: IndexSource[], options: IndexOptions = 
       for (const track of album.tracks) {
         const mine = track.source.genre;
         const artist = track.artist || (PLACEHOLDER_ARTISTS.has(album.artist) ? '' : album.artist);
-        const tagged = splitGenres(mine ?? track.source.tags?.genre ?? undefined);
+        const tagged = splitGenres(mine ?? shownTags(track.source)?.genre ?? undefined);
         const online = !tagged.length && artist ? (options.artistGenres?.(artist) ?? []) : [];
         const genres = tagged.length ? tagged : online;
         out.push({
@@ -194,4 +194,9 @@ export function artistsWithoutGenre(tracks: IndexedTrack[]): string[] {
   const out = new Map<string, string>();
   for (const t of tracks) if (t.genreFrom === 'none' && t.artist) out.set(fold(t.artist.trim()), t.artist.trim());
   return [...out.values()].sort((a, b) => collator.compare(a, b));
+}
+
+/** Every track of `track`'s crate (a playlist or a genre folder), for one genre on all of it. */
+export function sameCrate(tracks: IndexedTrack[], track: IndexedTrack): IndexedTrack[] {
+  return tracks.filter((t) => t.sourceId === track.sourceId);
 }
