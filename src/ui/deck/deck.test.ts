@@ -449,3 +449,19 @@ describe("deck from cloud", () => {
     expect(status(el).hidden).toBe(true);
   });
 });
+
+describe("deck key", () => {
+  it("shows the key beside the BPM once found, and clears it for the next track", async () => {
+    const { player, set } = fakePlayer();
+    let current = { numberOfChannels: 0, duration: 1 } as unknown as AudioBuffer;
+    (player as unknown as { getBuffer: () => AudioBuffer }).getBuffer = () => current;
+    const deck = createDeck({ id: "A", player, analyse: async () => 124, analyseKey: async () => "8A" });
+    set("ready");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deck.getKey()).toBe("8A");
+    expect(deck.el.querySelector(".dojo-deck-bpm-unit")!.textContent).toBe(" BPM · 8A");
+    current = { numberOfChannels: 0, duration: 2 } as unknown as AudioBuffer;
+    set("ready");
+    expect(deck.getKey()).toBeNull();
+  });
+});

@@ -32,6 +32,7 @@ const local = createFakeGenreSource(
 const browser = createGenreBrowser({
   getSources: () => [koofr, local],
   getPeerBpm: () => Number(peer.value) || null,
+  getPeerKey: () => '8A',
   onLoad: (side, { track }) => {
     log.textContent = `Deck ${side} ← ${track.title}`;
   },

@@ -183,6 +183,20 @@
 .dojo-genres-bpm[data-kind='match'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
 .dojo-genres-bpm[data-kind='fit'] { background: var(--color-tool-tempo); color: var(--color-on-tempo); }
 .dojo-genres-bpm[data-kind='reading'] { color: var(--color-ink-soft); }
+.dojo-genres-key {
+  flex: 0 0 auto;
+  min-width: 3ch;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+.dojo-genres-key[data-match='same'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
+.dojo-genres-key[data-match='near'] { background: var(--color-tool-eq); color: var(--color-on-eq); }
+.dojo-genres-keyfit[aria-pressed='true'] { background: var(--color-tool-eq); color: var(--color-on-eq); }
 
 .dojo-genres-tag {
   min-width: 0;

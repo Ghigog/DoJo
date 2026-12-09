@@ -8,6 +8,8 @@ export interface CachedTrack {
   tags?: TrackTags | null;
   /** Length in seconds. */
   duration?: number;
+  /** Musical key as a Camelot code ("8A"); null when analysis found none. */
+  musicKey?: string | null;
   /** Which tag reader wrote `tags` (see TAGS_VERSION); older tags are read again. */
   tagsVersion?: number;
   /** The DJ's own genre for this track; null clears it back to the tags'. */

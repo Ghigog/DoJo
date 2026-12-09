@@ -1,5 +1,6 @@
 import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
 import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/beat';
+import { analyseKey as defaultAnalyseKey } from '../../audio/key/key';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { createButton, createSlider } from '../controls';
 import { playBlip } from '../ui-sounds';
@@ -22,6 +23,8 @@ export interface DeckOptions {
   onBrowse?: () => void;
   /** Finds a track's BPM; defaults to web-audio-beat-detector. */
   analyse?: (buffer: AudioBuffer) => Promise<number | null>;
+  /** Finds a track's key as a Camelot code ("8A"); defaults to the chroma key finder. */
+  analyseKey?: (buffer: AudioBuffer) => Promise<string | null>;
 }
 
 /** What a deck needs to know about the other deck to sync to it. */
@@ -69,7 +72,15 @@ export const NUDGE_PERCENT = 3;
 
 export const BROWSE_TEXT = 'Browse';
 
-export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, analyse = analyseBpm }: DeckOptions) {
+export function createDeck({
+  id,
+  player,
+  onActivate,
+  onFromCloud,
+  onBrowse,
+  analyse = analyseBpm,
+  analyseKey = defaultAnalyseKey,
+}: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
   el.setAttribute('aria-label', `Deck ${id}`);
@@ -81,6 +92,8 @@ export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, anal
   let frame = 0;
   let bpm: number | null = null;
   let bpmFor: AudioBuffer | null = null;
+  /** Camelot key of the loaded track, once found. */
+  let musicKey: string | null = null;
   let tempoPercent = 0;
   let peer: SyncPeer | null = null;
   let unsubscribePeer = () => {};
@@ -306,6 +319,8 @@ export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, anal
 
   function renderSync() {
     bpmValue.textContent = bpm ? String(Math.round(bpm * (1 + tempoPercent / 100))) : '–';
+    bpmUnit.textContent = musicKey ? ` BPM · ${musicKey}` : ' BPM';
+    bpmReadout.title = musicKey ? `Key ${musicKey} (Camelot)` : '';
     const canSync = !!bpm && !!peer?.getBpm();
     syncButton.setDisabled(!canSync);
     const reason = !bpm
@@ -323,16 +338,26 @@ export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, anal
     if (buffer === bpmFor) return;
     bpmFor = buffer;
     bpm = null;
+    musicKey = null;
     tooFar = false;
     renderSync();
     notify();
     if (!buffer) return;
-    void analyse(buffer).then((found) => {
-      if (bpmFor !== buffer) return; // a newer track replaced it
-      bpm = found;
-      renderSync();
-      notify();
-    });
+    void analyse(buffer)
+      .then((found) => {
+        if (bpmFor !== buffer) return; // a newer track replaced it
+        bpm = found;
+        renderSync();
+        notify();
+        // The key after the BPM: Sync needs the BPM first.
+        return analyseKey(buffer);
+      })
+      .then((key) => {
+        if (bpmFor !== buffer || key === undefined) return;
+        musicKey = key;
+        renderSync();
+        notify();
+      });
   }
 
   let pending: AbortController | null = null;
@@ -495,6 +520,8 @@ export function createDeck({ id, player, onActivate, onFromCloud, onBrowse, anal
   return {
     el,
     getBpm: () => bpm,
+    /** The loaded track's key as a Camelot code, once found. */
+    getKey: () => musicKey,
     /** Loads a local file, like a drop (cancels a pending remote download). */
     load: (file: File) => loadFile(file),
     getTempoPercent: () => tempoPercent,

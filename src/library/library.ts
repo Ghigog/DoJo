@@ -31,6 +31,8 @@ export interface LibraryDeps {
   cache: TrackCache;
   decode(blob: Blob): Promise<AudioBuffer>;
   analyse(buffer: AudioBuffer): Promise<number | null>;
+  /** Musical key as a Camelot code; when set, tracks get a key alongside their BPM. */
+  analyseKey?(buffer: AudioBuffer): Promise<string | null>;
   readTags?: typeof defaultReadTags;
   /** How long updates are batched before subscribers hear of them (ms). */
   notifyDelay?: number;
@@ -72,7 +74,7 @@ export const scanErrorText = (name: string) => `Couldn't read ${name}. Check it'
  * then works out each track's BPM one at a time and stores it locally.
  */
 export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): LibraryCrate {
-  const { cache, decode, analyse, readTags = defaultReadTags, notifyDelay = 250 } = deps;
+  const { cache, decode, analyse, analyseKey, readTags = defaultReadTags, notifyDelay = 250 } = deps;
   const abort = new AbortController();
   const listeners = new Set<() => void>();
   const files = new Map<string, CrateFile>();
@@ -113,12 +115,19 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     changed();
   }
 
+  /** BPM still to find, or a key (tracks analysed before keys existed get one later). */
+  const needsBpm = (t: ScannedTrack | undefined) => !!t && t.bpm === undefined;
+  const needsKey = (t: ScannedTrack | undefined) => !!t && !!analyseKey && t.musicKey === undefined;
+
   function nextToAnalyse(): CrateFile | undefined {
     while (priority.length) {
       const key = priority.shift()!;
-      if (tracks.get(key)?.bpm === undefined) return files.get(key);
+      const t = tracks.get(key);
+      if (needsBpm(t) || needsKey(t)) return files.get(key);
     }
-    for (const t of tracks.values()) if (t.bpm === undefined) return files.get(t.key);
+    // Missing BPMs first: they matter more than keys and are what the chips wait on.
+    for (const t of tracks.values()) if (needsBpm(t)) return files.get(t.key);
+    for (const t of tracks.values()) if (needsKey(t)) return files.get(t.key);
     return undefined;
   }
 
@@ -127,8 +136,9 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     try {
       blob = await file.open({ signal: abort.signal });
     } catch {
-      // Unreachable right now: show no BPM this session, but don't remember that.
-      update(file.key, { bpm: null });
+      // Unreachable right now: show no BPM (or key) this session, but don't remember that.
+      const t = tracks.get(file.key);
+      update(file.key, { ...(needsBpm(t) ? { bpm: null } : {}), ...(needsKey(t) ? { musicKey: null } : {}) });
       return;
     }
     if (tracks.get(file.key)?.tags === undefined || stale.has(file.key)) {
@@ -137,17 +147,21 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
       update(file.key, { tags });
       await cache.put(file.identity, { tags, tagsVersion: TAGS_VERSION });
     }
-    let bpm: number | null = null;
-    let duration: number | undefined;
+    const before = tracks.get(file.key);
+    const wantBpm = needsBpm(before);
+    const wantKey = needsKey(before);
+    const found: { bpm?: number | null; duration?: number; musicKey?: string | null } = {};
+    if (wantBpm) found.bpm = null;
+    if (wantKey) found.musicKey = null;
     try {
       const buffer = await decode(blob);
-      duration = Number.isFinite(buffer.duration) ? buffer.duration : undefined;
-      bpm = await analyse(buffer);
+      if (Number.isFinite(buffer.duration)) found.duration = buffer.duration;
+      if (wantBpm) found.bpm = await analyse(buffer);
+      if (wantKey) found.musicKey = await analyseKey!(buffer);
     } catch {
-      /* not decodable: no BPM */
+      /* not decodable: no BPM, no key */
     }
     if (abort.signal.aborted) return;
-    const found = duration === undefined ? { bpm } : { bpm, duration };
     update(file.key, found);
     await cache.put(file.identity, found);
   }
@@ -180,6 +194,7 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
         if (typeof hit.genre === 'string' && hit.genre) patch.genre = hit.genre;
         if (hit.bpm !== undefined) patch.bpm = hit.bpm;
         if (hit.duration !== undefined) patch.duration = hit.duration;
+        if (hit.musicKey !== undefined) patch.musicKey = hit.musicKey;
         update(f.key, patch);
       }),
     );
