@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
-import { BROWSE_TEXT, createDeck, ERROR_TEXT, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
+import { BROWSE_TEXT, createDeck, ERROR_TEXT, formatTime, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
   let state: DeckState = "empty";
@@ -463,5 +463,16 @@ describe("deck key", () => {
     current = { numberOfChannels: 0, duration: 2 } as unknown as AudioBuffer;
     set("ready");
     expect(deck.getKey()).toBeNull();
+  });
+});
+
+describe("formatTime", () => {
+  it("formats minutes and seconds", () => {
+    expect(formatTime(75.9)).toBe("1:15");
+  });
+
+  it("shows 0:00 rather than NaN:NaN for a time it cannot know", () => {
+    expect(formatTime(Number.NaN)).toBe("0:00");
+    expect(formatTime(Number.POSITIVE_INFINITY)).toBe("0:00");
   });
 });

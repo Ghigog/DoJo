@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createDeckPlayer, type Shifter } from './deck';
 
+// Mirrors soundtouchjs's PitchShifter: tempo is write-only (reading it gives undefined).
 class FakeShifter implements Shifter {
-  tempo = 1;
+  tempoSet = 1;
+  set tempo(value: number) {
+    this.tempoSet = value;
+  }
+  get tempo(): number {
+    return undefined as unknown as number;
+  }
   pitch = 1;
   timePlayed = 0;
   connected = false;
@@ -57,11 +64,25 @@ describe('deck player', () => {
     expect(deck.getPosition()).toBe(10); // stamps the update
     ctx.currentTime = 0.04;
     expect(deck.getPosition()).toBeCloseTo(10.04, 6);
-    shifters[0].tempo = 2;
-    ctx.currentTime = 0.06;
-    expect(deck.getPosition()).toBeCloseTo(10.12, 6); // audio clock x tempo
+    deck.setTempo(8);
+    shifters[0].timePlayed = 11;
+    ctx.currentTime = 0.1;
+    expect(deck.getPosition()).toBe(11); // stamps the update
+    ctx.currentTime = 0.15;
+    expect(deck.getPosition()).toBeCloseTo(11 + 0.05 * shifters[0].tempoSet, 6); // audio clock x tempo
     ctx.currentTime = 5;
-    expect(deck.getPosition()).toBeCloseTo(10 + (2 * 4096) / 48000, 6);
+    expect(deck.getPosition()).toBeCloseTo(11 + (shifters[0].tempoSet * 4096) / 48000, 6);
+  });
+
+  it('never reports NaN while playing, though the shifter tempo cannot be read back', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    deck.play();
+    shifters[0].timePlayed = 10;
+    deck.getPosition();
+    ctx.currentTime = 0.02;
+    expect(Number.isFinite(deck.getPosition())).toBe(true);
+    expect(deck.getPosition()).toBeCloseTo(10.02, 6);
   });
 
   it('does not move while paused and reports the seek point after a seek', async () => {
@@ -113,12 +134,12 @@ describe('deck player', () => {
     const { deck, shifters } = setup();
     await deck.load(audio);
     deck.setTempo(8);
-    expect(shifters[0].tempo).toBeCloseTo(1.08);
+    expect(shifters[0].tempoSet).toBeCloseTo(1.08);
     expect(shifters[0].pitch).toBe(1);
     deck.setTempo(20);
-    expect(shifters[0].tempo).toBeCloseTo(1.08);
+    expect(shifters[0].tempoSet).toBeCloseTo(1.08);
     deck.setTempo(0);
-    expect(shifters[0].tempo).toBe(1);
+    expect(shifters[0].tempoSet).toBe(1);
   });
 
   it('pauses at the end of the track', async () => {
@@ -168,12 +189,12 @@ describe('deck player', () => {
     await deck.load(audio);
     deck.setTempo(2);
     deck.setNudge(3);
-    expect(shifters[0].tempo).toBeCloseTo(1.02 * 1.03);
+    expect(shifters[0].tempoSet).toBeCloseTo(1.02 * 1.03);
     deck.setTempo(8);
-    expect(shifters[0].tempo).toBeCloseTo(1.08 * 1.03);
+    expect(shifters[0].tempoSet).toBeCloseTo(1.08 * 1.03);
     deck.setTempo(2);
     deck.setNudge(0);
-    expect(shifters[0].tempo).toBe(1.02);
+    expect(shifters[0].tempoSet).toBe(1.02);
   });
 
   it('scratching back while playing sounds a reversed grain and resumes from there', async () => {
