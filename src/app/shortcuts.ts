@@ -36,7 +36,7 @@ export interface KeyEventLike {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
-  { keys: ['←', '→'], action: 'Select Deck A / B' },
+  { keys: ['←', '→'], action: 'Select Deck A / B (EQ, volume, play, cue, sync and nudge keys follow)' },
   { keys: ['Space', 'P'], action: 'Play / pause' },
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
@@ -90,8 +90,12 @@ function actionForKey(key: string, shift = false): ShortcutAction | null {
   }
 }
 
-/** The action a key press means, or null when it should be left alone. */
-export function resolveShortcut(e: KeyEventLike): ShortcutAction | null {
+/**
+ * The action a key press means, or null when it should be left alone.
+ * `arrowsToSliders` (default true) leaves arrows to a focused slider; pass false when that slider
+ * was focused by a mouse click rather than Tab, so ←/→ still pick the deck and ↑/↓ its volume.
+ */
+export function resolveShortcut(e: KeyEventLike, arrowsToSliders = true): ShortcutAction | null {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return null;
   const target = e.target instanceof Element ? e.target : null;
   if (target?.closest('input:not([type=range]), textarea, select, [contenteditable]:not([contenteditable=false])')) {
@@ -99,7 +103,13 @@ export function resolveShortcut(e: KeyEventLike): ShortcutAction | null {
   }
   // The shortcut sheet, the crate and the genre browser handle their own keys.
   if (target?.closest('.dojo-shortcuts, .dojo-crate, .dojo-genres')) return null;
-  if (ARROWS.has(e.key) && target?.closest('[role=slider], input[type=range]')) return null;
+  // The tempo slider never takes the arrows: they pick the deck and its volume instead.
+  if (
+    arrowsToSliders && ARROWS.has(e.key) &&
+    target?.closest('[role=slider], input[type=range]') && !target.closest('.dojo-deck-tempo')
+  ) {
+    return null;
+  }
   const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.repeat && NO_REPEAT.has(lower)) return null;
   // Kill and Flat are one-shots; a held band key keeps turning.
@@ -203,10 +213,22 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
     nudgeHeld = null;
   }
 
+  /** True when focus last moved by pointer: a clicked slider then doesn't keep the arrow keys. */
+  let pointerFocus = true;
+  const onPointerDown = () => { pointerFocus = true; };
+
+  /** Arrows, before the focused control sees them; every other key after (it may claim it). */
+  const onArrowKeyDown = (e: KeyboardEvent) => { if (ARROWS.has(e.key)) onKeyDown(e); };
+  const onOtherKeyDown = (e: KeyboardEvent) => { if (!ARROWS.has(e.key)) onKeyDown(e); };
+
   function onKeyDown(e: KeyboardEvent) {
-    const action = resolveShortcut(e);
+    if (e.key === 'Tab') pointerFocus = false;
+    const action = resolveShortcut(e, !pointerFocus);
     if (!action) return;
     e.preventDefault();
+    // Arrows are taken in the capture phase: one the shortcuts use must not also turn the
+    // focused knob, seek the waveform or move the tempo slider.
+    if (ARROWS.has(e.key)) e.stopPropagation();
     const deck = decks[active];
     switch (action.type) {
       case 'selectDeck': setActive(action.deck); break;
@@ -262,12 +284,16 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
   }
 
   function install(doc: Document = document, win: Window = window) {
-    doc.addEventListener('keydown', onKeyDown);
+    doc.addEventListener('keydown', onArrowKeyDown, true);
+    doc.addEventListener('keydown', onOtherKeyDown);
     doc.addEventListener('keyup', onKeyUp);
+    doc.addEventListener('pointerdown', onPointerDown, true);
     win.addEventListener('blur', releaseAll);
     return () => {
-      doc.removeEventListener('keydown', onKeyDown);
+      doc.removeEventListener('keydown', onArrowKeyDown, true);
+      doc.removeEventListener('keydown', onOtherKeyDown);
       doc.removeEventListener('keyup', onKeyUp);
+      doc.removeEventListener('pointerdown', onPointerDown, true);
       win.removeEventListener('blur', releaseAll);
       releaseAll();
       stopFade();

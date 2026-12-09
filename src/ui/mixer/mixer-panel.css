@@ -27,8 +27,8 @@
 .dojo-mixer-deck { font-size: var(--text-7); padding: 0 var(--space-2); }
 /* The strip the mixer keys act on, matching the selected deck's title. */
 .dojo-mixer-channel[data-active] .dojo-mixer-deck {
-  background: var(--color-ink);
-  color: var(--color-on-ink);
+  background: var(--color-brand);
+  color: var(--color-ink);
 }
 .dojo-mixer-eq {
   display: flex;

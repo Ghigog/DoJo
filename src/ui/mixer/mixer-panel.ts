@@ -5,6 +5,8 @@ import './mixer-panel.css';
 
 export interface MixerPanelOptions {
   mixer: Mixer;
+  /** A press on a deck's channel strip selects that deck for the keyboard. */
+  onActivate?: (id: DeckId) => void;
 }
 
 export interface CrossfaderHandle {
@@ -68,7 +70,7 @@ function labelled(text: string, control: RangeControl, className: string): HTMLE
   return wrap;
 }
 
-export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
+export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): MixerPanel {
   const el = document.createElement('section');
   el.className = 'panel dojo-mixer';
   el.setAttribute('aria-label', 'Mixer');
@@ -137,6 +139,7 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
         flash(volume, timers);
       },
     };
+    strip.addEventListener('pointerdown', () => onActivate?.(id));
     strips[id] = strip;
 
     strip.append(title, knobs, labelled('Volume', volume, 'dojo-mixer-item dojo-mixer-volume'));

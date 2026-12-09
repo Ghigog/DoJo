@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DeckId, EqBand, Mixer } from '../../audio/mixer/mixer';
 import { createMixerPanel } from './mixer-panel';
 
-function setup() {
+function setup(onActivate?: (id: DeckId) => void) {
   const channels = {
     A: { input: {} as AudioNode, setVolume: vi.fn(), setEq: vi.fn() },
     B: { input: {} as AudioNode, setVolume: vi.fn(), setEq: vi.fn() },
@@ -12,7 +12,7 @@ function setup() {
     setCrossfader: vi.fn(),
     getLevel: () => 0,
   };
-  const panel = createMixerPanel({ mixer });
+  const panel = createMixerPanel({ mixer, onActivate });
   const { el, crossfader } = panel;
   const find = (label: string) => el.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
   return { channels, mixer, el, find, crossfader, panel };
@@ -38,6 +38,15 @@ describe('mixer panel', () => {
     expect(channels.A.setVolume).toHaveBeenLastCalledWith(0.75);
     expect((find('Deck A Volume') as HTMLInputElement).value).toBe('0.75');
     expect(channels.B.setVolume).not.toHaveBeenCalledWith(0.75);
+  });
+
+  it('a press on a strip selects that deck', () => {
+    const onActivate = vi.fn();
+    const { find } = setup(onActivate);
+    find('Deck B High').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(onActivate).toHaveBeenLastCalledWith('B');
+    find('Deck A Volume').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(onActivate).toHaveBeenLastCalledWith('A');
   });
 
   it('marks the selected strip', () => {
