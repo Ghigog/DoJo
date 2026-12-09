@@ -16,7 +16,7 @@ export function rawSyncPercent(ownBpm: number, otherBpm: number, otherTempoPerce
   return ((otherBpm * (1 + otherTempoPercent / 100)) / ownBpm - 1) * 100;
 }
 
-/** Same as `rawSyncPercent`, clamped to the ±8% tempo range. */
+/** Same as `rawSyncPercent`, clamped to the ±20% tempo range. */
 export function syncTempoPercent(ownBpm: number, otherBpm: number, otherTempoPercent: number): number {
   const raw = rawSyncPercent(ownBpm, otherBpm, otherTempoPercent);
   return Math.min(MAX_TEMPO_PERCENT, Math.max(-MAX_TEMPO_PERCENT, raw));

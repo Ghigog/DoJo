@@ -194,8 +194,8 @@ describe('deck player', () => {
     deck.setTempo(8);
     expect(shifters[0].tempoSet).toBeCloseTo(1.08);
     expect(shifters[0].pitch).toBe(1);
-    deck.setTempo(20);
-    expect(shifters[0].tempoSet).toBeCloseTo(1.08);
+    deck.setTempo(30);
+    expect(shifters[0].tempoSet).toBeCloseTo(1.2);
     deck.setTempo(0);
     expect(shifters[0].tempoSet).toBe(1);
   });

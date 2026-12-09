@@ -61,7 +61,7 @@ export interface TrackQuery {
   sort: TrackSort;
   /** The other deck's BPM, for 'nearest' and for the "in reach" filter. */
   peerBpm?: number | null;
-  /** Only tracks the ±8% tempo slider can bring to `peerBpm`. */
+  /** Only tracks the ±20% tempo slider can bring to `peerBpm`. */
   inReachOnly?: boolean;
   /** The other deck's key (Camelot), for `keyFitsOnly`. */
   peerKey?: string | null;

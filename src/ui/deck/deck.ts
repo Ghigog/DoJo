@@ -268,8 +268,8 @@ export function createDeck({
     label: `Deck ${id} tempo`,
     orientation: 'horizontal',
     tool: 'tempo',
-    min: -8,
-    max: 8,
+    min: -MAX_TEMPO_PERCENT,
+    max: MAX_TEMPO_PERCENT,
     step: 0.1,
     ticks: 9,
     value: 0,
@@ -286,7 +286,7 @@ export function createDeck({
   const scale = document.createElement('div');
   scale.className = 'dojo-deck-tempo-scale';
   scale.setAttribute('aria-hidden', 'true');
-  for (const mark of ['−8', '0', '+8']) scale.append(text('span', '', mark));
+  for (const mark of [`−${MAX_TEMPO_PERCENT}`, '0', `+${MAX_TEMPO_PERCENT}`]) scale.append(text('span', '', mark));
   const tempoRow = document.createElement('div');
   tempoRow.className = 'dojo-deck-tempo';
   tempoRow.append(tempoHead, tempo.el, scale);

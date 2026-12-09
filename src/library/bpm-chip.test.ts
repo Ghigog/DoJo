@@ -12,15 +12,17 @@ describe('trackChip', () => {
     expect(trackChip(127.4, 126.5)).toMatchObject({ kind: 'match', text: '127 · MATCH' });
   });
 
-  it('shows the tempo change when the ±8% slider can reach it', () => {
+  it('shows the tempo change when the ±20% slider can reach it', () => {
     expect(trackChip(124, 126)).toMatchObject({ kind: 'fit', text: '124 · +1.6%' });
     expect(trackChip(130, 126)).toMatchObject({ kind: 'fit', text: '130 · −3.1%' });
     expect(trackChip(120, 129.6)).toMatchObject({ kind: 'fit', text: '120 · +8.0%' });
+    expect(trackChip(105, 126)).toMatchObject({ kind: 'fit', text: '105 · +20.0%' });
+    expect(trackChip(140, 126)).toMatchObject({ kind: 'fit', text: '140 · −10.0%' });
   });
 
-  it('says OUT beyond ±8%', () => {
+  it('says OUT beyond ±20%', () => {
     expect(trackChip(100, 126)).toMatchObject({ kind: 'out', text: '100 · OUT' });
-    expect(trackChip(140, 126)).toMatchObject({ kind: 'out' });
+    expect(trackChip(160, 126)).toMatchObject({ kind: 'out' });
   });
 
   it('shows just the BPM without a peer, and a dash when none was found', () => {
@@ -43,16 +45,16 @@ describe('albumChip', () => {
 
   it('turns tempo blue when any of the range is in reach', () => {
     expect(albumChip([96, 118], 126)).toMatchObject({ kind: 'fit' }); // 118 → +6.8%
-    expect(albumChip([90, 110], 126)).toMatchObject({ kind: 'out' });
+    expect(albumChip([80, 100], 126)).toMatchObject({ kind: 'out' });
     expect(albumChip([100, 150], 126)).toMatchObject({ kind: 'fit' }); // spans the peer
   });
 });
 
 describe('helpers', () => {
   it('tempoChangeTo, inReach, formatChange', () => {
-    expect(tempoChangeTo(100, 108)).toBeCloseTo(8);
-    expect(inReach(100, 108)).toBe(true);
-    expect(inReach(100, 108.5)).toBe(false);
+    expect(tempoChangeTo(100, 120)).toBeCloseTo(20);
+    expect(inReach(100, 120)).toBe(true);
+    expect(inReach(100, 120.5)).toBe(false);
     expect(formatChange(-0.04)).toBe('−0.0%');
     expect(formatChange(2)).toBe('+2.0%');
   });
