@@ -3,6 +3,10 @@ import { createWaveform } from './waveform';
 
 HTMLCanvasElement.prototype.getContext = () => null;
 
+function pointer(type: string, clientX: number, pointerId = 1) {
+  return Object.assign(new MouseEvent(type, { clientX, button: 0, bubbles: true }), { pointerId });
+}
+
 function ready() {
   const onSeek = vi.fn();
   const w = createWaveform({ label: 'Deck A waveform', onSeek });
@@ -22,14 +26,33 @@ describe('createWaveform', () => {
 
   it('seeks to the tapped position', () => {
     const { w, onSeek } = ready();
-    w.el.dispatchEvent(new MouseEvent('click', { clientX: 195 }));
+    w.el.dispatchEvent(pointer('pointerdown', 195));
     expect(onSeek).toHaveBeenCalledWith(90);
+  });
+
+  it('scrubs while dragging and stops on release', () => {
+    const { w, onSeek } = ready();
+    w.el.dispatchEvent(pointer('pointerdown', 0));
+    expect(w.el.classList.contains('is-scrubbing')).toBe(true);
+    w.el.dispatchEvent(pointer('pointermove', 130));
+    w.el.dispatchEvent(pointer('pointermove', 500));
+    expect(onSeek.mock.calls.map((c) => c[0])).toEqual([0, 60, 180]);
+    w.el.dispatchEvent(pointer('pointerup', 500));
+    expect(w.el.classList.contains('is-scrubbing')).toBe(false);
+    w.el.dispatchEvent(pointer('pointermove', 195));
+    expect(onSeek).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores hover moves without a press', () => {
+    const { w, onSeek } = ready();
+    w.el.dispatchEvent(pointer('pointermove', 195));
+    expect(onSeek).not.toHaveBeenCalled();
   });
 
   it('does not seek while loading or empty', () => {
     const { w, onSeek } = ready();
     w.setState('loading');
-    w.el.dispatchEvent(new MouseEvent('click', { clientX: 195 }));
+    w.el.dispatchEvent(pointer('pointerdown', 195));
     expect(onSeek).not.toHaveBeenCalled();
   });
 
