@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
-import { BROWSE_TEXT, createDeck, ERROR_TEXT, formatTime, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
+import { BROWSE_TEXT, createDeck, CUE_HELP, ERROR_TEXT, formatTime, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
   let state: DeckState = "empty";
@@ -25,7 +25,7 @@ function fakePlayer(failLoad = false) {
     setTempo: vi.fn(),
     getPosition: () => 0,
     getDuration: () => 10,
-    getCuePoint: () => 0,
+    getCuePoint: vi.fn(() => 0),
     getBuffer: () => null,
     onChange: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
     get state() {
@@ -155,6 +155,15 @@ describe("deck", () => {
     const disc = el.querySelector<HTMLElement>(".dojo-disc")!;
     expect(disc.parentElement).toBe(el.querySelector(".dojo-deck-zone"));
     expect(disc.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shows the cue point and explains Cue in a tooltip", () => {
+    const { player, set } = fakePlayer();
+    vi.mocked(player.getCuePoint).mockReturnValue(72);
+    const { el } = createDeck({ id: "A", player });
+    set("ready");
+    expect(el.querySelector(".dojo-deck-cue-time")!.textContent).toBe("Cue 1:12");
+    expect(el.querySelector<HTMLElement>(".dojo-deck-cue")!.title).toBe(CUE_HELP);
   });
 
   it("plays, pauses and holds cue", () => {

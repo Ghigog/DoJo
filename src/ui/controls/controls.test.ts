@@ -74,6 +74,13 @@ describe('slider', () => {
 });
 
 describe('button', () => {
+  it('does not take focus from a mouse click, so Space stays a shortcut', () => {
+    const { el } = createButton({ label: 'Play', tool: 'cue', onPress() {} });
+    const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
   it('presses and releases from Space, and labels icon-only buttons', () => {
     const onPress = vi.fn();
     const onRelease = vi.fn();

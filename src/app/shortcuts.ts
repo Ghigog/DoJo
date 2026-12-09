@@ -31,7 +31,7 @@ export interface KeyEventLike {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
-  { keys: ['Space'], action: 'Cue (hold to preview)' },
+  { keys: ['Space'], action: 'Cue: paused, set the cue point here (hold to listen); playing, jump back to it and stop' },
   { keys: ['S'], action: 'Play from cue (or from 0:00)' },
   { keys: ['P'], action: 'Play / pause' },
   { keys: ['T'], action: 'Sync tempo to the other deck' },

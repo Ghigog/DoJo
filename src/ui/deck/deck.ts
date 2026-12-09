@@ -54,6 +54,12 @@ export function formatTempo(percent: number): string {
   return `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
 }
 
+/** What Cue does, in plain words: the Cue button's and cue readout's tooltip. */
+export const CUE_HELP =
+  'Cue (Space) marks where a track starts. Paused: press Cue to set the cue point here, ' +
+  'hold it to listen. Playing: press Cue to jump back to the cue point and stop. ' +
+  'S plays from the cue point.';
+
 const PLAY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
 const PAUSE_ICON =
@@ -212,9 +218,11 @@ export function createDeck({
   platter.append(stage, disc.el);
   const elapsed = text('span', '', '');
   const remaining = text('span', '', '');
+  const cueTime = text('span', 'dojo-deck-cue-time', '');
+  cueTime.title = CUE_HELP;
   const time = document.createElement('div');
   time.className = 'dojo-deck-time';
-  time.append(elapsed, remaining);
+  time.append(elapsed, cueTime, remaining);
 
   // Transport
   const play = createButton({
@@ -224,6 +232,7 @@ export function createDeck({
     onPress: () => (player.state === 'playing' ? player.pause() : player.play()),
   });
   play.el.classList.add('dojo-deck-play', 'is-round');
+  play.el.title = 'Play / pause (P)';
   const cue = createButton({
     label: 'Cue',
     tool: 'cue',
@@ -231,6 +240,7 @@ export function createDeck({
     onRelease: () => player.cueUp(),
   });
   cue.el.classList.add('dojo-deck-cue');
+  cue.el.title = CUE_HELP;
 
   // Tempo
   const tempoReadout = text('output', 'dojo-deck-tempo-value', formatTempo(0));
@@ -423,6 +433,7 @@ export function createDeck({
     waveform.setProgress(position);
     waveform.setCue(player.getCuePoint());
     elapsed.textContent = formatTime(position);
+    cueTime.textContent = `Cue ${formatTime(player.getCuePoint())}`;
     remaining.textContent = `−${formatTime(player.getDuration() - position)}`;
     disc.setPosition(position);
     disc.setPlaying(player.state === 'playing');
