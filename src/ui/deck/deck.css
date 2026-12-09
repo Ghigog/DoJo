@@ -79,7 +79,15 @@
   font-size: 14px;
   font-weight: 700;
 }
-.dojo-deck-cue-time { color: var(--color-tool-cue); cursor: help; }
+.dojo-deck-cue-time {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-tool-cue);
+  cursor: pointer;
+}
+.dojo-deck-cue-time:hover, .dojo-deck-cue-time.is-pressed { text-decoration: underline; }
 
 /* Empty, error and change-track zone */
 .dojo-deck-zone {

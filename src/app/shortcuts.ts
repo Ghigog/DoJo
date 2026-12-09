@@ -8,7 +8,7 @@ export type DeckId = 'A' | 'B';
 export type ShortcutAction =
   | { type: 'selectDeck'; deck: DeckId }
   | { type: 'cue' }
-  | { type: 'playFromCue' }
+  | { type: 'jumpToCue' }
   | { type: 'togglePlay' }
   | { type: 'sync' }
   | { type: 'crossfade'; direction: -1 | 1 }
@@ -31,9 +31,9 @@ export interface KeyEventLike {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
-  { keys: ['Space'], action: 'Cue: paused, set the cue point here (hold to listen); playing, jump back to it and stop' },
-  { keys: ['S'], action: 'Play from cue (or from 0:00)' },
-  { keys: ['P'], action: 'Play / pause' },
+  { keys: ['Space', 'P'], action: 'Play / pause' },
+  { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
+  { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
   { keys: ['T'], action: 'Sync tempo to the other deck' },
   { keys: ['A', '←'], action: 'Tap to fade to Deck A (hold to speed up)' },
   { keys: ['D', '→'], action: 'Tap to fade to Deck B (hold to speed up)' },
@@ -45,7 +45,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
 
-const NO_REPEAT = new Set([' ', 's', 'p', 't', '1', '2', 'c', 'g', '?']);
+const NO_REPEAT = new Set([' ', 's', 'x', 'p', 't', '1', '2', 'c', 'g', '?']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight']);
 
 /** Key → action, ignoring where the event came from. */
@@ -53,9 +53,9 @@ function actionForKey(key: string): ShortcutAction | null {
   switch (key.length === 1 ? key.toLowerCase() : key) {
     case '1': return { type: 'selectDeck', deck: 'A' };
     case '2': return { type: 'selectDeck', deck: 'B' };
-    case ' ': return { type: 'cue' };
-    case 's': return { type: 'playFromCue' };
-    case 'p': return { type: 'togglePlay' };
+    case ' ': case 'p': return { type: 'togglePlay' };
+    case 's': return { type: 'cue' };
+    case 'x': return { type: 'jumpToCue' };
     case 't': return { type: 'sync' };
     case 'a': case 'ArrowLeft': return { type: 'crossfade', direction: -1 };
     case 'd': case 'ArrowRight': return { type: 'crossfade', direction: 1 };
@@ -88,7 +88,7 @@ export interface ShortcutDeck {
   setActive(active: boolean): void;
   cueDown(): void;
   cueUp(): void;
-  playFromCue(): void;
+  jumpToCue(): void;
   togglePlay(): void;
   sync(): void;
   nudge(direction: -1 | 0 | 1): void;
@@ -195,7 +195,7 @@ export function createShortcuts({ decks, crossfader, sheet, onGenres }: Shortcut
           deck.cueDown();
         }
         break;
-      case 'playFromCue': deck.playFromCue(); break;
+      case 'jumpToCue': deck.jumpToCue(); break;
       case 'togglePlay': deck.togglePlay(); break;
       case 'sync': deck.sync(); break;
       case 'crossfade':

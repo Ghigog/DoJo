@@ -1,11 +1,10 @@
 import { PitchShifter } from 'soundtouchjs';
 import {
   initialCueState,
-  pressCue,
+  jumpToCue,
   pressPause,
   pressPlay,
-  pressPlayFromCue,
-  releaseCue,
+  setCue,
   type CueResult,
   type CueState,
 } from './cue';
@@ -18,10 +17,10 @@ export interface DeckPlayer {
   load(file: File): Promise<void>;
   play(): void;
   pause(): void;
-  /** Jump to the cue point (0:00 if unset) and play. */
-  playFromCue(): void;
-  cueDown(): void;
-  cueUp(): void;
+  /** Mark the playhead as the cue point; never plays or pauses. */
+  setCue(): void;
+  /** Move back to the cue point (0:00 if unset); never plays or pauses. */
+  jumpToCue(): void;
   seek(seconds: number): void;
   setTempo(percent: number): void;
   /** Temporary tempo bend in percent on top of the slider; 0 restores it. */
@@ -199,14 +198,11 @@ export function createDeckPlayer(
     pause() {
       if (isReady()) apply(pressPause(cue));
     },
-    playFromCue() {
-      if (isReady()) apply(pressPlayFromCue(cue));
+    setCue() {
+      if (isReady()) apply(setCue(cue, position()));
     },
-    cueDown() {
-      if (isReady()) apply(pressCue(cue, position()));
-    },
-    cueUp() {
-      if (isReady()) apply(releaseCue(cue));
+    jumpToCue() {
+      if (isReady()) apply(jumpToCue(cue));
     },
     seek: seekTo,
     setTempo(percent) {

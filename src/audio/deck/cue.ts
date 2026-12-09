@@ -1,5 +1,9 @@
-/** Pure cue-button state machine. The deck applies the returned effect to the audio. */
-export type Transport = 'paused' | 'playing' | 'previewing';
+/**
+ * Pure transport and cue-point state. The deck applies the returned effect to the audio.
+ * Cue never starts or stops sound: Set cue marks the playhead, Jump to cue moves back to it,
+ * and only Play / Pause change whether the deck is playing.
+ */
+export type Transport = 'paused' | 'playing';
 
 export interface CueState {
   transport: Transport;
@@ -22,49 +26,22 @@ export const initialCueState: CueState = { transport: 'paused', cuePoint: 0 };
 
 const none: CueEffect = {};
 
-export function pressCue(state: CueState, position: number): CueResult {
-  switch (state.transport) {
-    case 'playing':
-      return {
-        state: { ...state, transport: 'paused' },
-        effect: { seekTo: state.cuePoint, audio: 'pause' },
-      };
-    case 'paused':
-      return {
-        state: { transport: 'previewing', cuePoint: position },
-        effect: { audio: 'play' },
-      };
-    default:
-      return { state, effect: none };
-  }
+/** Mark the playhead as the cue point, playing or paused. */
+export function setCue(state: CueState, position: number): CueResult {
+  return { state: { ...state, cuePoint: position }, effect: none };
 }
 
-export function releaseCue(state: CueState): CueResult {
-  if (state.transport !== 'previewing') return { state, effect: none };
-  return {
-    state: { ...state, transport: 'paused' },
-    effect: { seekTo: state.cuePoint, audio: 'pause' },
-  };
+/** Move back to the cue point (0:00 when none was set), keeping play / pause as it is. */
+export function jumpToCue(state: CueState): CueResult {
+  return { state, effect: { seekTo: state.cuePoint } };
 }
 
 export function pressPlay(state: CueState): CueResult {
   if (state.transport === 'playing') return { state, effect: none };
-  // While previewing, sound is already running: just keep it going.
-  return {
-    state: { ...state, transport: 'playing' },
-    effect: state.transport === 'paused' ? { audio: 'play' } : none,
-  };
+  return { state: { ...state, transport: 'playing' }, effect: { audio: 'play' } };
 }
 
 export function pressPause(state: CueState): CueResult {
   if (state.transport === 'paused') return { state, effect: none };
   return { state: { ...state, transport: 'paused' }, effect: { audio: 'pause' } };
-}
-
-/** Jump to the cue point (0:00 when none was set) and play, from any transport. */
-export function pressPlayFromCue(state: CueState): CueResult {
-  return {
-    state: { ...state, transport: 'playing' },
-    effect: { seekTo: state.cuePoint, audio: 'play' },
-  };
 }

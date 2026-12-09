@@ -6,7 +6,7 @@ import { createShortcutSheet } from './shortcut-sheet';
 
 const sheet = createShortcutSheet({
   rows: [
-    { keys: ['Space'], action: 'Cue' },
+    { keys: ['Space'], action: 'Play / pause' },
     { keys: ['S'], action: 'Play from cue' },
     { keys: ['←', 'A'], action: 'Crossfade toward deck A' },
     { keys: ['→', 'D'], action: 'Crossfade toward deck B' },
