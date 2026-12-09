@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, linkPath, parseYouTubeLink, videoIdOf } from './links';
+import { MIX_ENTRIES, formatDuration, isMix, linkPath, parseYouTubeLink, playlistUrl, videoIdOf } from './links';
 
 describe('parseYouTubeLink', () => {
   it.each([
@@ -16,11 +16,21 @@ describe('parseYouTubeLink', () => {
     expect(parseYouTubeLink(text)).toEqual({ kind, id });
   });
 
-  it('opens the video, not an auto-generated mix', () => {
-    expect(parseYouTubeLink('https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ')).toEqual({
-      kind: 'video',
-      id: 'dQw4w9WgXcQ',
+  it("opens YouTube's own Mix as a playlist", () => {
+    expect(parseYouTubeLink('https://www.youtube.com/watch?v=14e_Z0v-n_8&list=RD14e_Z0v-n_8&start_radio=1')).toEqual({
+      kind: 'playlist',
+      id: 'RD14e_Z0v-n_8',
     });
+  });
+
+  it('reads a Mix from its seed video, a playlist from its playlist page', () => {
+    expect(isMix('RD14e_Z0v-n_8')).toBe(true);
+    expect(isMix('PLabcdefghij')).toBe(false);
+    expect(playlistUrl('RD14e_Z0v-n_8')).toBe('https://www.youtube.com/watch?v=14e_Z0v-n_8&list=RD14e_Z0v-n_8');
+    expect(playlistUrl('RDAMVM14e_Z0v-n_8')).toBe('https://www.youtube.com/watch?v=14e_Z0v-n_8&list=RDAMVM14e_Z0v-n_8');
+    expect(playlistUrl('RDMM')).toBe('https://www.youtube.com/playlist?list=RDMM');
+    expect(playlistUrl('PLabcdefghij')).toBe('https://www.youtube.com/playlist?list=PLabcdefghij');
+    expect(MIX_ENTRIES).toBe(25);
   });
 
   it.each([

@@ -85,7 +85,7 @@ The browser calls Koofr directly over HTTPS (`https://app.koofr.net`, which allo
 
 ## YouTube (private, local dev only)
 
-`npm run dev` can load YouTube videos and playlists into the decks, with waveform, EQ, BPM and Sync like any other track. In a deck's crate, press **YouTube** and paste a video or playlist link. A video loads straight into the deck; a playlist lists its tracks, and **Use this playlist** turns it into a crate.
+`npm run dev` can load YouTube videos and playlists into the decks, with waveform, EQ, BPM and Sync like any other track. In a deck's crate, press **Stream** and paste a video or playlist link. A video loads straight into the deck; a playlist becomes a crate on both decks right away and shows under 'Your playlists'. A YouTube Mix link (`list=RD…`) becomes a crate of the Mix's first 25 tracks, as YouTube served them when you added it.
 
 - It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your PATH (`brew install yt-dlp` or `pipx install yt-dlp`). When loads start failing, update it first (`yt-dlp -U` or `brew upgrade yt-dlp`): YouTube changes often.
 - The dev server runs yt-dlp on your machine (`scripts/youtube-helper.ts`, routes under `/__yt`) and keeps fetched audio in `.cache/youtube/` (gitignored), so a track loads instantly the second time. A playlist crate fetches every track once in the background for its BPM. Delete the folder to clear it.

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { chmodSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ function fakeYtDlp(dir: string): string {
     `#!/bin/sh
 case "$*" in
   *--version*) echo 2026.12.06 ;;
-  *--flat-playlist*) echo '{"title":"Warm-up","entries":[{"id":"aaaaaaaaaaa","title":"One","duration":61},{"id":"bbbbbbbbbbb","title":"[Deleted video]"}]}' ;;
+  *--flat-playlist*) echo "$*" >> "${dir}/args.log"; echo '{"title":"Warm-up","entries":[{"id":"aaaaaaaaaaa","title":"One","duration":61},{"id":"bbbbbbbbbbb","title":"[Deleted video]"}]}' ;;
   *-J*xxxxxxxxxxx*) echo 'ERROR: [youtube] xxxxxxxxxxx: Video unavailable' >&2; exit 1 ;;
   *-J*) echo '{"id":"aaaaaaaaaaa","title":"One","duration":61}' ;;
   *)
@@ -95,6 +95,13 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
       entries: [{ id: 'aaaaaaaaaaa', title: 'One', duration: 61 }],
     });
     expect((await helper.list('video', 'aaaaaaaaaaa')).entries).toHaveLength(1);
+  });
+
+  it("reads a YouTube Mix from its seed video's page, capped at its first 25 tracks", async () => {
+    await helper.list('playlist', 'RD14e_Z0v-n_8');
+    const args = readFileSync(join(dir, 'args.log'), 'utf8').trim().split('\n').pop()!;
+    expect(args).toContain('--playlist-end 25');
+    expect(args).toContain('https://www.youtube.com/watch?v=14e_Z0v-n_8&list=RD14e_Z0v-n_8');
   });
 
   it('rejects bad ids before running anything', async () => {
