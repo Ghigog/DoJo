@@ -192,7 +192,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
   async function chooseSource(s: SourceEntry): Promise<void> {
     playBlip('press');
     entry = s;
-    if (s.link) return void openLink(s.link);
+    if (s.link) return showLink(s.link);
     const saved = store.loadCredentials(s.descriptor.id);
     if (!saved) return showConnect();
     // Stored credentials: connect silently, fall back to the form on a wrong password.
@@ -300,24 +300,14 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
   }
 
   // ---- Link (no sign-in: paste a link) ----
-  async function openLink(link: LinkEntry): Promise<void> {
-    showLink(link, 'Checking…');
-    const mine = token;
-    const next = link.open();
-    try {
-      await next.connect();
-      if (mine !== token) return;
-      source = next;
-      showLink(link);
-    } catch (err) {
-      if (mine !== token) return;
-      showLink(link, err instanceof Error ? err.message : `Can't reach ${entry!.descriptor.displayName}`, true);
-    }
-  }
-
-  function showLink(link: LinkEntry, note?: string, failed = false): void {
+  /**
+   * The paste-a-link form. Without a source yet it checks one in place: the field stays
+   * usable meanwhile, and a link sent during the check opens once the check passes.
+   */
+  function showLink(link: LinkEntry): void {
     const s = entry!;
     setView('link', `${s.descriptor.displayName} -> ${deckName()}`, [barButton('Back', showPicker).el]);
+    const view = token;
     const form = h('form', 'dojo-source-form');
     form.noValidate = true;
     const wrap = h('label', 'dojo-source-field');
@@ -330,17 +320,44 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     form.append(wrap, h('p', 'dojo-source-hint', link.hint));
     const message = h('p', 'dojo-source-message');
     message.setAttribute('role', 'alert');
-    if (note) message.textContent = note;
     const openBtn = createButton({ label: 'Open', tool: 'cue', onPress: () => submit() });
-    openBtn.setDisabled(failed || !source);
-    const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void openLink(link) });
-    retry.el.hidden = !failed;
+    const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void check() });
+    retry.el.hidden = true;
+    let checking = false;
+    let pending = false;
+
+    async function check(): Promise<void> {
+      checking = true;
+      retry.el.hidden = true;
+      openBtn.setDisabled(false);
+      message.textContent = 'Checking…';
+      const next = link.open();
+      try {
+        await next.connect();
+        if (view !== token) return;
+        source = next;
+        checking = false;
+        message.textContent = '';
+        if (pending) submit();
+      } catch (err) {
+        if (view !== token) return;
+        checking = false;
+        pending = false;
+        message.textContent = err instanceof Error ? err.message : `Can't reach ${s.descriptor.displayName}`;
+        openBtn.setDisabled(true);
+        retry.el.hidden = false;
+      }
+    }
 
     function submit(): void {
-      if (!source) return;
       const target = link.parse(input.value);
       if (!target) {
         message.textContent = link.invalid;
+        return;
+      }
+      if (checking || !source) {
+        pending = true;
+        message.textContent = 'Checking…';
         return;
       }
       void browseTo(target.path, true, false, target.direct);
@@ -358,6 +375,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     actions.append(openBtn.el, retry.el);
     body.append(form, message, actions);
     input.focus();
+    if (!source) void check();
   }
 
   // ---- Browse ----

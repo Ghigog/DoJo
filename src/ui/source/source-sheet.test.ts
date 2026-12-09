@@ -190,12 +190,13 @@ describe('browse', () => {
 
 describe('link sources', () => {
   const LINK_DESCRIPTOR = { id: 'tube', displayName: 'Tube', icon: 'tube', auth: 'none' as const };
-  function mountLink(opts: { down?: boolean } = {}) {
+  function mountLink(opts: { down?: boolean; gate?: Promise<void> } = {}) {
     const onPick = vi.fn<(p: SourcePick) => void>();
     const onPickFolder = vi.fn<(p: FolderPick) => void>();
     const source = {
       descriptor: LINK_DESCRIPTOR,
       connect: async () => {
+        await opts.gate;
         if (opts.down) throw new Error('Helper is down');
       },
       list: async (path: string) =>
@@ -261,6 +262,37 @@ describe('link sources', () => {
     await paste('v:ccccccccccc');
     expect(sheet.el.hidden).toBe(true);
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ name: 'One.m4a', path: '/video/ccccccccccc/ccccccccccc', deckId: 'A' }));
+  });
+
+  it('keeps a link pasted during the check and opens it once the check passes', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { sheet } = mountLink({ gate });
+    sheet.open('A', 'tube');
+    await flush();
+    expect(q('.dojo-source-message').textContent).toBe('Checking…');
+    expect(btn('Open').disabled).toBe(false);
+    await paste('pl:PLwarm');
+    expect(sheet.el.dataset.view).toBe('link');
+    release();
+    await flush();
+    await flush();
+    expect(names()).toEqual(['Mr. Brightside', 'Two']);
+  });
+
+  it('keeps typed text when the check passes', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { sheet } = mountLink({ gate });
+    sheet.open('A', 'tube');
+    await flush();
+    const input = q('.dojo-source-input') as HTMLInputElement;
+    input.value = 'pl:half-typ';
+    release();
+    await flush();
+    expect(q('.dojo-source-input')).toBe(input);
+    expect(input.value).toBe('pl:half-typ');
+    expect(q('.dojo-source-message').textContent).toBe('');
   });
 
   it('says when the text is not a link, and when the source is down', async () => {
