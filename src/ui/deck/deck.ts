@@ -272,19 +272,9 @@ export function createDeck({
     format: formatTempo,
     onInput: applyTempo,
   });
-  const reset = createButton({
-    label: 'Reset',
-    tool: 'tempo',
-    onPress: () => {
-      tempo.setValue(0);
-      applyTempo(0);
-    },
-  });
-  reset.el.setAttribute('aria-label', `Reset deck ${id} tempo`);
-  reset.el.classList.add('is-ghost', 'dojo-deck-reset');
   const tempoHead = document.createElement('div');
   tempoHead.className = 'dojo-deck-tempo-head';
-  tempoHead.append(tempoChip, tempoReadout, reset.el);
+  tempoHead.append(tempoChip, tempoReadout);
   const scale = document.createElement('div');
   scale.className = 'dojo-deck-tempo-scale';
   scale.setAttribute('aria-hidden', 'true');
@@ -323,7 +313,7 @@ export function createDeck({
   const transport = document.createElement('div');
   transport.className = 'dojo-deck-transport';
   transport.append(play.el, cue.el);
-  tempoHead.insertBefore(syncRow, reset.el);
+  tempoHead.append(syncRow);
 
   const body = document.createElement('div');
   body.className = 'dojo-deck-body';
@@ -342,8 +332,11 @@ export function createDeck({
       : !peer?.getBpm()
         ? NO_PEER_BPM_TEXT
         : '';
-    syncNote.textContent = tooFar ? TOO_FAR_TEXT : reason;
-    syncNote.classList.toggle('is-warn', tooFar);
+    // Out of reach: the tempo number turns red instead of a note that pushes the slider down.
+    syncNote.textContent = reason;
+    tempoReadout.classList.toggle('is-warn', tooFar);
+    if (tooFar) tempoReadout.title = TOO_FAR_TEXT;
+    else tempoReadout.removeAttribute('title');
     if (reason && !canSync) syncButton.el.title = reason;
     else syncButton.el.removeAttribute('title');
   }
