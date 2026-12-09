@@ -172,6 +172,8 @@ describe('createShortcuts', () => {
     document.body.append(knob);
     const onKnob = (k: string) =>
       knob.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const turned = vi.fn();
+    knob.addEventListener('keydown', turned);
     knob.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     onKnob('ArrowRight');
     onKnob('i');
@@ -179,11 +181,29 @@ describe('createShortcuts', () => {
     onKnob('ArrowLeft');
     onKnob('u');
     expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('high', -1);
+    // The knob itself never saw the arrows, only the letter keys.
+    expect(turned.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual(['i', 'u']);
     press('Tab');
     mixer.setActive.mockClear();
     onKnob('ArrowRight');
     expect(mixer.setActive).not.toHaveBeenCalled();
     knob.remove();
+  });
+
+  it('the tempo slider never takes the arrows, even after Tab', () => {
+    const tempo = document.createElement('div');
+    tempo.className = 'dojo-deck-tempo';
+    const range = document.createElement('input');
+    range.type = 'range';
+    tempo.append(range);
+    document.body.append(tempo);
+    const moved = vi.fn();
+    range.addEventListener('keydown', moved);
+    press('Tab');
+    range.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(mixer.setActive).toHaveBeenLastCalledWith('B');
+    expect(moved).not.toHaveBeenCalled();
+    tempo.remove();
   });
 
   it('EQ and volume keys act on the selected deck; Shift kills or resets', () => {
