@@ -1,52 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { loadShelves, onPlaylist, saveShelves, shelfCrates, SHELVES_KEY } from './shelves';
+import { extraCrates, loadShelves, saveShelves, shelfCrate, SHELVES_KEY, type Shelf } from './shelves';
 
 const memory = () => {
   const map = new Map<string, string>();
   return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) };
 };
 
-const entries = [
-  { crate: { id: 'koofr:/Music' }, stream: false },
-  { crate: { id: 'local:1' }, stream: false },
-  { crate: { id: 'yt:/playlist/mix' }, stream: true },
-  { crate: { id: 'yt:/playlist/other' }, stream: true },
+const entries: { id: string; kind: Shelf }[] = [
+  { id: 'koofr:/Old', kind: 'cloud' },
+  { id: 'local:1', kind: 'local' },
+  { id: 'yt:/playlist/mix', kind: 'stream' },
+  { id: 'koofr:/Music', kind: 'cloud' },
 ];
-const isPlaylist = (e: (typeof entries)[number]) => e.stream;
-const ids = (list: typeof entries) => list.map((e) => e.crate.id);
+const kindOf = (e: (typeof entries)[number]) => e.kind;
 
 describe('shelves', () => {
-  it('defaults both decks to the library', () => {
-    expect(loadShelves(memory())).toEqual({ A: 'library', B: 'library' });
-    expect(loadShelves(undefined)).toEqual({ A: 'library', B: 'library' });
+  it('defaults both decks to local', () => {
+    expect(loadShelves(memory())).toEqual({ A: 'local', B: 'local' });
+    expect(loadShelves(undefined)).toEqual({ A: 'local', B: 'local' });
   });
 
-  it('remembers a playlist per deck', () => {
+  it('remembers a shelf per deck', () => {
     const s = memory();
-    saveShelves(s, { A: { playlist: 'yt:/playlist/mix' }, B: 'library' });
-    expect(loadShelves(s)).toEqual({ A: { playlist: 'yt:/playlist/mix' }, B: 'library' });
+    saveShelves(s, { A: 'stream', B: 'cloud' });
+    expect(loadShelves(s)).toEqual({ A: 'stream', B: 'cloud' });
   });
 
-  it('reads junk as the library', () => {
+  it('reads the older library / playlist shelves as local / stream', () => {
+    const s = memory();
+    s.setItem(SHELVES_KEY, '{"A":{"playlist":"yt:/playlist/mix"},"B":"library"}');
+    expect(loadShelves(s)).toEqual({ A: 'stream', B: 'local' });
+  });
+
+  it('reads junk as local', () => {
     const s = memory();
     s.setItem(SHELVES_KEY, '{"A":{"playlist":3},"B":"x"}');
-    expect(loadShelves(s)).toEqual({ A: 'library', B: 'library' });
+    expect(loadShelves(s)).toEqual({ A: 'local', B: 'local' });
     s.setItem(SHELVES_KEY, 'not json');
-    expect(loadShelves(s)).toEqual({ A: 'library', B: 'library' });
+    expect(loadShelves(s)).toEqual({ A: 'local', B: 'local' });
   });
 
-  it('keeps playlists out of the library', () => {
-    expect(ids(shelfCrates(entries, 'library', isPlaylist))).toEqual(['koofr:/Music', 'local:1']);
-    expect(onPlaylist(entries, 'library', isPlaylist)).toBe(false);
+  it('shows the newest crate of the shelf kind', () => {
+    expect(shelfCrate(entries, 'cloud', kindOf)?.id).toBe('koofr:/Music');
+    expect(shelfCrate(entries, 'stream', kindOf)?.id).toBe('yt:/playlist/mix');
+    expect(shelfCrate(entries.slice(0, 1), 'local', kindOf)).toBeUndefined();
   });
 
-  it('shows a playlist on its own', () => {
-    expect(ids(shelfCrates(entries, { playlist: 'yt:/playlist/mix' }, isPlaylist))).toEqual(['yt:/playlist/mix']);
-    expect(onPlaylist(entries, { playlist: 'yt:/playlist/mix' }, isPlaylist)).toBe(true);
-  });
-
-  it('falls back to the library when the playlist is not there', () => {
-    expect(ids(shelfCrates(entries, { playlist: 'yt:/playlist/gone' }, isPlaylist))).toEqual(['koofr:/Music', 'local:1']);
-    expect(onPlaylist(entries, { playlist: 'yt:/playlist/gone' }, isPlaylist)).toBe(false);
+  it('lists the older crates of a kind to drop', () => {
+    expect(extraCrates(entries, 'cloud', kindOf).map((e) => e.id)).toEqual(['koofr:/Old']);
+    expect(extraCrates(entries, 'local', kindOf)).toEqual([]);
   });
 });
