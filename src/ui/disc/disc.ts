@@ -1,9 +1,17 @@
 import './disc.css';
-import { createWheelAccumulator } from '../controls';
+import { wheelNotches } from '../controls';
 import { angleDelta, angleFor, pointerAngle, secondsForDegrees, secondsForNotches } from './angle';
 
-/** Quiet time after the last wheel event that ends a scratch. */
-const IDLE_MS = 120;
+/**
+ * Quiet time after the last wheel event that ends a scratch: a few of the gaps the wheel
+ * has been sending at (a trackpad ~16 ms, a mouse wheel more), so the record is let go,
+ * and plays on, as soon as the scrolling stops.
+ */
+const IDLE_GAPS = 2.5;
+const MIN_IDLE_MS = 40;
+const MAX_IDLE_MS = 120;
+/** Before the gap is known. */
+const FIRST_IDLE_MS = 60;
 /** Pointer this close to the spindle (fraction of the radius) gives no usable angle. */
 const DEAD_ZONE = 0.12;
 /** Marker angle when motion is reduced: the disc does not turn. */
@@ -45,10 +53,13 @@ export function createDisc(options: DiscOptions): Disc {
 
   let disabled = true;
   let idle: ReturnType<typeof setTimeout> | undefined;
-  const wheel = createWheelAccumulator();
+  let lastWheel = Number.NaN;
+  let gap = Number.NaN; // smoothed time between wheel events in this scratch
 
   const endScratch = () => {
     idle = undefined;
+    lastWheel = Number.NaN;
+    gap = Number.NaN;
     el.classList.remove('is-dragging');
     options.onScratchEnd();
   };
@@ -58,15 +69,22 @@ export function createDisc(options: DiscOptions): Disc {
     (e) => {
       e.preventDefault(); // the page never scrolls
       if (disabled) return;
-      // Scroll down or right turns the record forward; the accumulator counts up as positive.
-      const notches = -wheel.add({ deltaY: e.deltaY || e.deltaX, deltaMode: e.deltaMode });
+      // Scroll down or right turns the record forward. Every pixel counts: no notch steps.
+      const notches = -wheelNotches({ deltaY: e.deltaY || e.deltaX, deltaMode: e.deltaMode });
       if (notches !== 0) {
         el.classList.add('is-dragging');
         options.onScratch(secondsForNotches(notches));
       }
       if (el.classList.contains('is-dragging') && !drag) {
+        const now = Date.now();
+        const since = now - lastWheel;
+        lastWheel = now;
+        if (since < MAX_IDLE_MS) gap = Number.isNaN(gap) ? since : gap * 0.6 + since * 0.4;
+        const wait = Number.isNaN(gap)
+          ? FIRST_IDLE_MS
+          : Math.min(Math.max(gap * IDLE_GAPS, MIN_IDLE_MS), MAX_IDLE_MS);
         clearTimeout(idle);
-        idle = setTimeout(endScratch, IDLE_MS);
+        idle = setTimeout(endScratch, wait);
       }
     },
     { passive: false },
