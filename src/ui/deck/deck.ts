@@ -104,6 +104,8 @@ export function createDeck({
   let peer: SyncPeer | null = null;
   let unsubscribePeer = () => {};
   let tooFar = false;
+  /** A new track syncs to the other deck once its BPM is found, unless the DJ moves the tempo first. */
+  let autoSyncPending = false;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 
@@ -241,7 +243,10 @@ export function createDeck({
   const cue = createButton({
     label: 'Cue',
     tool: 'cue',
-    onPress: () => player.setCue(),
+    onPress: () => {
+      player.setCue();
+      sync(); // paused, nothing else redraws the cue line and readout
+    },
   });
   cue.el.classList.add('dojo-deck-cue');
   cue.el.title = CUE_HELP;
@@ -270,7 +275,10 @@ export function createDeck({
     value: 0,
     defaultValue: 0,
     format: formatTempo,
-    onInput: applyTempo,
+    onInput: (percent) => {
+      autoSyncPending = false; // the DJ's own tempo wins over auto-sync
+      applyTempo(percent);
+    },
   });
   const tempoHead = document.createElement('div');
   tempoHead.className = 'dojo-deck-tempo-head';
@@ -287,18 +295,22 @@ export function createDeck({
   const syncButton = createButton({
     label: 'Sync',
     tool: 'tempo',
-    onPress: () => {
-      const own = bpm;
-      const other = peer?.getBpm() ?? null;
-      if (!own || !other || !peer) return;
-      const args = [own, other, peer.getTempoPercent()] as const;
-      const target = Math.round(syncTempoPercent(...args) * 10) / 10;
-      tempo.setValue(target);
-      applyTempo(target);
-      tooFar = Math.abs(rawSyncPercent(...args)) > MAX_TEMPO_PERCENT;
-      renderSync();
-    },
+    onPress: () => syncToPeer(),
   });
+
+  /** Matches this deck's tempo to the other deck's; false when either has no BPM. */
+  function syncToPeer(): boolean {
+    const own = bpm;
+    const other = peer?.getBpm() ?? null;
+    if (!own || !other || !peer) return false;
+    const args = [own, other, peer.getTempoPercent()] as const;
+    const target = Math.round(syncTempoPercent(...args) * 10) / 10;
+    tempo.setValue(target);
+    applyTempo(target);
+    tooFar = Math.abs(rawSyncPercent(...args)) > MAX_TEMPO_PERCENT;
+    renderSync();
+    return true;
+  }
   syncButton.el.setAttribute('aria-label', `Sync deck ${id} to the other deck`);
   syncButton.el.classList.add('is-ghost');
   const target = text('span', 'dojo-deck-sync-target', `→ ${id === 'A' ? 'B' : 'A'}`);
@@ -347,6 +359,7 @@ export function createDeck({
     bpm = null;
     musicKey = null;
     tooFar = false;
+    autoSyncPending = !!buffer;
     renderSync();
     notify();
     if (!buffer) return;
@@ -354,7 +367,10 @@ export function createDeck({
       .then((found) => {
         if (bpmFor !== buffer) return; // a newer track replaced it
         bpm = found;
-        renderSync();
+        // Auto-sync the new track to the other deck. No BPM on either side: tempo stays as it is.
+        const synced = autoSyncPending && syncToPeer();
+        autoSyncPending = false;
+        if (!synced) renderSync();
         notify();
         // The key after the BPM: Sync needs the BPM first.
         return analyseKey(buffer);

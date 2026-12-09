@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDeckPlayer, type Shifter } from './deck';
 
 // Mirrors soundtouchjs's PitchShifter: tempo is write-only (reading it gives undefined).
@@ -140,6 +140,17 @@ describe('deck player', () => {
     shifters[0].timePlayed = 30;
     ctx.currentTime = 2.3;
     expect(deck.getPosition()).toBe(30);
+  });
+
+  it('tells listeners when a paused deck sets a new cue', async () => {
+    const { deck } = setup();
+    await deck.load(audio);
+    deck.seek(42);
+    const heard = vi.fn();
+    deck.onChange(heard);
+    deck.setCue();
+    expect(deck.getCuePoint()).toBe(42);
+    expect(heard).toHaveBeenCalled();
   });
 
   it('set cue marks the playhead without playing or pausing', async () => {
