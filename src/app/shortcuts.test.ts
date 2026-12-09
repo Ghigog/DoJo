@@ -79,6 +79,8 @@ describe('resolveShortcut', () => {
         expect(resolveShortcut(key(arrow, { target }))).toBeNull();
       }
       expect(resolveShortcut(key('d', { target }))).toEqual({ type: 'crossfade', direction: 1 });
+      // A slider focused by a click doesn't keep the arrows.
+      expect(resolveShortcut(key('ArrowRight', { target }), false)).toEqual({ type: 'selectDeck', deck: 'B' });
     }
   });
 });
@@ -161,6 +163,27 @@ describe('createShortcuts', () => {
     expect(A.setActive).toHaveBeenLastCalledWith(true);
     expect(mixer.setActive).toHaveBeenLastCalledWith('A');
     expect(crossfader.setHeld).not.toHaveBeenCalled();
+  });
+
+  it('after clicking a knob, ← / → still pick the deck the EQ keys turn; after Tab they go to the knob', () => {
+    const knob = document.createElement('div');
+    knob.setAttribute('role', 'slider');
+    knob.tabIndex = 0;
+    document.body.append(knob);
+    const onKnob = (k: string) =>
+      knob.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    knob.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    onKnob('ArrowRight');
+    onKnob('i');
+    expect(mixer.channels.B.nudgeEq).toHaveBeenCalledWith('high', 1);
+    onKnob('ArrowLeft');
+    onKnob('u');
+    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('high', -1);
+    press('Tab');
+    mixer.setActive.mockClear();
+    onKnob('ArrowRight');
+    expect(mixer.setActive).not.toHaveBeenCalled();
+    knob.remove();
   });
 
   it('EQ and volume keys act on the selected deck; Shift kills or resets', () => {
