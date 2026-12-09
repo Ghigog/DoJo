@@ -38,11 +38,25 @@ export interface CratePick {
   track: AlbumTrack;
 }
 
-/** A row of a button's right-click menu: a choice (what the button points at) or a crate with a two-press Remove. */
+/**
+ * A row of a button's right-click menu: a choice (what the button points at), a crate with a
+ * two-press Remove, a heading, or a one-line field (paste a link). A field's `onSubmit` resolves
+ * to an error to show under it, or null to close the menu.
+ */
 export type CrateMenuItem =
   | { kind: 'choice'; label: string; checked?: boolean; disabled?: boolean; note?: string; onPress: () => void }
   | { kind: 'remove'; label: string; onPress: () => void }
-  | { kind: 'heading'; label: string };
+  | { kind: 'heading'; label: string }
+  | {
+      kind: 'field';
+      label: string;
+      placeholder?: string;
+      /** The submit button's text, e.g. "Set". */
+      submit: string;
+      /** Shown while `onSubmit` runs, e.g. "Reading the playlist…". */
+      busy?: string;
+      onSubmit: (text: string) => Promise<string | null> | string | null;
+    };
 
 export interface CrateMenu {
   title: string;
@@ -58,6 +72,8 @@ export interface CrateAction {
   title?: () => string;
   /** Tags only: hide the tag while this is true. Read again on every refresh. */
   hidden?: () => boolean;
+  /** Actions only: shown pressed while this is true (what the crate shows now). Read again on every refresh. */
+  active?: () => boolean;
 }
 
 export interface CrateOptions {
@@ -91,6 +107,8 @@ export interface Crate {
   refresh(): void;
   /** Shows a short note in the toast spot on paper (not the green "loaded" toast). */
   say(text: string): void;
+  /** Opens the crate (if needed) and the right-click menu of the action labelled `label`. */
+  openMenu(label: string): void;
   destroy(): void;
 }
 
@@ -106,7 +124,7 @@ interface Entry {
 }
 
 export const EMPTY_TITLE = 'No crate yet';
-export const EMPTY_TEXT = 'Add a folder of tracks to flick through.';
+export const EMPTY_TEXT = 'Pick your music with Local, Cloud or Stream below.';
 export const READING_CRATE_TEXT = 'Reading your crate…';
 export const loadedToast = (title: string, side: Side) => `${title} → deck ${side}`;
 
@@ -161,6 +179,8 @@ export function createCrate(options: CrateOptions): Crate {
   let armedId: string | null = null;
   /** The action whose menu is open, and the menu as built. */
   let menuFor: { index: number; button: HTMLElement; menu: CrateMenu } | null = null;
+  /** The open menu's field row, kept across re-renders so typing and focus survive them. */
+  let fieldRow: HTMLElement | null = null;
   const coverUrls = new Map<string, string>();
 
   // ---- Stage ----
@@ -520,6 +540,7 @@ export function createCrate(options: CrateOptions): Crate {
     }
 
     actions.forEach((a, i) => {
+      if (a.active) actionButtons[i].setAttribute('aria-pressed', String(a.active()));
       const t = a.title?.();
       if (t) actionButtons[i].title = t;
       else actionButtons[i].removeAttribute('title');
@@ -578,6 +599,10 @@ export function createCrate(options: CrateOptions): Crate {
         row.textContent = item.label;
         return row;
       }
+      if (item.kind === 'field') {
+        fieldRow ??= fieldRowFor(item);
+        return fieldRow;
+      }
       if (item.kind === 'choice') {
         row.classList.add('is-choice');
         const b = h('button', 'dojo-crate-list-choice');
@@ -630,11 +655,54 @@ export function createCrate(options: CrateOptions): Crate {
     if (focusedKey) listRows.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
   }
 
+  function fieldRowFor(item: Extract<CrateMenuItem, { kind: 'field' }>): HTMLElement {
+    const row = h('li', 'dojo-crate-list-row is-field');
+    const form = h('form', 'dojo-crate-list-form');
+    const input = h('input', 'dojo-crate-list-input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.dataset.key = 'field';
+    input.setAttribute('aria-label', item.label);
+    if (item.placeholder) input.placeholder = item.placeholder;
+    const go = h('button', 'dojo-crate-list-go', item.submit);
+    go.type = 'submit';
+    const message = h('p', 'dojo-crate-list-message');
+    message.setAttribute('role', 'status');
+    message.hidden = true;
+    form.append(input, go);
+    row.append(h('span', 'dojo-crate-list-label', item.label), form, message);
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (go.disabled || !input.value.trim()) return;
+      playBlip('press');
+      go.disabled = true;
+      message.hidden = !item.busy;
+      message.classList.remove('is-error');
+      message.textContent = item.busy ?? '';
+      void Promise.resolve()
+        .then(() => item.onSubmit(input.value.trim()))
+        .catch(() => 'Something went wrong. Try again.')
+        .then((error) => {
+          go.disabled = false;
+          if (row !== fieldRow) return; // the menu closed meanwhile
+          if (error === null) return setList(false);
+          message.hidden = false;
+          message.classList.add('is-error');
+          message.textContent = error;
+          input.focus({ preventScroll: true });
+          input.select();
+        });
+    });
+    return row;
+  }
+
   function openMenu(index: number, button: HTMLElement): void {
     const menu = actions[index].menu?.();
     if (!menu) return;
     setList(false);
     menuFor = { index, button, menu };
+    fieldRow = null;
     button.setAttribute('aria-expanded', 'true');
     button.setAttribute('aria-controls', crateList.id);
     renderList();
@@ -643,7 +711,7 @@ export function createCrate(options: CrateOptions): Crate {
     void crateList.offsetWidth; // restart the fade/lift
     crateList.classList.add('is-shown');
     playBlip('press');
-    listRows.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    listRows.querySelector<HTMLElement>('input, button:not(:disabled)')?.focus({ preventScroll: true });
   }
 
   function setList(open: boolean): void {
@@ -653,6 +721,7 @@ export function createCrate(options: CrateOptions): Crate {
     crateList.hidden = true;
     menuFor?.button.setAttribute('aria-expanded', 'false');
     menuFor = null;
+    fieldRow = null;
   }
 
   // ---- Layout ----
@@ -861,6 +930,8 @@ export function createCrate(options: CrateOptions): Crate {
   // ---- Keyboard ----
   el.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented) return;
+    // Typing in a menu's field (a pasted link) is not flipping through the crate.
+    if (ev.target instanceof HTMLInputElement && ev.key !== 'Escape') return;
     const onTape = ev.target instanceof HTMLElement && ev.target.classList.contains('dojo-crate-tape');
     if (ev.key === 'Escape' && !crateList.hidden) {
       ev.preventDefault();
@@ -982,6 +1053,12 @@ export function createCrate(options: CrateOptions): Crate {
     },
     refresh: render,
     say: (text) => showToast(text, 'note'),
+    openMenu(label) {
+      const i = actions.findIndex((a) => a.label === label);
+      if (i < 0 || !actions[i].menu) return;
+      if (!opened) open();
+      openMenu(i, actionButtons[i]);
+    },
     destroy() {
       close();
       for (const u of unsubscribes) u();

@@ -346,6 +346,67 @@ describe('createCrate', () => {
       press(cloud);
       expect(crate.el.querySelector<HTMLElement>('.dojo-crate-list')!.hidden).toBe(true);
     });
+
+    function withField(onSubmit: (text: string) => Promise<string | null>) {
+      const ctx = setup({
+        actions: [
+          {
+            label: 'Stream',
+            onPress: vi.fn(),
+            active: () => true,
+            menu: () => ({
+              title: 'Stream opens',
+              items: [{ kind: 'field', label: 'YouTube link', submit: 'Set', busy: 'Reading…', onSubmit }],
+            }),
+          },
+        ],
+      });
+      return ctx;
+    }
+    const submit = (crate: Crate, text: string) => {
+      const input = crate.el.querySelector<HTMLInputElement>('.dojo-crate-list-input')!;
+      input.value = text;
+      input.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+      return input;
+    };
+
+    it('openMenu opens the crate and the menu, focused on its link field; the action shows pressed', () => {
+      const { crate } = withField(vi.fn(async () => null));
+      crate.openMenu('Stream');
+      expect(crate.isOpen()).toBe(true);
+      expect(crate.el.querySelector<HTMLElement>('.dojo-crate-list')!.hidden).toBe(false);
+      expect(document.activeElement).toBe(crate.el.querySelector('.dojo-crate-list-input'));
+      expect(buttonNamed(crate, 'Stream').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('a field shows the error it resolves to, and closes the menu on null', async () => {
+      let answer: string | null = 'Not a link';
+      const onSubmit = vi.fn(async () => answer);
+      const { crate } = withField(onSubmit);
+      crate.openMenu('Stream');
+      submit(crate, '  nope ');
+      expect(crate.el.querySelector('.dojo-crate-list-message')!.textContent).toBe('Reading…');
+      await vi.runAllTimersAsync();
+      expect(onSubmit).toHaveBeenCalledWith('nope');
+      expect(crate.el.querySelector('.dojo-crate-list-message')!.textContent).toBe('Not a link');
+      answer = null;
+      submit(crate, 'https://youtu.be/list');
+      await vi.runAllTimersAsync();
+      expect(crate.el.querySelector<HTMLElement>('.dojo-crate-list')!.hidden).toBe(true);
+    });
+
+    it('keeps what is typed when the crate re-renders, and typing does not flip the crate', () => {
+      const { crate } = withField(vi.fn(async () => null));
+      crate.openMenu('Stream');
+      const input = crate.el.querySelector<HTMLInputElement>('.dojo-crate-list-input')!;
+      input.value = 'half a li';
+      crate.refresh();
+      expect(crate.el.querySelector<HTMLInputElement>('.dojo-crate-list-input')).toBe(input);
+      expect(input.value).toBe('half a li');
+      const ev = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+      input.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+    });
   });
 
   it('offers tags above the crate', () => {

@@ -1,16 +1,21 @@
 /**
- * What each deck's crate holds: the library (local and cloud folders, together) or one stream
- * playlist on its own. Remembered per deck, so the crate reopens on what the DJ used last.
+ * What each deck's crate shows: the Local folder, the Cloud folder or the Stream playlist,
+ * one of each, picked with the crate's Local / Cloud / Stream buttons. Remembered per deck,
+ * so the crate reopens on what the DJ used last.
  */
-export type Shelf = 'library' | { playlist: string };
+export type Shelf = 'local' | 'cloud' | 'stream';
 export type Shelves = Record<'A' | 'B', Shelf>;
 
 export const SHELVES_KEY = 'dojo.shelves';
 
-const parseShelf = (raw: unknown): Shelf =>
-  raw && typeof raw === 'object' && typeof (raw as { playlist?: unknown }).playlist === 'string'
-    ? { playlist: (raw as { playlist: string }).playlist }
-    : 'library';
+const SHELVES: readonly Shelf[] = ['local', 'cloud', 'stream'];
+
+/** A stored shelf; the older 'library' / { playlist } shape reads as local / stream. */
+const parseShelf = (raw: unknown): Shelf => {
+  if (typeof raw === 'string' && (SHELVES as string[]).includes(raw)) return raw as Shelf;
+  if (raw && typeof raw === 'object' && typeof (raw as { playlist?: unknown }).playlist === 'string') return 'stream';
+  return 'local';
+};
 
 export function loadShelves(storage: Pick<Storage, 'getItem'> | undefined): Shelves {
   try {
@@ -18,7 +23,7 @@ export function loadShelves(storage: Pick<Storage, 'getItem'> | undefined): Shel
     const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     return { A: parseShelf(o.A), B: parseShelf(o.B) };
   } catch {
-    return { A: 'library', B: 'library' };
+    return { A: 'local', B: 'local' };
   }
 }
 
@@ -30,27 +35,12 @@ export function saveShelves(storage: Pick<Storage, 'setItem'> | undefined, shelv
   }
 }
 
-/**
- * The crates a shelf shows: its playlist alone, or every non-stream crate. A playlist that is
- * not there (not restored yet, or removed) shows the library instead.
- */
-export function shelfCrates<T extends { crate: { id: string } }>(
-  entries: T[],
-  shelf: Shelf,
-  isPlaylist: (entry: T) => boolean,
-): T[] {
-  if (shelf !== 'library') {
-    const own = entries.find((e) => e.crate.id === shelf.playlist && isPlaylist(e));
-    if (own) return [own];
-  }
-  return entries.filter((e) => !isPlaylist(e));
+/** The crate a shelf shows: the newest entry of that kind (there is normally just one), or none. */
+export function shelfCrate<T>(entries: T[], shelf: Shelf, kindOf: (entry: T) => Shelf): T | undefined {
+  return entries.filter((e) => kindOf(e) === shelf).at(-1);
 }
 
-/** True when the shelf shows a playlist that is present in `entries`. */
-export function onPlaylist<T extends { crate: { id: string } }>(
-  entries: T[],
-  shelf: Shelf,
-  isPlaylist: (entry: T) => boolean,
-): boolean {
-  return shelf !== 'library' && entries.some((e) => e.crate.id === shelf.playlist && isPlaylist(e));
+/** Entries of `shelf`'s kind other than the newest: the ones to drop so each button keeps one. */
+export function extraCrates<T>(entries: T[], shelf: Shelf, kindOf: (entry: T) => Shelf): T[] {
+  return entries.filter((e) => kindOf(e) === shelf).slice(0, -1);
 }

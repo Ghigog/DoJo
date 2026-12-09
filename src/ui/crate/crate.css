@@ -257,10 +257,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: 300px;
-  max-height: 440px;
+  width: 240px;
+  max-height: 320px;
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: var(--space-2);
   border: var(--line) solid var(--color-ink);
   background: var(--color-card);
   box-shadow: var(--shadow-md);
@@ -275,19 +275,19 @@
 }
 .dojo-crate-list-title {
   margin: 0;
-  font-size: var(--text-3);
+  font-size: var(--text-2);
   font-weight: 900;
   font-stretch: var(--stretch-title);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-.dojo-crate-list-rows { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.dojo-crate-list-rows { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .dojo-crate-list-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 var(--space-2);
   border: var(--line-thin) solid var(--color-ink);
   background: var(--color-card);
@@ -296,11 +296,11 @@
 .dojo-crate-list-name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-3);
+  font-size: var(--text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dojo-crate-list-remove { min-height: 44px; flex: none; }
+.dojo-crate-list-remove { min-height: 30px; padding-block: 0; flex: none; font-size: var(--text-1); }
 .dojo-crate-list-heading {
   margin-top: var(--space-1);
   font-size: var(--text-1);
@@ -315,12 +315,13 @@
   flex: 1;
   align-items: center;
   gap: var(--space-2);
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 var(--space-2);
   border: var(--line-thin) solid var(--color-ink);
   background: var(--color-card);
   color: var(--color-ink);
   font: inherit;
+  font-size: var(--text-2);
   text-align: left;
   cursor: pointer;
 }
@@ -329,6 +330,49 @@
 .dojo-crate-list-choice:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .dojo-crate-list-check { width: 1em; font-weight: 900; }
 .dojo-crate-list-note { margin-left: auto; font-size: var(--text-1); text-transform: uppercase; }
+.dojo-crate-list-row.is-field {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+.dojo-crate-list-label {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.dojo-crate-list-form { display: flex; gap: var(--space-1); min-width: 0; }
+.dojo-crate-list-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-2);
+}
+.dojo-crate-list-input:focus-visible,
+.dojo-crate-list-go:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.dojo-crate-list-go {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-tool-cue);
+  color: var(--color-on-cue);
+  font: inherit;
+  font-size: var(--text-1);
+  font-weight: 900;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.dojo-crate-list-go:disabled { cursor: progress; opacity: 0.6; }
+.dojo-crate-list-message { margin: 0; font-size: var(--text-1); color: var(--color-ink-soft); }
+.dojo-crate-list-message.is-error { color: var(--color-ink); font-weight: 800; }
+.dojo-crate-action[aria-pressed='true'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
 
 /* ---- The pulled sleeve ---- */
 .dojo-crate-sleeve {

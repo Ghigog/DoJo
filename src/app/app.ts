@@ -18,7 +18,7 @@ import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
 import { createCrate, type Crate, type CrateAction, type CrateMenuItem, type CratePick } from '../ui/crate/crate';
 import { loadButtonChoice, saveButtonChoice } from './source-buttons';
-import { loadShelves, onPlaylist, saveShelves, shelfCrates } from './shelves';
+import { extraCrates, loadShelves, saveShelves, shelfCrate, type Shelf } from './shelves';
 import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
 import { createArtistGenres } from '../library/genre-lookup/artist-genres';
 import { createMusicBrainzLookup } from '../library/genre-lookup/musicbrainz';
@@ -65,6 +65,7 @@ export function createApp(root: HTMLElement): void {
   // (scripts/youtube-helper.ts), written inline so `vite build` folds it to false and drops the YouTube code.
   const streams: SourceEntry[] = [];
   const youtube = import.meta.env.DEV && import.meta.env.VITE_FEATURE_YOUTUBE === '1';
+  const genresOn = import.meta.env.VITE_FEATURE_GENRES === '1';
   if (youtube) {
     streams.push({
       descriptor: YOUTUBE_DESCRIPTOR,
@@ -72,16 +73,10 @@ export function createApp(root: HTMLElement): void {
         open: () => createYouTubeSource({ fetch: (...args) => fetch(...args) }),
         parse: youtubeLinkPath,
         label: 'Video or playlist link',
-        hint: 'Paste a youtube.com or youtu.be link. A playlist gets its own crate, kept under Your playlists.',
+        hint: 'Paste a youtube.com or youtu.be link.',
         invalid: "That isn't a YouTube video or playlist link",
         useLabel: 'Use this playlist',
         autoUse: true,
-        savedLabel: 'Your playlists',
-        saved: () =>
-          registry
-            .list()
-            .filter((e) => e.folder?.sourceId === YOUTUBE_DESCRIPTOR.id)
-            .map((e) => ({ name: e.crate.name, open: (deckId) => showCrate(deckId, e.crate.id) })),
       },
     });
   }
@@ -97,8 +92,9 @@ export function createApp(root: HTMLElement): void {
   const choice = loadButtonChoice(storage, { cloud: live(sources), stream: live(streams) });
   const isStream = (sourceId: string) => streams.some((s) => s.descriptor.id === sourceId);
   type Entry = ReturnType<typeof registry.list>[number];
-  const isPlaylist = (e: Entry) => isStream(e.folder?.sourceId ?? '');
-  // Each deck's crate shows the library (local + cloud) or one playlist on its own, as last used.
+  /** Which button an entry belongs to: Local, Cloud or Stream. */
+  const kindOf = (e: Entry): Shelf => (e.kind === 'local' ? 'local' : isStream(e.folder?.sourceId ?? '') ? 'stream' : 'cloud');
+  // Each deck's crate shows its Local, Cloud or Stream crate, as last used.
   const shelves = loadShelves(storage);
   /** A ready source for an id: a link source as is, a cloud one with its stored credentials. */
   const sourceFor = (sourceId: string): MusicSource | null => {
@@ -128,31 +124,53 @@ export function createApp(root: HTMLElement): void {
     const files = folderInput.files ? (Array.from(folderInput.files) as PickedFile[]) : [];
     folderInput.value = '';
     if (!files.length) return;
-    shelves[folderFor] = 'library';
-    saveShelves(storage, shelves);
-    syncCrates();
-    if (!registry.addLocal(files)) {
+    const added = registry.addLocal(files);
+    if (!added) {
+      crates[folderFor].open();
       crates[folderFor].say('That folder has no MP3, WAV, OGG, FLAC or M4A files. Try another one.');
+      return;
     }
+    keepOnly(added);
+    showShelf(folderFor, 'local');
   });
 
-  const showCrate = (side: 'A' | 'B', crateId: string) => {
+  /** Restores remembered cloud crates once, keeping one per button. */
+  const start = () => {
     registry.start();
-    const entry = registry.get(crateId);
-    shelves[side] = entry && isPlaylist(entry) ? { playlist: crateId } : 'library';
+    for (const kind of ['cloud', 'stream'] as const) {
+      for (const e of extraCrates(registry.list(), kind, kindOf)) registry.remove(e.crate.id);
+    }
+  };
+  /** One crate per button: a new folder or playlist replaces the one before. */
+  const keepOnly = (entry: Entry) => {
+    for (const e of registry.list()) {
+      if (e !== entry && kindOf(e) === kindOf(entry)) registry.remove(e.crate.id);
+    }
+  };
+  const crateFor = (shelf: Shelf) => shelfCrate(registry.list(), shelf, kindOf);
+  /** Turns this deck's crate to a button's crate and opens it there. */
+  const showShelf = (side: 'A' | 'B', shelf: Shelf) => {
+    start();
+    shelves[side] = shelf;
     saveShelves(storage, shelves);
     syncCrates();
     crates[side === 'A' ? 'B' : 'A'].close();
-    crates[side].show(crateId, decks[side].el.querySelector<HTMLElement>('.dojo-deck-pick') ?? undefined);
+    const opener = decks[side].el.querySelector<HTMLElement>('.dojo-deck-pick') ?? undefined;
+    const entry = crateFor(shelf);
+    if (entry) crates[side].show(entry.crate.id, opener);
+    else crates[side].open(opener);
+    crates[side].refresh();
   };
   const sheetOptions = {
     store,
     onPickFolder(folder: { sourceId: string; path: string; name: string; deckId: 'A' | 'B' }) {
-      registry.start();
+      start();
       const added = registry.addCloud({ sourceId: folder.sourceId, path: folder.path, name: folder.name });
       // Crates are shared: the new one is on both decks; this deck opens on it.
-      if (added) showCrate(folder.deckId, added.crate.id);
-      else {
+      if (added) {
+        keepOnly(added);
+        showShelf(folder.deckId, kindOf(added));
+      } else {
         crates[folder.deckId].open();
         crates[folder.deckId].say('Connect to your cloud first, then pick the folder again.');
       }
@@ -168,9 +186,8 @@ export function createApp(root: HTMLElement): void {
     },
   };
   const cloudSheet = createSourceSheet({ sources, ...sheetOptions });
-  const streamSheet = createSourceSheet({ sources: streams, ...sheetOptions });
   const browse = (side: 'A' | 'B') => {
-    registry.start();
+    start();
     crates[side === 'A' ? 'B' : 'A'].close();
     crates[side].toggle(decks[side].el.querySelector<HTMLElement>('.dojo-deck-pick') ?? undefined);
   };
@@ -208,8 +225,9 @@ export function createApp(root: HTMLElement): void {
       );
     }
   };
-  // One index over every crate, browsed by genre whatever the folder layout.
-  const genres = createGenreBrowser({
+  // One index over every crate, browsed by genre whatever the folder layout. Behind a flag for now:
+  // `VITE_FEATURE_GENRES=1 npm run dev` brings back the Genres tag and the G key.
+  const genres = !genresOn ? null : createGenreBrowser({
     getSources: () => registry.list().map((e) => e.crate),
     getPeerBpm: (side) => playingBpm(side === 'A' ? deckB : deckA),
     getPeerKey: (side) => (side === 'A' ? deckB : deckA).getKey(),
@@ -220,103 +238,147 @@ export function createApp(root: HTMLElement): void {
       storage,
     }),
   });
-  /** Rows for a button's right-click menu: the sources it can open (one ticked), then its crates to remove. */
-  const menuFor = (
-    list: SourceEntry[],
-    current: () => string,
-    choose: (id: string) => void,
-    heading: string,
-    crateOf: (e: ReturnType<typeof registry.list>[number]) => boolean,
-  ): CrateMenuItem[] => {
-    const items: CrateMenuItem[] = list.map((s) => {
-      const isLive = !s.comingSoon && !!(s.create || s.link);
-      return {
+  /** Choice rows for the sources a button can open, only when there is more than one to choose from. */
+  const choiceRows = (list: SourceEntry[], current: string, choose: (id: string) => void): CrateMenuItem[] => {
+    const liveIds = live(list);
+    if (liveIds.length < 2) return [];
+    return list
+      .filter((s) => liveIds.includes(s.descriptor.id))
+      .map((s) => ({
         kind: 'choice',
         label: s.descriptor.displayName,
-        checked: isLive && s.descriptor.id === current(),
-        disabled: !isLive,
-        ...(isLive ? {} : { note: 'Soon' }),
+        checked: s.descriptor.id === current,
         onPress: () => choose(s.descriptor.id),
-      };
-    });
-    const own = registry.list().filter(crateOf);
-    if (own.length) items.push({ kind: 'heading', label: heading });
-    for (const e of own) items.push({ kind: 'remove', label: e.crate.name, onPress: () => registry.remove(e.crate.id) });
-    return items;
+      }));
+  };
+  /** The button's current crate, with a two-press Remove. */
+  const currentRow = (shelf: Shelf): CrateMenuItem[] => {
+    const entry = crateFor(shelf);
+    return entry ? [{ kind: 'remove', label: entry.crate.name, onPress: () => registry.remove(entry.crate.id) }] : [];
+  };
+  const refreshCrates = () => {
+    crates.A.refresh();
+    crates.B.refresh();
   };
   const nameOf = (list: SourceEntry[], id: string) => list.find((s) => s.descriptor.id === id)?.descriptor.displayName ?? '';
+  const pickLocal = (side: 'A' | 'B') => {
+    folderFor = side;
+    folderInput.click();
+  };
+  const pickCloud = (side: 'A' | 'B') => {
+    crates[side].close();
+    cloudSheet.open(side, choice.cloud);
+  };
+  /**
+   * A pasted Stream link: a playlist becomes the Stream crate (replacing the last one) and this
+   * deck shows it; a single video loads straight into the deck. Resolves to an error, or null.
+   */
+  const setStreamLink = async (side: 'A' | 'B', text: string): Promise<string | null> => {
+    const entry = streams.find((s) => s.descriptor.id === choice.stream);
+    const target = entry?.link?.parse(text);
+    if (!entry?.link || !target) return entry?.link?.invalid ?? "That link doesn't work here";
+    const source = entry.link.open();
+    let listing;
+    try {
+      listing = await source.list(target.path);
+    } catch (err) {
+      return err instanceof Error && err.message ? err.message : "Couldn't read that link. Try again.";
+    }
+    if (target.direct) {
+      const file = listing.files[0];
+      if (!file) return 'That video is not available.';
+      void decks[side].loadRemote(
+        file.name.replace(/\.[a-z0-9]{2,4}$/i, ''),
+        (onProgress, signal) => source.download(file.path, { onProgress, signal }),
+        source.descriptor.displayName,
+      );
+      crates[side].close();
+      return null;
+    }
+    start();
+    const added = registry.addCloud({ sourceId: entry.descriptor.id, path: target.path, name: listing.title ?? 'Playlist' });
+    if (!added) return "Couldn't open that playlist. Try again.";
+    keepOnly(added);
+    showShelf(side, 'stream');
+    return null;
+  };
   const actionsFor = (side: 'A' | 'B'): CrateAction[] => {
-    const add: CrateAction = {
-      label: 'Add',
-      title: () => 'Add a folder from this device. Right-click for your folders',
-      onPress: () => {
-        folderFor = side;
-        folderInput.click();
+    const local: CrateAction = {
+      label: 'Local',
+      title: () => {
+        const entry = crateFor('local');
+        return entry ? `Local: ${entry.crate.name}. Right-click to change` : 'Pick a folder on this device';
       },
+      active: () => shelves[side] === 'local',
+      onPress: () => (crateFor('local') ? showShelf(side, 'local') : pickLocal(side)),
       menu: () => ({
-        title: 'Folders on this device',
-        items: [
-          ...registry
-            .list()
-            .filter((e) => e.kind === 'local')
-            .map((e): CrateMenuItem => ({ kind: 'remove', label: e.crate.name, onPress: () => registry.remove(e.crate.id) })),
-          ...(registry.list().some((e) => e.kind === 'local')
-            ? []
-            : [{ kind: 'heading', label: 'None yet. Press Add to pick a folder.' } as CrateMenuItem]),
-        ],
+        title: 'Local opens',
+        items: [...currentRow('local'), { kind: 'choice', label: 'Choose a folder…', onPress: () => pickLocal(side) }],
       }),
     };
     const cloud: CrateAction = {
       label: 'Cloud',
-      title: () => `Cloud: ${nameOf(sources, choice.cloud)}. Right-click to change`,
+      title: () => {
+        const entry = crateFor('cloud');
+        return entry ? `Cloud: ${entry.crate.name}. Right-click to change` : `Pick a ${nameOf(sources, choice.cloud)} folder`;
+      },
+      active: () => shelves[side] === 'cloud',
       onPress: () => {
-        crates[side].close();
-        cloudSheet.open(side, choice.cloud);
+        start();
+        if (crateFor('cloud')) showShelf(side, 'cloud');
+        else pickCloud(side);
       },
       menu: () => ({
         title: 'Cloud opens',
-        items: menuFor(
-          sources,
-          () => choice.cloud,
-          (id) => {
+        items: [
+          ...choiceRows(sources, choice.cloud, (id) => {
             choice.cloud = id;
             saveButtonChoice(storage, choice);
-            crates.A.refresh();
-            crates.B.refresh();
-          },
-          'Your cloud crates',
-          (e) => e.kind === 'cloud' && !isStream(e.folder?.sourceId ?? ''),
-        ),
+            refreshCrates();
+          }),
+          ...currentRow('cloud'),
+          { kind: 'choice', label: 'Choose a folder…', onPress: () => pickCloud(side) },
+        ],
       }),
     };
     const stream: CrateAction = {
       label: 'Stream',
-      title: () => `Stream: ${nameOf(streams, choice.stream)}. Right-click to change`,
+      title: () => {
+        const entry = crateFor('stream');
+        return entry ? `Stream: ${entry.crate.name}. Right-click to change` : `Paste a ${nameOf(streams, choice.stream)} link`;
+      },
+      active: () => shelves[side] === 'stream',
       onPress: () => {
-        crates[side].close();
-        streamSheet.open(side, choice.stream);
+        start();
+        if (crateFor('stream')) showShelf(side, 'stream');
+        else crates[side].openMenu('Stream');
       },
       menu: () => ({
         title: 'Stream opens',
-        items: menuFor(
-          streams,
-          () => choice.stream,
-          (id) => {
+        items: [
+          ...choiceRows(streams, choice.stream, (id) => {
             choice.stream = id;
             saveButtonChoice(storage, choice);
-            crates.A.refresh();
-            crates.B.refresh();
+            refreshCrates();
+          }),
+          ...currentRow('stream'),
+          {
+            kind: 'field',
+            label: `${nameOf(streams, choice.stream)} link`,
+            placeholder: 'Paste a playlist link',
+            submit: 'Set',
+            busy: 'Reading the link…',
+            onSubmit: (text) => setStreamLink(side, text),
           },
-          'Your playlists',
-          (e) => isStream(e.folder?.sourceId ?? ''),
-        ),
+        ],
       }),
     };
     // No stream source in this build (YouTube is local-dev only): no Stream button.
-    return streams.length ? [add, cloud, stream] : [add, cloud];
+    return streams.length ? [local, cloud, stream] : [local, cloud];
   };
   const openGenres = (side: 'A' | 'B') => {
-    registry.start();
+    if (!genres) return;
+    start();
     crates.A.close();
     crates.B.close();
     genres.open(side);
@@ -329,42 +391,31 @@ export function createApp(root: HTMLElement): void {
       onLoad: (pick) => loadPick(side, pick),
       closeOnLoad: true,
       actions: actionsFor(side),
-      tags: [
-        {
-          label: 'Library',
-          title: () => 'Back to your folders',
-          hidden: () => !onPlaylist(registry.list(), shelves[side], isPlaylist),
-          onPress: () => {
-            shelves[side] = 'library';
-            saveShelves(storage, shelves);
-            syncCrates();
-          },
-        },
-        { label: 'Genres', onPress: () => openGenres(side) },
-      ],
+      tags: genres ? [{ label: 'Genres', onPress: () => openGenres(side) }] : [],
     });
   crates = { A: makeCrate('A'), B: makeCrate('B') };
   function syncCrates() {
-    const list = registry.list();
-    crates.A.setSources(shelfCrates(list, shelves.A, isPlaylist).map((e) => e.crate));
-    crates.B.setSources(shelfCrates(list, shelves.B, isPlaylist).map((e) => e.crate));
+    for (const side of ['A', 'B'] as const) {
+      const entry = crateFor(shelves[side]);
+      crates[side].setSources(entry ? [entry.crate] : []);
+    }
   }
   registry.subscribe(syncCrates);
-  registry.subscribe(() => genres.refresh());
+  registry.subscribe(() => genres?.refresh());
   // The chips compare with the other deck, so refresh when it changes BPM or tempo.
   deckB.onChange(() => crates.A.refresh());
   deckA.onChange(() => crates.B.refresh());
   // The Genres card's chips and 'Key fits' compare with the other deck too.
-  deckA.onChange(() => genres.refresh());
-  deckB.onChange(() => genres.refresh());
+  deckA.onChange(() => genres?.refresh());
+  deckB.onChange(() => genres?.refresh());
   const mixerPanel = createMixerPanel({ mixer });
 
-  const sheet = createShortcutSheet({ rows: SHORTCUTS });
+  const sheet = createShortcutSheet({ rows: genres ? SHORTCUTS : SHORTCUTS.filter((r) => !r.keys.includes('G')) });
   shortcuts = createShortcuts({
     decks: { A: deckA, B: deckB },
     crossfader: mixerPanel.crossfader,
     sheet,
-    onGenres: (side) => (genres.isOpen() ? genres.close() : openGenres(side)),
+    ...(genres ? { onGenres: (side: 'A' | 'B') => (genres.isOpen() ? genres.close() : openGenres(side)) } : {}),
   });
   shortcuts.install();
 
@@ -412,5 +463,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el, streamSheet.el, genres.el);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el, ...(genres ? [genres.el] : []));
 }
