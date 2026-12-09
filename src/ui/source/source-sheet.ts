@@ -106,6 +106,8 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
   let source: MusicSource | null = null;
   /** Bumped on every view change so stale async results are dropped. */
   let token = 0;
+  /** While the disconnect confirmation shows: goes back to the folder it was opened from. */
+  let returnFromConfirm: (() => void) | null = null;
 
   const deckName = () => `Deck ${deckId}`;
 
@@ -307,12 +309,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
 
     const up = barButton('Up', () => void browseTo(parentOf(path), false, true));
     up.setDisabled(path === rootPath || path === '/');
-    const disconnect = barButton('Disconnect', () => {
-      store.clearCredentials(s.descriptor.id);
-      store.saveLastBrowsed(s.descriptor.id, { mountId: '', path: '/' });
-      source = null;
-      showConnect();
-    });
+    const disconnect = barButton('Disconnect', () => showDisconnect(path));
     barActions.replaceChildren(up.el, disconnect.el);
     const segsForName = path.split('/').filter(Boolean);
     const folderName =
@@ -402,12 +399,48 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     focusFirst();
   }
 
+  // ---- Disconnect confirmation ----
+  /** Asks before forgetting the sign-in; Cancel, Back and Escape return to `returnPath`. */
+  function showDisconnect(returnPath: string): void {
+    const s = entry!;
+    const name = s.descriptor.displayName;
+    const back = () => void browseTo(returnPath, false, true);
+    setView('confirm', `Disconnect ${name}?`, [barButton('Back', back).el]);
+    returnFromConfirm = back;
+    body.append(
+      h(
+        'p',
+        'dojo-source-status',
+        `DoJo will forget your ${name} sign-in on this device. To browse ${name} again you'll need to enter your email and app password.`,
+      ),
+      h('p', 'dojo-source-hint', 'Tracks already loaded on the decks keep playing.'),
+    );
+    const confirmBtn = createButton({
+      label: 'Disconnect',
+      tool: 'crossfader',
+      onPress: () => {
+        returnFromConfirm = null;
+        store.clearCredentials(s.descriptor.id);
+        store.saveLastBrowsed(s.descriptor.id, { mountId: '', path: '/' });
+        source = null;
+        showConnect();
+      },
+    });
+    confirmBtn.el.setAttribute('aria-label', `Yes, disconnect ${name}`);
+    const cancel = createButton({ label: 'Cancel', tool: 'tempo', onPress: back });
+    const actions = h('div', 'dojo-source-formactions');
+    actions.append(cancel.el, confirmBtn.el);
+    body.append(actions);
+    cancel.el.focus();
+  }
+
   // ---- Keyboard & lifecycle ----
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       if (el.dataset.view === 'picker') close();
+      else if (el.dataset.view === 'confirm' && returnFromConfirm) returnFromConfirm();
       else showPicker();
       return;
     }

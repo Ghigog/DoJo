@@ -181,9 +181,37 @@ describe('browse', () => {
     await flush();
     expect(localStorage.getItem('dojo.cloud.koofr.credentials')).toBeTruthy();
     btn('Disconnect').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    // First press only asks: nothing is forgotten yet.
+    expect(q('.dojo-source').dataset.view).toBe('confirm');
+    expect(q('.dojo-source-title').textContent).toBe('Disconnect Koofr?');
+    expect(localStorage.getItem('dojo.cloud.koofr.credentials')).toBeTruthy();
+    expect(document.activeElement).toBe(btn('Cancel'));
+    btn('Disconnect').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
     expect(localStorage.getItem('dojo.cloud.koofr.credentials')).toBeNull();
     expect(sessionStorage.getItem('dojo.cloud.koofr.credentials')).toBeNull();
     expect(store.loadCredentials('koofr')).toBeNull();
     expect(q('.dojo-source').dataset.view).toBe('connect');
+  });
+
+  it('Cancel or Escape on the disconnect confirmation keeps the connection', async () => {
+    const { sheet } = mount();
+    sheet.open('A');
+    await connect();
+    expect(q('.dojo-source').dataset.view).toBe('browse');
+    const path = q('.dojo-source-crumbs').textContent;
+
+    btn('Disconnect').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    btn('Cancel').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    await flush();
+    expect(q('.dojo-source').dataset.view).toBe('browse');
+    expect(q('.dojo-source-crumbs').textContent).toBe(path);
+    expect(store.loadCredentials('koofr')).not.toBeNull();
+
+    btn('Disconnect').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    press(btn('Cancel'), 'Escape');
+    await flush();
+    expect(q('.dojo-source').dataset.view).toBe('browse');
+    expect(store.loadCredentials('koofr')).not.toBeNull();
+    expect(sheet.el.hidden).toBe(false);
   });
 });
