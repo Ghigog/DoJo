@@ -135,6 +135,35 @@ describe('genre browser', () => {
     expect(big.isOpen()).toBe(false);
   });
 
+  it("shows keys, marks those that mix with the other deck's, and filters by them", () => {
+    const keyed = createFakeGenreSource([
+      { ...track('k/1.mp3', 'Same', 'A', 'House', 120), musicKey: '8A' },
+      { ...track('k/2.mp3', 'Near', 'A', 'House', 121), musicKey: '9A' },
+      { ...track('k/3.mp3', 'Clash', 'A', 'House', 122), musicKey: '3B' },
+    ]);
+    let peerKey: string | null = null;
+    const browser = createGenreBrowser({
+      getSources: () => [keyed],
+      getPeerBpm: () => null,
+      getPeerKey: () => peerKey,
+      onLoad: vi.fn(),
+      storage: memoryStorage(),
+    });
+    document.body.append(browser.el);
+    browser.open('A');
+    const keyFits = browser.el.querySelector<HTMLButtonElement>('.dojo-genres-keyfit')!;
+    expect(keyFits.hidden).toBe(true);
+    expect([...browser.el.querySelectorAll<HTMLElement>('.dojo-genres-key')].map((k) => k.dataset.match ?? '')).toEqual(['', '', '']);
+    peerKey = '8A';
+    browser.refresh();
+    const marks = [...browser.el.querySelectorAll<HTMLElement>('.dojo-genres-key')].map((k) => `${k.textContent}:${k.dataset.match ?? ''}`);
+    expect(marks).toEqual(['8A:same', '9A:near', '3B:']);
+    expect(keyFits.hidden).toBe(false);
+    expect(keyFits.textContent).toBe('Key fits 8A');
+    keyFits.click();
+    expect(titles(browser.el)).toEqual(['Same', 'Near']);
+  });
+
   it('finds genres online for artists with untagged tracks, only when asked', async () => {
     const lookup = vi.fn(async (artist: string) => (artist === 'Lola Ferro' ? ['Disco'] : null));
     const artistGenres = createArtistGenres({ lookup, storage: memoryStorage(), sleep: async () => {} });

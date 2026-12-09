@@ -1,4 +1,5 @@
 import { FOLDER_ARTIST, UNKNOWN_ARTIST, VARIOUS_ARTISTS, shownTags, type Album, type AlbumTrack } from './albums';
+import { harmonicMatch } from '../audio/key/key';
 import { inReach, tempoChangeTo, type KnownBpm } from './bpm-chip';
 import { genreKey, NO_GENRE, NO_GENRE_KEY, splitGenres } from './genre';
 import type { CrateState } from './library';
@@ -35,6 +36,8 @@ export interface IndexedTrack {
   genreFrom: 'mine' | 'tags' | 'online' | 'none';
   bpm: KnownBpm;
   duration?: number;
+  /** Camelot key ("8A"), null when none was found, undefined until analysed. */
+  musicKey?: string | null;
   /** False while the file's tags are still to be read (its genre may yet turn up). */
   tagsRead: boolean;
   /** For loading through the crate's usual pick. */
@@ -60,6 +63,10 @@ export interface TrackQuery {
   peerBpm?: number | null;
   /** Only tracks the ±8% tempo slider can bring to `peerBpm`. */
   inReachOnly?: boolean;
+  /** The other deck's key (Camelot), for `keyFitsOnly`. */
+  peerKey?: string | null;
+  /** Only tracks whose key mixes with `peerKey` (same, ±1 or relative). */
+  keyFitsOnly?: boolean;
 }
 
 /** Album artists that are labels, not people. */
@@ -100,6 +107,7 @@ export function buildTrackIndex(sources: IndexSource[], options: IndexOptions = 
           genreKeys: genres.length ? genres.map(genreKey) : [NO_GENRE_KEY],
           genreFrom: mine ? 'mine' : tagged.length ? 'tags' : online.length ? 'online' : 'none',
           bpm: track.bpm,
+          ...(track.musicKey !== undefined ? { musicKey: track.musicKey } : {}),
           tagsRead: track.source.tags !== undefined,
           ...(track.duration !== undefined ? { duration: track.duration } : {}),
           albumRef: album,
@@ -153,8 +161,9 @@ export function queryTracks(tracks: IndexedTrack[], query: TrackQuery): IndexedT
   const hit = tracks.filter((t) => {
     if (query.genre !== null && !t.genreKeys.includes(query.genre)) return false;
     if (query.inReachOnly && peer !== null && !(usable(t.bpm) && inReach(t.bpm, peer))) return false;
+    if (query.keyFitsOnly && query.peerKey && !harmonicMatch(t.musicKey, query.peerKey)) return false;
     if (!words.length) return true;
-    const hay = fold(`${t.title} ${t.artist} ${t.album} ${t.genres.join(' ')}`);
+    const hay = fold(`${t.title} ${t.artist} ${t.album} ${t.genres.join(' ')} ${t.musicKey ?? ''}`);
     return words.every((w) => hay.includes(w));
   });
   const byName = (a: IndexedTrack, b: IndexedTrack) =>

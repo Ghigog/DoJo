@@ -169,6 +169,7 @@ export function createApp(root: HTMLElement): void {
   const genres = createGenreBrowser({
     getSources: () => registry.list().map((e) => e.crate),
     getPeerBpm: (side) => playingBpm(side === 'A' ? deckB : deckA),
+    getPeerKey: (side) => (side === 'A' ? deckB : deckA).getKey(),
     onLoad: (side, pick) => loadPick(side, { source: { id: pick.sourceId }, track: pick.track }),
     // Only on the DJ's tap: artist names go to MusicBrainz (allowed in the CSP in index.html).
     artistGenres: createArtistGenres({
@@ -236,6 +237,9 @@ export function createApp(root: HTMLElement): void {
   // The chips compare with the other deck, so refresh when it changes BPM or tempo.
   deckB.onChange(() => crates.A.refresh());
   deckA.onChange(() => crates.B.refresh());
+  // The Genres card's chips and 'Key fits' compare with the other deck too.
+  deckA.onChange(() => genres.refresh());
+  deckB.onChange(() => genres.refresh());
   const mixerPanel = createMixerPanel({ mixer });
 
   const sheet = createShortcutSheet({ rows: SHORTCUTS });

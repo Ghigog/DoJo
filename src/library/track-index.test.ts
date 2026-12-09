@@ -71,6 +71,25 @@ describe('track index', () => {
   });
 });
 
+describe('track index: keys', () => {
+  const keyed = source('k', 'Keys', [
+    t('a.mp3', { tags: { title: 'Same' }, bpm: 120, musicKey: '8A' }),
+    t('b.mp3', { tags: { title: 'Relative' }, bpm: 121, musicKey: '8B' }),
+    t('c.mp3', { tags: { title: 'Step' }, bpm: 122, musicKey: '9A' }),
+    t('d.mp3', { tags: { title: 'Clash' }, bpm: 123, musicKey: '3B' }),
+    t('e.mp3', { tags: { title: 'Unknown' }, bpm: 124 }),
+  ]);
+  const index = buildTrackIndex([keyed]);
+
+  it('keeps only keys that mix with the other deck, and searches by key', () => {
+    const fits = queryTracks(index, { genre: null, text: '', sort: 'bpm', peerKey: '8A', keyFitsOnly: true });
+    expect(fits.map((x) => x.title)).toEqual(['Same', 'Relative', 'Step']);
+    expect(queryTracks(index, { genre: null, text: '', sort: 'bpm', keyFitsOnly: true })).toHaveLength(5); // no peer key: no filter
+    expect(queryTracks(index, { genre: null, text: '3b', sort: 'bpm' }).map((x) => x.title)).toEqual(['Clash']);
+    expect(index.find((x) => x.title === 'Unknown')!.musicKey).toBeUndefined();
+  });
+});
+
 describe('track index: online genres by artist', () => {
   it('fills in only tracks with neither a tagged nor a chosen genre', () => {
     const before = buildTrackIndex([koofr, local]);

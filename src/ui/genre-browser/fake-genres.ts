@@ -7,7 +7,9 @@ const GENRES = ['Deep House', 'Disco', 'Drum & Bass', 'Techno', 'deep house', 'D
 /** The crate demo's tracks with genres: by artist, spelt a few ways, some left untagged. Demo and test only. */
 export function fakeGenreTracks(): ScannedTrack[] {
   const artists = new Map<string, number>();
-  return fakeTracks().map((t) => {
+  const KEYS = ['8A', '9A', '8B', '3B', '11A', '7A', null];
+  return fakeTracks().map((track, i) => {
+    const t = { ...track, musicKey: KEYS[i % KEYS.length] };
     const artist = t.tags?.artist;
     if (!t.tags || !artist) return t;
     if (!artists.has(artist)) artists.set(artist, artists.size);

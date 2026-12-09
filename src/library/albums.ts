@@ -15,6 +15,8 @@ export interface ScannedTrack {
   bpm?: KnownBpm;
   /** Length in seconds, once the file has been decoded. */
   duration?: number;
+  /** Camelot key ("8A"): a code, null (none found) or undefined (not analysed yet). */
+  musicKey?: string | null;
   /** The DJ's own genre, which wins over the tags'. */
   genre?: string;
   /** What the source knew before the file was read (a video's artist and title); the file's tags win. */
@@ -35,6 +37,8 @@ export interface AlbumTrack {
   disc?: number;
   bpm: KnownBpm;
   duration?: number;
+  /** Camelot key, see ScannedTrack.musicKey. */
+  musicKey?: string | null;
   source: ScannedTrack;
 }
 
@@ -125,6 +129,7 @@ export function groupAlbums(scanned: ScannedTrack[], crateName: string): Album[]
         disc: t.tags?.disc,
         bpm: t.bpm,
         duration: t.duration,
+        ...(t.musicKey !== undefined ? { musicKey: t.musicKey } : {}),
         source: t.scanned,
       };
     });

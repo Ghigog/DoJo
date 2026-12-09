@@ -105,6 +105,25 @@ describe('createLibraryCrate', () => {
     expect(crate.state().albums[0].tracks[0].source.tags).toEqual({ genre: 'Disco' });
   });
 
+  it('finds a key with the BPM, and later for tracks analysed before keys existed', async () => {
+    const cache = createMemoryCache();
+    await cache.put('id:old.mp3', { bpm: 128, tags: null, tagsVersion: TAGS_VERSION });
+    const files = [fakeFile('new.mp3', { bpm: 120 }), fakeFile('old.mp3', { bpm: 128 }), fakeFile('bad.mp3')];
+    const provider: CrateProvider = { id: 'p', name: 'Crate', scan: async () => files };
+    const analyse = vi.fn(async () => 120);
+    const analyseKey = vi.fn(async () => '8A');
+    const decode = vi.fn(async (blob: Blob) => {
+      if ((JSON.parse(await blob.text()) as { bpm?: number }).bpm === undefined) throw new Error('bad audio');
+      return buffer(1);
+    });
+    const crate = createLibraryCrate(provider, { cache, decode, analyse, analyseKey, readTags: async () => null, notifyDelay: 0 });
+    await crate.idle();
+    const keys = Object.fromEntries(crate.state().albums.flatMap((a) => a.tracks).map((t) => [t.key, [t.bpm, t.musicKey]]));
+    expect(keys).toEqual({ 'new.mp3': [120, '8A'], 'old.mp3': [128, '8A'], 'bad.mp3': [null, null] });
+    expect(analyse).toHaveBeenCalledTimes(1); // the old track's BPM came from the cache
+    expect(await cache.get('id:old.mp3')).toMatchObject({ bpm: 128, musicKey: '8A' });
+  });
+
   it("passes a source's hint through to the tracks, without counting it as read tags", async () => {
     const file = { ...fakeFile('v.m4a', { bpm: 120 }), hint: { title: 'Night Shift', artist: 'Lola Ferro' } };
     const { crate, readTags } = setup([file]);

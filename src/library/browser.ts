@@ -1,4 +1,5 @@
 import { analyseBpm } from '../audio/beat/beat';
+import { analyseKey } from '../audio/key/key';
 import type { LibraryDeps } from './library';
 import { createIdbCache } from './track-cache';
 
@@ -10,5 +11,5 @@ export async function decodeBlob(blob: Blob): Promise<AudioBuffer> {
 
 /** The real dependencies: IndexedDB cache, offline decoding and the decks' own BPM detector. */
 export function browserLibraryDeps(): LibraryDeps {
-  return { cache: createIdbCache(), decode: decodeBlob, analyse: analyseBpm };
+  return { cache: createIdbCache(), decode: decodeBlob, analyse: analyseBpm, analyseKey };
 }

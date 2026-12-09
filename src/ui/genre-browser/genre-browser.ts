@@ -1,4 +1,5 @@
 import type { Album, AlbumTrack } from '../../library/albums';
+import { harmonicMatch } from '../../audio/key/key';
 import { trackChip } from '../../library/bpm-chip';
 import { NO_GENRE_KEY } from '../../library/genre';
 import type { LibraryCrate } from '../../library/library';
@@ -33,6 +34,8 @@ export interface GenreBrowserOptions {
   getSources: () => GenreSource[];
   /** The BPM of the deck that is *not* being loaded (tempo included), or null. */
   getPeerBpm: (side: DeckSide) => number | null;
+  /** The other deck's key (Camelot code), for the key chips and 'Key fits'. */
+  getPeerKey?: (side: DeckSide) => string | null;
   onLoad: (side: DeckSide, pick: GenrePick) => void;
   /** Online genres by artist for untagged tracks; offers 'Find genres online' when set. */
   artistGenres?: ArtistGenres;
@@ -87,7 +90,7 @@ function safeStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
  * everything by its artist. Folder layouts don't matter here.
  */
 export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
-  const { getSources, getPeerBpm, onLoad, artistGenres, storage = safeStorage() } = options;
+  const { getSources, getPeerBpm, getPeerKey = () => null, onLoad, artistGenres, storage = safeStorage() } = options;
   const uid = `dojo-genres-${browserCount++}`;
 
   let side: DeckSide = 'A';
@@ -97,6 +100,7 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   let genre: string | null = null;
   let sort: TrackSort = 'bpm';
   let inReachOnly = false;
+  let keyFitsOnly = false;
   let editing: string | null = null;
   let unsubscribes: (() => void)[] = [];
   let pending = false;
@@ -167,7 +171,16 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     renderTools();
     renderList();
   });
-  tools.append(search, sortGroup, reachButton);
+  const keyButton = h('button', 'dojo-genres-toggle dojo-genres-keyfit', 'Key fits');
+  keyButton.type = 'button';
+  keyButton.title = "Only tracks in a key that mixes with the other deck's (same, one step, or relative)";
+  keyButton.addEventListener('click', () => {
+    keyFitsOnly = !keyFitsOnly;
+    playBlip('press');
+    renderTools();
+    renderList();
+  });
+  tools.append(search, sortGroup, reachButton, keyButton);
 
   const chips = h('div', 'dojo-genres-chips');
   chips.setAttribute('role', 'toolbar');
@@ -283,6 +296,10 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     }
     reachButton.hidden = !peer;
     reachButton.setAttribute('aria-pressed', String(inReachOnly && !!peer));
+    const peerKey = getPeerKey(side);
+    keyButton.hidden = !peerKey;
+    keyButton.textContent = peerKey ? `Key fits ${peerKey}` : 'Key fits';
+    keyButton.setAttribute('aria-pressed', String(keyFitsOnly && !!peerKey));
   }
 
   function renderChips(): void {
@@ -335,6 +352,8 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
       sort: sort === 'nearest' && !peer ? 'bpm' : sort,
       peerBpm: peer,
       inReachOnly: inReachOnly && !!peer,
+      peerKey: getPeerKey(side),
+      keyFitsOnly: keyFitsOnly && !!getPeerKey(side),
     });
     const unread = index.filter((t) => !t.tagsRead).length;
     if (!sources.length) status.textContent = EMPTY_TEXT;
@@ -360,8 +379,19 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     const c = trackChip(t.bpm, peer);
     const chipEl = h('span', 'dojo-genres-bpm', c.text);
     chipEl.dataset.kind = c.kind;
-    load.append(text, chipEl);
-    load.setAttribute('aria-label', `Load ${t.title}${t.artist ? ` by ${t.artist}` : ''} into deck ${side}, ${c.label}`);
+    load.append(text);
+    if (t.musicKey) {
+      const match = harmonicMatch(t.musicKey, getPeerKey(side));
+      const keyEl = h('span', 'dojo-genres-key', t.musicKey);
+      if (match) keyEl.dataset.match = match;
+      keyEl.title = match === 'same' ? 'Same key as the other deck' : match === 'near' ? "Mixes with the other deck's key" : `Key ${t.musicKey}`;
+      load.append(keyEl);
+    }
+    load.append(chipEl);
+    load.setAttribute(
+      'aria-label',
+      `Load ${t.title}${t.artist ? ` by ${t.artist}` : ''} into deck ${side}, ${c.label}${t.musicKey ? `, key ${t.musicKey}` : ''}`,
+    );
     load.addEventListener('click', () => {
       playBlip('press');
       onLoad(side, { sourceId: t.sourceId, album: t.albumRef, track: t.trackRef });
@@ -478,6 +508,7 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     }
     editing = null;
     if (!getPeerBpm(side)) inReachOnly = false;
+    if (!getPeerKey(side)) keyFitsOnly = false;
     subscribeAll();
     rebuild();
     render();
