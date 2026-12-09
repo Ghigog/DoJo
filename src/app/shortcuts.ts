@@ -131,8 +131,13 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
-  /** The running crossfade: `level` taps strong, signed by direction (-1 toward A, 1 toward B). */
-  let fade: { level: number; lastSet: number } | null = null;
+  /**
+   * The running crossfade: `level` taps strong, signed by direction (-1 toward A, 1 toward B).
+   * `position` is the exact, unrounded fade position; the crossfader snaps to its 0.01 grid, so
+   * stepping from its rounded value would lose every frame's move smaller than half a step (a slow
+   * fade would never start). `lastSet` is what the crossfader read back, to spot a hand on it.
+   */
+  let fade: { level: number; position: number; lastSet: number } | null = null;
   let lastFrame = 0;
   let raf = 0;
 
@@ -163,10 +168,11 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
       return;
     }
     const direction = Math.sign(fade.level);
-    crossfader.setValue(crossfadeStep(fade.lastSet, direction, crossfadeSpeed(fade.level), now - lastFrame));
+    fade.position = crossfadeStep(fade.position, direction, crossfadeSpeed(fade.level), now - lastFrame);
+    crossfader.setValue(fade.position);
     fade.lastSet = crossfader.getValue();
     lastFrame = now;
-    if (fade.lastSet === direction) {
+    if (fade.position === direction) {
       stopFade();
       return;
     }
@@ -177,7 +183,8 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
   function crossfadeTap(direction: -1 | 1) {
     if (!fade) {
       if (crossfader.getValue() === direction) return;
-      fade = { level: direction, lastSet: crossfader.getValue() };
+      const start = crossfader.getValue();
+      fade = { level: direction, position: start, lastSet: start };
       lastFrame = performance.now();
       crossfader.setHeld(true);
       playBlip('press');
