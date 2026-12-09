@@ -24,6 +24,8 @@ export interface SourceFile {
   size: number;
   /** Shown instead of the size when set (a video's length). */
   detail?: string;
+  /** What the source already knows about the track (a video's artist and title); file tags win over it. */
+  tags?: { title?: string; artist?: string; genre?: string };
 }
 
 export interface Listing {

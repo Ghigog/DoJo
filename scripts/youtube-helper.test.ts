@@ -44,6 +44,14 @@ describe('pure helpers', () => {
     expect(isAllowedRequest('POST', { 'x-dojo-youtube': '1' })).toBe(false);
   });
 
+  it('keeps the artist and channel yt-dlp knows', () => {
+    const listing = listingFromInfo({
+      title: 'Mix',
+      entries: [{ id: 'aaaaaaaaaaa', title: 'Ok', duration: 10, channel: 'Lola Ferro - Topic', artist: ' ', creator: 'Lola Ferro' }],
+    });
+    expect(listing.entries).toEqual([{ id: 'aaaaaaaaaaa', title: 'Ok', duration: 10, artist: 'Lola Ferro', channel: 'Lola Ferro - Topic' }]);
+  });
+
   it('drops private, deleted and live entries from a playlist', () => {
     const listing = listingFromInfo({
       title: 'Mix',

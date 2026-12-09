@@ -7,6 +7,7 @@ import {
   listGenres,
   queryTracks,
   sameArtist,
+  sameCrate,
   type IndexedTrack,
   type TrackSort,
 } from '../../library/track-index';
@@ -355,6 +356,14 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
       const all = h('button', 'dojo-genres-action', `All ${peers.length} by ${t.artist}`);
       all.type = 'button';
       all.addEventListener('click', () => void save(peers, input.value.trim() || null));
+      form.append(all);
+    }
+    const crate = sameCrate(index, t);
+    if (crate.length > 1 && crate.length !== peers.length) {
+      const all = h('button', 'dojo-genres-action', `All ${crate.length} in ${t.sourceName}`);
+      all.type = 'button';
+      all.title = 'A playlist or folder that is all one genre';
+      all.addEventListener('click', () => void save(crate, input.value.trim() || null));
       form.append(all);
     }
     if (t.genreFrom === 'mine') {
