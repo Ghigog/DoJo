@@ -153,10 +153,12 @@ export function createDeckPlayer(
   }
 
   function unload() {
-    resetClock();
     scratching = false;
     voice = null;
+    // Stop first: pausing holds the old track's position in the clock, which a new track
+    // would then start from (mid-track). Clear the clock only after.
     setAudio(false);
+    resetClock();
     shifter = null;
     buffer = null;
     cue = initialCueState;
