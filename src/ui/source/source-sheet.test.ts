@@ -187,3 +187,95 @@ describe('browse', () => {
     expect(q('.dojo-source').dataset.view).toBe('connect');
   });
 });
+
+describe('link sources', () => {
+  const LINK_DESCRIPTOR = { id: 'tube', displayName: 'Tube', icon: 'tube', auth: 'none' as const };
+  function mountLink(opts: { down?: boolean } = {}) {
+    const onPick = vi.fn<(p: SourcePick) => void>();
+    const onPickFolder = vi.fn<(p: FolderPick) => void>();
+    const source = {
+      descriptor: LINK_DESCRIPTOR,
+      connect: async () => {
+        if (opts.down) throw new Error('Helper is down');
+      },
+      list: async (path: string) =>
+        path.startsWith('/playlist/')
+          ? {
+              title: 'Warm-up',
+              folders: [],
+              files: [
+                { name: 'Mr. Brightside.m4a', path: `${path}/aaaaaaaaaaa`, size: 0, detail: '3:42' },
+                { name: 'Two.m4a', path: `${path}/bbbbbbbbbbb`, size: 0, detail: '' },
+              ],
+            }
+          : { title: 'One', folders: [], files: [{ name: 'One.m4a', path: `${path}/ccccccccccc`, size: 0 }] },
+      download: async () => new Blob(),
+    };
+    const sheet = createSourceSheet({
+      store,
+      onPick,
+      onPickFolder,
+      sources: [
+        {
+          descriptor: LINK_DESCRIPTOR,
+          link: {
+            open: () => source,
+            parse: (t: string) =>
+              t.startsWith('pl:') ? { path: `/playlist/${t.slice(3)}`, direct: false } : t.startsWith('v:') ? { path: `/video/${t.slice(2)}`, direct: true } : null,
+            label: 'Link',
+            hint: 'Paste a link',
+            invalid: 'Not a link',
+            useLabel: 'Use this playlist',
+          },
+        },
+      ],
+    });
+    document.body.append(sheet.el);
+    return { sheet, onPick, onPickFolder };
+  }
+  const paste = async (text: string) => {
+    q('.dojo-source-input').setAttribute('value', '');
+    (q('.dojo-source-input') as HTMLInputElement).value = text;
+    press(q('.dojo-source-input'), 'Enter');
+    await flush();
+  };
+
+  it('opens straight to the link form with a source id, and browses a playlist by title', async () => {
+    const { sheet, onPickFolder } = mountLink();
+    sheet.open('B', 'tube');
+    await flush();
+    expect(sheet.el.dataset.view).toBe('link');
+    expect(btn('Open').disabled).toBe(false);
+    await paste('pl:PLwarm');
+    expect(names()).toEqual(['Mr. Brightside', 'Two']);
+    expect(q('.dojo-source-crumbs').textContent).toBe('Warm-up');
+    expect(btn('Disconnect')).toBeUndefined();
+    btn('Use this playlist').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(onPickFolder).toHaveBeenCalledWith({ sourceId: 'tube', path: '/playlist/PLwarm', name: 'Warm-up', deckId: 'B' });
+  });
+
+  it('loads a single video straight into the deck', async () => {
+    const { sheet, onPick } = mountLink();
+    sheet.open('A', 'tube');
+    await flush();
+    await paste('v:ccccccccccc');
+    expect(sheet.el.hidden).toBe(true);
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ name: 'One.m4a', path: '/video/ccccccccccc/ccccccccccc', deckId: 'A' }));
+  });
+
+  it('says when the text is not a link, and when the source is down', async () => {
+    const { sheet } = mountLink();
+    sheet.open('A', 'tube');
+    await flush();
+    await paste('hello');
+    expect(q('.dojo-source-message').textContent).toBe('Not a link');
+    sheet.close();
+    document.body.innerHTML = '';
+    const down = mountLink({ down: true });
+    down.sheet.open('A', 'tube');
+    await flush();
+    expect(q('.dojo-source-message').textContent).toBe('Helper is down');
+    expect(btn('Open').disabled).toBe(true);
+    expect(btn('Retry').hidden).toBe(false);
+  });
+});

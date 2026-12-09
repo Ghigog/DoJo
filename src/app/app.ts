@@ -3,6 +3,8 @@ import { createDeckPlayer } from '../audio/deck/deck';
 import { createMixer } from '../audio/mixer/mixer';
 import * as store from '../cloud/credentials';
 import { createKoofrSource, KOOFR_DESCRIPTOR } from '../cloud/koofr/koofr';
+import type { MusicSource } from '../cloud/source';
+import { createYouTubeSource, YOUTUBE_DESCRIPTOR, youtubeLinkPath } from '../cloud/youtube/youtube';
 import { createSourceSheet, type SourceEntry } from '../ui/source/source-sheet';
 import { createButton } from '../ui/controls';
 import { createCharacter } from '../ui/character/character';
@@ -54,6 +56,29 @@ export function createApp(root: HTMLElement): void {
     comingSoon('Dropbox'),
     comingSoon('OneDrive'),
   ];
+  // Private YouTube loading through the dev server's yt-dlp helper (scripts/youtube-helper.ts).
+  // Written inline so `vite build` folds it to false and drops the YouTube code from the site.
+  const youtube = import.meta.env.DEV && import.meta.env.VITE_FEATURE_YOUTUBE === '1';
+  if (youtube) {
+    sources.splice(1, 0, {
+      descriptor: YOUTUBE_DESCRIPTOR,
+      link: {
+        open: () => createYouTubeSource({ fetch: (...args) => fetch(...args) }),
+        parse: youtubeLinkPath,
+        label: 'Video or playlist link',
+        hint: 'Paste a youtube.com or youtu.be link. A playlist can become a crate.',
+        invalid: "That isn't a YouTube video or playlist link",
+        useLabel: 'Use this playlist',
+      },
+    });
+  }
+  /** A ready source for an id: a link source as is, a cloud one with its stored credentials. */
+  const sourceFor = (sourceId: string): MusicSource | null => {
+    const entry = sources.find((s) => s.descriptor.id === sourceId);
+    if (entry?.link) return entry.link.open();
+    const credentials = store.loadCredentials(sourceId);
+    return entry?.create && credentials ? entry.create(credentials) : null;
+  };
   // eslint-disable-next-line prefer-const
   let decks: Record<'A' | 'B', ReturnType<typeof createDeck>>;
   // eslint-disable-next-line prefer-const
@@ -62,11 +87,7 @@ export function createApp(root: HTMLElement): void {
   // Crates: local folders and cloud folders, read in the background (tags, BPM) and shared by both decks.
   const registry = createCrateRegistry({
     deps: browserLibraryDeps(),
-    connect(sourceId) {
-      const entry = sources.find((s) => s.descriptor.id === sourceId);
-      const credentials = store.loadCredentials(sourceId);
-      return entry?.create && credentials ? entry.create(credentials) : null;
-    },
+    connect: sourceFor,
   });
   const folderInput = document.createElement('input');
   folderInput.type = 'file';
@@ -93,14 +114,12 @@ export function createApp(root: HTMLElement): void {
       if (!added) crates[folder.deckId].say('Connect to your cloud first, then pick the folder again.');
     },
     onPick(pick) {
-      const entry = sources.find((s) => s.descriptor.id === pick.sourceId);
-      const credentials = store.loadCredentials(pick.sourceId);
-      if (!entry?.create || !credentials) return;
-      const source = entry.create(credentials);
+      const source = sourceFor(pick.sourceId);
+      if (!source) return;
       void decks[pick.deckId].loadRemote(
         pick.name,
         (onProgress, signal) => source.download(pick.path, { onProgress, signal }),
-        entry.descriptor.displayName,
+        source.descriptor.displayName,
       );
     },
   });
@@ -166,6 +185,17 @@ export function createApp(root: HTMLElement): void {
             cloudSheet.open(side);
           },
         },
+        ...(youtube
+          ? [
+              {
+                label: 'YouTube',
+                onPress: () => {
+                  crates[side].close();
+                  cloudSheet.open(side, YOUTUBE_DESCRIPTOR.id);
+                },
+              },
+            ]
+          : []),
       ],
     });
   crates = { A: makeCrate('A'), B: makeCrate('B') };
