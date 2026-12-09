@@ -67,6 +67,13 @@
   font-size: var(--text-3);
   line-height: var(--line-body);
 }
+.dojo-source-subhead {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-2);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
 .dojo-source-hint { color: var(--color-ink-soft); font-size: var(--text-2); }
 .dojo-source-message { min-height: 1.35em; font-weight: 700; }
 .dojo-source-message:not(:empty) { color: var(--color-bad); }

@@ -24,7 +24,7 @@ export function fakeCompilation(): ScannedTrack[] {
   }));
 }
 
-/** Four albums that all share one artist, so the crate skips the artist level. */
+/** Four albums that all share one artist. */
 export const singleArtistTracks = (): ScannedTrack[] =>
   fakeTracks()
     .filter((t) => t.tags?.artist === ARTISTS[0] || t.tags?.artist === ARTISTS[1])

@@ -22,6 +22,15 @@ export interface LinkEntry {
   invalid: string;
   /** "Use this folder" wording for a link's listing, e.g. "Use this playlist". */
   useLabel?: string;
+  /**
+   * A link to a folder (a playlist) becomes a crate straight away (`onPickFolder`), without
+   * the 'Use this' step. Needs `onPickFolder`.
+   */
+  autoUse?: boolean;
+  /** Folders already made crates from this source (shared by both decks), listed under the form. */
+  saved?: () => { name: string; open: (deckId: 'A' | 'B') => void }[];
+  /** Heading over `saved`, e.g. "Your playlists". */
+  savedLabel?: string;
 }
 
 /** One provider in the picker. Without `create` or `link` (or with `comingSoon`) it is shown disabled. */
@@ -376,6 +385,24 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     const actions = h('div', 'dojo-source-formactions');
     actions.append(openBtn.el, retry.el);
     body.append(form, message, actions);
+    const saved = link.saved?.() ?? [];
+    if (saved.length) {
+      body.append(h('h3', 'dojo-source-subhead', link.savedLabel ?? 'Saved'));
+      const list = h('ul', 'dojo-source-list');
+      for (const f of saved) {
+        const row = makeRow(f.name, 'dojo-source-folder', () => {
+          playBlip('press');
+          const id = deckId;
+          close();
+          f.open(id);
+        });
+        row.append(h('span', 'dojo-source-glyph', '▸'), h('span', 'dojo-source-name', f.name));
+        const li = h('li');
+        li.append(row);
+        list.append(li);
+      }
+      body.append(list);
+    }
     input.focus();
     if (!source) void check();
   }
@@ -469,6 +496,12 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     if (listing.title) {
       folderName = listing.title;
       crumbs.textContent = listing.title;
+    }
+    if (link?.autoUse && onPickFolder && !direct && path !== '/') {
+      const pick: FolderPick = { sourceId: s.descriptor.id, path, name: folderName, deckId };
+      close();
+      onPickFolder(pick);
+      return;
     }
     if (direct && listing.files.length === 1) {
       const f = listing.files[0];
