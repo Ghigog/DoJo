@@ -190,6 +190,25 @@ describe('deck player', () => {
     expect(deck.getPosition()).toBe(30);
   });
 
+  it('starts a newly loaded track at 0:00, even if the old one was playing mid-track', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    deck.seek(50);
+    deck.play();
+    deck.getPosition();
+    ctx.currentTime = 0.5;
+    shifters[0].timePlayed = 50.5 + lead(1);
+    expect(deck.getPosition()).toBeGreaterThan(50);
+    await deck.load(audio);
+    expect(deck.getPosition()).toBe(0);
+    deck.setCue();
+    expect(deck.getCuePoint()).toBe(0);
+    deck.play();
+    expect(deck.getPosition()).toBe(0);
+    ctx.currentTime = 0.6;
+    expect(deck.getPosition()).toBeCloseTo(0.1, 2);
+  });
+
   it('tells listeners when a paused deck sets a new cue', async () => {
     const { deck } = setup();
     await deck.load(audio);
@@ -223,8 +242,8 @@ describe('deck player', () => {
     deck.setTempo(8);
     expect(shifters[0].tempoSet).toBeCloseTo(1.08);
     expect(shifters[0].pitch).toBe(1);
-    deck.setTempo(20);
-    expect(shifters[0].tempoSet).toBeCloseTo(1.08);
+    deck.setTempo(30);
+    expect(shifters[0].tempoSet).toBeCloseTo(1.2);
     deck.setTempo(0);
     expect(shifters[0].tempoSet).toBe(1);
   });

@@ -14,8 +14,9 @@
   display: grid;
   place-items: center;
   flex: 0 0 clamp(48px, 9dvh, 72px);
-  background: var(--color-brand);
-  color: var(--color-ink);
+  /* Not selected: a quiet paper badge. The selected deck's badge turns red (see 'Active deck'). */
+  background: var(--color-ground);
+  color: var(--color-ink-soft);
   font-size: clamp(36px, 7dvh, 60px);
   line-height: 1;
 }
@@ -88,6 +89,14 @@
   cursor: pointer;
 }
 .dojo-deck-cue-time:hover, .dojo-deck-cue-time.is-pressed { text-decoration: underline; }
+
+/* Key hints (see key-hints.css) */
+.dojo-deck-title { position: relative; }
+.dojo-deck-title .dojo-key { position: absolute; right: 3px; bottom: 3px; }
+.dojo-deck-cue-spot { display: inline-flex; align-items: center; gap: var(--space-1); }
+.dojo-deck-nudge-keys { display: inline-flex; gap: var(--space-1); }
+[data-key-hints='off'] .dojo-deck-nudge-keys { display: none; }
+.dojo-deck-play, .dojo-deck-cue, .dojo-deck-sync .dojo-button { position: relative; }
 
 /* Empty, error and change-track zone */
 .dojo-deck-zone {
@@ -391,11 +400,11 @@
   .dojo-deck-sync-target { display: none; }
 }
 
-/* Active deck: the one the keyboard shortcuts act on. Its letter badge turns ink. */
+/* Active deck: the one the keyboard shortcuts act on. Only its letter badge is red. */
 .dojo-deck-title { transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 .dojo-deck[data-active] .dojo-deck-title {
-  background: var(--color-ink);
-  color: var(--color-on-ink);
+  background: var(--color-brand);
+  color: var(--color-ink);
 }
 
 /* From cloud, next to 'Choose a track' */

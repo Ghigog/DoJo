@@ -3,6 +3,7 @@ import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/b
 import { analyseKey as defaultAnalyseKey } from '../../audio/key/key';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { createButton, createSlider } from '../controls';
+import { keyCap } from '../key-hints/key-hints';
 import { playBlip } from '../ui-sounds';
 import { createDisc } from '../disc/disc';
 import { computePeaks } from '../waveform/peaks';
@@ -123,6 +124,8 @@ export function createDeck({
   const header = document.createElement('div');
   header.className = 'panel-bar dojo-deck-header';
   header.append(title, meta, bpmReadout);
+  // ← selects deck A, → deck B: shown on both badges, selected or not.
+  title.append(keyCap(id === 'A' ? '←' : '→', { always: true }));
 
   // Picker
   const input = document.createElement('input');
@@ -229,7 +232,10 @@ export function createDeck({
   cueTime.addEventListener('click', () => jumpToCue());
   const time = document.createElement('div');
   time.className = 'dojo-deck-time';
-  time.append(elapsed, cueTime, remaining);
+  const cueSpot = document.createElement('span');
+  cueSpot.className = 'dojo-deck-cue-spot';
+  cueSpot.append(cueTime, keyCap('X'));
+  time.append(elapsed, cueSpot, remaining);
 
   // Transport
   const play = createButton({
@@ -240,6 +246,7 @@ export function createDeck({
   });
   play.el.classList.add('dojo-deck-play', 'is-round');
   play.el.title = 'Play / pause (Space)';
+  play.el.append(keyCap('Space', { corner: true }));
   const cue = createButton({
     label: 'Cue',
     tool: 'cue',
@@ -250,6 +257,7 @@ export function createDeck({
   });
   cue.el.classList.add('dojo-deck-cue');
   cue.el.title = CUE_HELP;
+  cue.el.append(keyCap('S', { corner: true }));
 
   // Tempo
   const tempoReadout = text('output', 'dojo-deck-tempo-value', formatTempo(0));
@@ -268,8 +276,8 @@ export function createDeck({
     label: `Deck ${id} tempo`,
     orientation: 'horizontal',
     tool: 'tempo',
-    min: -8,
-    max: 8,
+    min: -MAX_TEMPO_PERCENT,
+    max: MAX_TEMPO_PERCENT,
     step: 0.1,
     ticks: 9,
     value: 0,
@@ -282,11 +290,15 @@ export function createDeck({
   });
   const tempoHead = document.createElement('div');
   tempoHead.className = 'dojo-deck-tempo-head';
-  tempoHead.append(tempoChip, tempoReadout);
+  // Hold , or . to nudge slower / faster.
+  const nudgeKeys = document.createElement('span');
+  nudgeKeys.className = 'dojo-deck-nudge-keys';
+  nudgeKeys.append(keyCap(','), keyCap('.'));
+  tempoHead.append(tempoChip, nudgeKeys, tempoReadout);
   const scale = document.createElement('div');
   scale.className = 'dojo-deck-tempo-scale';
   scale.setAttribute('aria-hidden', 'true');
-  for (const mark of ['−8', '0', '+8']) scale.append(text('span', '', mark));
+  for (const mark of [`−${MAX_TEMPO_PERCENT}`, '0', `+${MAX_TEMPO_PERCENT}`]) scale.append(text('span', '', mark));
   const tempoRow = document.createElement('div');
   tempoRow.className = 'dojo-deck-tempo';
   tempoRow.append(tempoHead, tempo.el, scale);
@@ -315,7 +327,7 @@ export function createDeck({
   syncButton.el.classList.add('is-ghost');
   const target = text('span', 'dojo-deck-sync-target', `→ ${id === 'A' ? 'B' : 'A'}`);
   target.setAttribute('aria-hidden', 'true');
-  syncButton.el.append(target);
+  syncButton.el.append(target, keyCap('T', { corner: true }));
   const syncNote = text('p', 'dojo-deck-sync-note', '');
   syncNote.setAttribute('role', 'status');
   const syncRow = document.createElement('div');

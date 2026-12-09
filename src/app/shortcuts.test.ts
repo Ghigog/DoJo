@@ -31,6 +31,8 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('?'))).toEqual({ type: 'sheet' });
     expect(resolveShortcut(key('g'))).toEqual({ type: 'genres' });
     expect(resolveShortcut(key('G'))).toEqual({ type: 'genres' });
+    expect(resolveShortcut(key('h'))).toEqual({ type: 'hints' });
+    expect(resolveShortcut(key('h', { repeat: true }))).toBeNull();
     expect(resolveShortcut(key('Escape'))).toEqual({ type: 'closeSheet' });
     expect(resolveShortcut(key('q'))).toBeNull();
   });
@@ -79,6 +81,8 @@ describe('resolveShortcut', () => {
         expect(resolveShortcut(key(arrow, { target }))).toBeNull();
       }
       expect(resolveShortcut(key('d', { target }))).toEqual({ type: 'crossfade', direction: 1 });
+      // A slider focused by a click doesn't keep the arrows.
+      expect(resolveShortcut(key('ArrowRight', { target }), false)).toEqual({ type: 'selectDeck', deck: 'B' });
     }
   });
 });
@@ -161,6 +165,47 @@ describe('createShortcuts', () => {
     expect(A.setActive).toHaveBeenLastCalledWith(true);
     expect(mixer.setActive).toHaveBeenLastCalledWith('A');
     expect(crossfader.setHeld).not.toHaveBeenCalled();
+  });
+
+  it('after clicking a knob, ← / → still pick the deck the EQ keys turn; after Tab they go to the knob', () => {
+    const knob = document.createElement('div');
+    knob.setAttribute('role', 'slider');
+    knob.tabIndex = 0;
+    document.body.append(knob);
+    const onKnob = (k: string) =>
+      knob.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const turned = vi.fn();
+    knob.addEventListener('keydown', turned);
+    knob.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    onKnob('ArrowRight');
+    onKnob('i');
+    expect(mixer.channels.B.nudgeEq).toHaveBeenCalledWith('high', 1);
+    onKnob('ArrowLeft');
+    onKnob('u');
+    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('high', -1);
+    // The knob itself never saw the arrows, only the letter keys.
+    expect(turned.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual(['i', 'u']);
+    press('Tab');
+    mixer.setActive.mockClear();
+    onKnob('ArrowRight');
+    expect(mixer.setActive).not.toHaveBeenCalled();
+    knob.remove();
+  });
+
+  it('the tempo slider never takes the arrows, even after Tab', () => {
+    const tempo = document.createElement('div');
+    tempo.className = 'dojo-deck-tempo';
+    const range = document.createElement('input');
+    range.type = 'range';
+    tempo.append(range);
+    document.body.append(tempo);
+    const moved = vi.fn();
+    range.addEventListener('keydown', moved);
+    press('Tab');
+    range.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(mixer.setActive).toHaveBeenLastCalledWith('B');
+    expect(moved).not.toHaveBeenCalled();
+    tempo.remove();
   });
 
   it('EQ and volume keys act on the selected deck; Shift kills or resets', () => {

@@ -1,10 +1,13 @@
 import { createKnob, createSlider, type RangeControl, type Tool } from '../controls';
 import type { DeckId, EqBand, Mixer } from '../../audio/mixer/mixer';
 import { playBlip } from '../ui-sounds';
+import { keyCap } from '../key-hints/key-hints';
 import './mixer-panel.css';
 
 export interface MixerPanelOptions {
   mixer: Mixer;
+  /** A press on a deck's channel strip selects that deck for the keyboard. */
+  onActivate?: (id: DeckId) => void;
 }
 
 export interface CrossfaderHandle {
@@ -68,7 +71,7 @@ function labelled(text: string, control: RangeControl, className: string): HTMLE
   return wrap;
 }
 
-export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
+export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): MixerPanel {
   const el = document.createElement('section');
   el.className = 'panel dojo-mixer';
   el.setAttribute('aria-label', 'Mixer');
@@ -106,7 +109,11 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
       });
       knob.el.title = `${label}: ${keys[0]} down, ${keys[1]} up · Shift+${keys[0]} kill, Shift+${keys[1]} Flat (selected deck)`;
       eq[band] = knob;
-      knobs.append(labelled(label, knob, 'dojo-mixer-item dojo-mixer-knob'));
+      const row = labelled(label, knob, 'dojo-mixer-item dojo-mixer-knob');
+      // Down key on the knob's left, up key on its right.
+      row.prepend(keyCap(keys[0]));
+      knob.el.after(keyCap(keys[1]));
+      knobs.append(row);
     }
 
     const volume = createSlider({
@@ -137,9 +144,17 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
         flash(volume, timers);
       },
     };
+    strip.addEventListener('pointerdown', () => onActivate?.(id));
     strips[id] = strip;
 
-    strip.append(title, knobs, labelled('Volume', volume, 'dojo-mixer-item dojo-mixer-volume'));
+    const volumeItem = labelled('Volume', volume, 'dojo-mixer-item dojo-mixer-volume');
+    // ↑ / ↓ beside the Volume caption, on its line, so the strip doesn't grow.
+    const volumeCaption = volumeItem.querySelector('.dojo-mixer-label')!;
+    const volumeLine = document.createElement('span');
+    volumeLine.className = 'dojo-mixer-keys';
+    volumeCaption.replaceWith(volumeLine);
+    volumeLine.append(keyCap('↑'), volumeCaption, keyCap('↓'));
+    strip.append(title, knobs, volumeItem);
     channels.append(strip);
   }
 
@@ -156,17 +171,30 @@ export function createMixerPanel({ mixer }: MixerPanelOptions): MixerPanel {
   caption.className = 'label dojo-mixer-label';
   caption.textContent = 'Crossfader';
   caption.setAttribute('aria-hidden', 'true');
+  const centreKey = document.createElement('span');
+  centreKey.className = 'dojo-mixer-keys dojo-mixer-cross-centre';
+  centreKey.append(keyCap('C'), document.createTextNode('centre'));
+  centreKey.setAttribute('aria-hidden', 'true');
+  const head = document.createElement('div');
+  head.className = 'dojo-mixer-cross-head';
+  head.append(caption, centreKey);
   const track = document.createElement('div');
   track.className = 'dojo-mixer-cross-track';
-  const end = (letter: string) => {
+  // Each end names its deck; with key hints on it shows the key that fades there instead (A / D).
+  const end = (letter: string, key: string) => {
     const node = document.createElement('span');
     node.className = 'dojo-mixer-cross-end';
-    node.textContent = letter;
     node.setAttribute('aria-hidden', 'true');
+    const deck = document.createElement('span');
+    deck.className = 'dojo-mixer-cross-letter';
+    deck.textContent = letter;
+    const cap = keyCap(key, { always: true });
+    cap.classList.add('dojo-mixer-cross-key');
+    node.append(deck, cap);
     return node;
   };
-  track.append(end('A'), crossfader.el, end('B'));
-  cross.append(caption, track);
+  track.append(end('A', 'A'), crossfader.el, end('B', 'D'));
+  cross.append(head, track);
 
   el.append(bar, channels, cross);
   const crossfade: CrossfaderHandle = {
