@@ -4,6 +4,7 @@ import { albumChip, trackChip, type Chip } from '../../library/bpm-chip';
 import type { CrateState, LibraryCrate } from '../../library/library';
 import { createButton } from '../controls';
 import { playBlip } from '../ui-sounds';
+import { keyCap } from '../key-hints/key-hints';
 import {
   CARD_WINDOW,
   CRATE_TOP,
@@ -72,6 +73,8 @@ export interface CrateAction {
   title?: () => string;
   /** Tags only: hide the tag while this is true. Read again on every refresh. */
   hidden?: () => boolean;
+  /** Tags only: the keyboard key that does the same, shown as a key hint. */
+  key?: string;
   /** Actions only: shown pressed while this is true (what the crate shows now). Read again on every refresh. */
   active?: () => boolean;
 }
@@ -205,6 +208,7 @@ export function createCrate(options: CrateOptions): Crate {
     const b = h('button', 'dojo-crate-tag', t.label);
     b.type = 'button';
     b.hidden = t.hidden?.() ?? false;
+    if (t.key) b.append(' ', keyCap(t.key));
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
       playBlip('press');

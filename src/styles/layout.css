@@ -62,6 +62,29 @@ body::before {
   text-transform: uppercase;
 }
 .app-sounds { padding: 0; width: 48px; }
+.app-tools { display: flex; align-items: center; gap: var(--space-3); }
+.app-hints { position: relative; padding: 0; width: 48px; }
+.app-hints[aria-pressed='false'] { background: var(--color-card); }
+/* The switch keeps its H cap while the hints are off: it is how they come back. */
+.app-hints .dojo-key { display: inline-grid; }
+.app-all-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  cursor: pointer;
+}
+.app-all-keys[hidden] { display: none; }
+.app-all-keys:hover { text-decoration: underline; }
+/* No keyboard on touch screens: no hint switch either. */
+@media (hover: none) and (pointer: coarse) {
+  .app-hints, .app-all-keys { display: none; }
+}
 /* The coach lives in the header band; its box is fixed by height so the bob never moves layout. */
 .app-coach {
   flex: 1 1 auto;
@@ -112,7 +135,7 @@ body::before {
   #app { gap: var(--space-2); }
   .app-header { padding-bottom: var(--space-1); align-items: center; }
   .app-coach { height: 40px; }
-  .app-sounds { min-height: 44px; }
+  .app-sounds, .app-hints { min-height: 44px; }
   .app-mark { padding: 0 12px 0 8px; }
   .app-stage {
     grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);

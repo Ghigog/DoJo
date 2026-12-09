@@ -31,6 +31,8 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('?'))).toEqual({ type: 'sheet' });
     expect(resolveShortcut(key('g'))).toEqual({ type: 'genres' });
     expect(resolveShortcut(key('G'))).toEqual({ type: 'genres' });
+    expect(resolveShortcut(key('h'))).toEqual({ type: 'hints' });
+    expect(resolveShortcut(key('h', { repeat: true }))).toBeNull();
     expect(resolveShortcut(key('Escape'))).toEqual({ type: 'closeSheet' });
     expect(resolveShortcut(key('q'))).toBeNull();
   });
