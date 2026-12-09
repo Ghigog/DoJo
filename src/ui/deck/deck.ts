@@ -56,7 +56,7 @@ export function formatTempo(percent: number): string {
 
 /** What Cue does, in plain words: the Cue button's tooltip. */
 export const CUE_HELP =
-  'Set cue (S): marks this spot as the cue point. It never plays or pauses.';
+  'Set cue (Q): marks this spot as the cue point. It never plays or pauses.';
 /** The cue readout's tooltip: clicking it jumps back to the cue point. */
 export const JUMP_HELP = 'Jump to cue (X): back to the cue point, still playing or paused.';
 
