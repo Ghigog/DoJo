@@ -57,6 +57,12 @@ export type ShifterFactory = (
 ) => Shifter;
 
 const BUFFER_SIZE = 4096;
+/** Average frames soundtouchjs reads ahead of its output (it tops its input up to 16384). */
+const INPUT_LEAD_FRAMES = 12000;
+/** How fast the smooth clock eases toward soundtouch's lumpy position. */
+const PULL_SECONDS = 4;
+/** A gap this big is a jump (end of track, a missed seek), not lumpiness: follow at once. */
+const SNAP_SECONDS = 1;
 
 const soundtouchFactory: ShifterFactory = (ctx, buffer, onEnd) =>
   new PitchShifter(ctx, buffer, BUFFER_SIZE, onEnd);
@@ -90,45 +96,51 @@ export function createDeckPlayer(
 
   const duration = () => buffer?.duration ?? 0;
   const shifterTempo = () => tempoRatio(tempoPercent) * (1 + nudgePercent / 100);
-  // timePlayed only moves once per BUFFER_SIZE samples; between updates we extrapolate
-  // from the audio clock so the disc, playhead and readout move smoothly.
-  let sample = Number.NaN;
-  let stamp = 0;
-  const resetStamp = () => {
-    sample = Number.NaN;
+  // timePlayed is the source position soundtouch has *read*, not what is heard: it jumps
+  // 16384 frames (~0.37 s) every 3 to 5 buffers, a few times a second. So the disc,
+  // playhead and readout follow a smooth clock instead: the audio clock times the tempo,
+  // anchored at play or seek, gently pulled toward timePlayed minus its average lead.
+  let anchor = Number.NaN; // position at anchorTime; while paused, the held position
+  let anchorTime = 0;
+  const resetClock = () => {
+    anchor = Number.NaN;
   };
+  const leadSeconds = () =>
+    (INPUT_LEAD_FRAMES + BUFFER_SIZE * shifterTempo()) / ctx.sampleRate;
   const position = () => {
     if (scratching) return scratchPosition;
     if (!shifter) return 0;
     const played = shifter.timePlayed;
-    if (!connected) {
-      resetStamp();
-      return played;
+    if (!connected) return Number.isNaN(anchor) ? played : anchor;
+    const now = ctx.currentTime;
+    if (Number.isNaN(anchor)) {
+      anchor = played;
+      anchorTime = now;
+      return Math.min(played, duration());
     }
-    if (played !== sample) {
-      sample = played;
-      stamp = ctx.currentTime;
-      return played;
-    }
-    // Not shifter.tempo: PitchShifter only has a setter, so reading it is undefined (NaN times).
-    const tempo = shifterTempo();
-    const ahead = Math.min(
-      Math.max(ctx.currentTime - stamp, 0) * tempo,
-      (BUFFER_SIZE / (buffer?.sampleRate ?? ctx.sampleRate)) * tempo,
-    );
-    return Math.min(played + ahead, duration());
+    const dt = Math.max(now - anchorTime, 0);
+    let next = anchor + dt * shifterTempo();
+    const target = Math.max(played - leadSeconds(), 0);
+    const error = target - next;
+    // Ease toward the target; a gap far bigger than soundtouch's lumps means it jumped.
+    next = Math.abs(error) > SNAP_SECONDS ? target : next + error * (1 - Math.exp(-dt / PULL_SECONDS));
+    anchor = Math.min(next, duration());
+    anchorTime = now;
+    return anchor;
   };
 
   function setAudio(on: boolean) {
-    resetStamp();
     if (!shifter || connected === on) return;
+    // Pausing holds where the disc is; playing again carries on from there.
+    if (!on) anchor = position();
+    else if (!Number.isNaN(anchor)) anchorTime = ctx.currentTime;
     if (on) shifter.connect(output);
     else shifter.disconnect();
     connected = on;
   }
 
   function seekTo(seconds: number) {
-    resetStamp();
+    resetClock();
     if (!shifter || duration() <= 0) return;
     const clamped = Math.min(Math.max(seconds, 0), duration());
     shifter.percentagePlayed = clamped / duration(); // setter takes a fraction
@@ -142,7 +154,7 @@ export function createDeckPlayer(
   }
 
   function unload() {
-    resetStamp();
+    resetClock();
     scratching = false;
     voice = null;
     setAudio(false);
@@ -198,21 +210,20 @@ export function createDeckPlayer(
     },
     seek: seekTo,
     setTempo(percent) {
+      position(); // settle the clock at the old tempo first
       tempoPercent = percent;
-      resetStamp();
       if (shifter) shifter.tempo = shifterTempo();
     },
     setNudge(percent) {
+      position();
       nudgePercent = percent;
-      resetStamp();
       if (shifter) shifter.tempo = shifterTempo();
     },
     scratch(deltaSeconds) {
       if (!shifter || !buffer) return;
-      resetStamp();
       if (!scratching) {
+        scratchPosition = position();
         scratching = true;
-        scratchPosition = shifter.timePlayed;
         resumeAfterScratch = connected;
         setAudio(false);
         voice = createVoice(ctx, buffer, output);
@@ -224,7 +235,6 @@ export function createDeckPlayer(
     endScratch() {
       if (!scratching) return;
       scratching = false;
-      resetStamp();
       seekTo(scratchPosition);
       if (resumeAfterScratch) setAudio(true);
     },

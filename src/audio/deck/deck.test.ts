@@ -56,22 +56,58 @@ const audio = new File([new Uint8Array([1])], 'a.wav');
 const text = new File([new Uint8Array([0])], 'a.txt');
 
 describe('deck player', () => {
-  it('extrapolates position between timePlayed updates, capped at one buffer', async () => {
+  // soundtouchjs reads ahead: timePlayed leads what is heard by (12000 + 4096 x tempo) frames.
+  const lead = (tempo: number) => (12000 + 4096 * tempo) / 48000;
+
+  it('moves smoothly with the audio clock while timePlayed stands still', async () => {
     const { deck, shifters, ctx } = setup();
     await deck.load(audio);
+    deck.seek(10);
     deck.play();
-    shifters[0].timePlayed = 10;
-    expect(deck.getPosition()).toBe(10); // stamps the update
-    ctx.currentTime = 0.04;
-    expect(deck.getPosition()).toBeCloseTo(10.04, 6);
-    deck.setTempo(8);
-    shifters[0].timePlayed = 11;
+    expect(deck.getPosition()).toBe(10); // anchors at the seek point
+    const seen: number[] = [];
+    for (let i = 1; i <= 30; i++) {
+      ctx.currentTime = i / 60; // half a second of 60 fps frames
+      // soundtouch's lumps: a 16384-frame jump every fourth 4096-frame buffer.
+      shifters[0].timePlayed = 10 + Math.ceil(i / 22) * (16384 / 48000);
+      seen.push(deck.getPosition());
+    }
+    for (let i = 1; i < seen.length; i++) {
+      const step = seen[i] - seen[i - 1];
+      expect(step).toBeGreaterThan(0.012); // every frame moves, about 1/60 s
+      expect(step).toBeLessThan(0.022);
+    }
+    expect(seen[seen.length - 1]).toBeCloseTo(10.5, 1);
+  });
+
+  it('eases toward what soundtouch has played, minus its read-ahead', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    deck.seek(10);
+    deck.play();
+    deck.getPosition();
+    for (let i = 1; i <= 60 * 30; i++) {
+      ctx.currentTime = i / 60;
+      shifters[0].timePlayed = 10 + i / 60 + lead(1) + 0.3; // drifted 0.3 s ahead
+      deck.getPosition();
+    }
+    expect(deck.getPosition()).toBeCloseTo(10 + 30 + 0.3, 2);
+  });
+
+  it('follows the tempo without a jump when it changes', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    deck.seek(10);
+    deck.play();
+    deck.getPosition();
     ctx.currentTime = 0.1;
-    expect(deck.getPosition()).toBe(11); // stamps the update
-    ctx.currentTime = 0.15;
-    expect(deck.getPosition()).toBeCloseTo(11 + 0.05 * shifters[0].tempoSet, 6); // audio clock x tempo
-    ctx.currentTime = 5;
-    expect(deck.getPosition()).toBeCloseTo(11 + (shifters[0].tempoSet * 4096) / 48000, 6);
+    shifters[0].timePlayed = 10.1 + lead(1);
+    const before = deck.getPosition();
+    deck.setTempo(8);
+    expect(deck.getPosition()).toBeCloseTo(before, 6);
+    ctx.currentTime = 0.2;
+    shifters[0].timePlayed = 10.1 + 0.1 * shifters[0].tempoSet + lead(shifters[0].tempoSet);
+    expect(deck.getPosition()).toBeCloseTo(before + 0.1 * shifters[0].tempoSet, 3);
   });
 
   it('never reports NaN while playing, though the shifter tempo cannot be read back', async () => {
@@ -82,22 +118,27 @@ describe('deck player', () => {
     deck.getPosition();
     ctx.currentTime = 0.02;
     expect(Number.isFinite(deck.getPosition())).toBe(true);
-    expect(deck.getPosition()).toBeCloseTo(10.02, 6);
   });
 
-  it('does not move while paused and reports the seek point after a seek', async () => {
+  it('holds still while paused, resumes from there, and reports the seek point after a seek', async () => {
     const { deck, shifters, ctx } = setup();
     await deck.load(audio);
+    deck.seek(10);
     deck.play();
-    shifters[0].timePlayed = 10;
     deck.getPosition();
     ctx.currentTime = 0.05;
+    shifters[0].timePlayed = 10.05 + lead(1);
     deck.pause();
-    ctx.currentTime = 0.2;
-    expect(deck.getPosition()).toBe(10);
+    const held = deck.getPosition();
+    expect(held).toBeCloseTo(10.05, 3);
+    ctx.currentTime = 2;
+    expect(deck.getPosition()).toBe(held);
     deck.play();
+    ctx.currentTime = 2.1;
+    expect(deck.getPosition()).toBeCloseTo(held + 0.1, 2);
     deck.seek(30);
-    ctx.currentTime = 0.3;
+    shifters[0].timePlayed = 30;
+    ctx.currentTime = 2.3;
     expect(deck.getPosition()).toBe(30);
   });
 
