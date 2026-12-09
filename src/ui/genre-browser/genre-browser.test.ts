@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeGenreSource } from './fake-genres';
 import { EMPTY_TEXT, PREFS_KEY, ROW_LIMIT, createGenreBrowser, type GenreBrowserOptions } from './genre-browser';
 import type { ScannedTrack } from '../../library/albums';
+import { createArtistGenres } from '../../library/genre-lookup/artist-genres';
 
 const track = (key: string, title: string, artist: string, genre: string | undefined, bpm: number | null | undefined): ScannedTrack => ({
   key,
@@ -132,5 +133,29 @@ describe('genre browser', () => {
     expect(big.el.querySelector('.dojo-genres-more')!.textContent).toMatch(`of ${ROW_LIMIT + 5}`);
     big.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(big.isOpen()).toBe(false);
+  });
+
+  it('finds genres online for artists with untagged tracks, only when asked', async () => {
+    const lookup = vi.fn(async (artist: string) => (artist === 'Lola Ferro' ? ['Disco'] : null));
+    const artistGenres = createArtistGenres({ lookup, storage: memoryStorage(), sleep: async () => {} });
+    const { browser } = setup({ artistGenres });
+    browser.open('A');
+    expect(lookup).not.toHaveBeenCalled();
+    const bar = browser.el.querySelector<HTMLElement>('.dojo-genres-lookup')!;
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toMatch('1 artist has tracks with no genre');
+    bar.querySelector<HTMLButtonElement>('.dojo-genres-lookup-go')!.click();
+    await vi.waitFor(() => expect(bar.textContent).toMatch('Found genres for 1 of 1 artist.'));
+    expect(lookup).toHaveBeenCalledWith('Lola Ferro', expect.anything());
+    expect(chipNames(browser.el)).toEqual(['All', 'Drum & Bass', 'Deep House', 'Disco']);
+    const tag = [...browser.el.querySelectorAll<HTMLElement>('.dojo-genres-tag')].find((t) => t.dataset.from === 'online')!;
+    expect(tag.textContent).toBe('Disco');
+    expect(bar.querySelector<HTMLElement>('.dojo-genres-lookup-go')!.hidden).toBe(true);
+  });
+
+  it('shows no lookup without an online source', () => {
+    const { browser } = setup();
+    browser.open('A');
+    expect(browser.el.querySelector<HTMLElement>('.dojo-genres-lookup')!.hidden).toBe(true);
   });
 });

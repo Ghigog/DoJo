@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupAlbums, type ScannedTrack } from './albums';
 import { NO_GENRE, NO_GENRE_KEY, genreKey } from './genre';
-import { buildTrackIndex, listGenres, queryTracks, sameArtist, type IndexSource } from './track-index';
+import { artistsWithoutGenre, buildTrackIndex, listGenres, queryTracks, sameArtist, type IndexSource } from './track-index';
 
 const t = (key: string, extra: Partial<ScannedTrack> = {}): ScannedTrack => {
   const parts = key.split('/');
@@ -68,5 +68,19 @@ describe('track index', () => {
   it('finds the same artist across crates', () => {
     const cafe = index.find((x) => x.title === 'Café')!;
     expect(sameArtist(index, cafe).map((x) => x.title).sort()).toEqual(['Café', 'Paper']);
+  });
+});
+
+describe('track index: online genres by artist', () => {
+  it('fills in only tracks with neither a tagged nor a chosen genre', () => {
+    const before = buildTrackIndex([koofr, local]);
+    expect(artistsWithoutGenre(before)).toEqual(['Kiko Brandt']); // Lola's tracks are all tagged
+    const index = buildTrackIndex([koofr, local], {
+      artistGenres: (a) => (a === 'Kiko Brandt' ? ['Drum and Bass'] : a === 'Lola Ferro' ? ['Disco'] : undefined),
+    });
+    expect(index.find((x) => x.title === 'Rinse')).toMatchObject({ genres: ['Drum and Bass'], genreFrom: 'online' });
+    expect(index.find((x) => x.title === 'Halfway')).toMatchObject({ genres: ['Drum and Bass'], genreFrom: 'tags' });
+    expect(index.find((x) => x.title === 'Paper')).toMatchObject({ genres: ['Disco'], genreFrom: 'mine' });
+    expect(artistsWithoutGenre(index)).toEqual([]);
   });
 });
