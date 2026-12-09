@@ -272,19 +272,9 @@ export function createDeck({
     format: formatTempo,
     onInput: applyTempo,
   });
-  const reset = createButton({
-    label: 'Reset',
-    tool: 'tempo',
-    onPress: () => {
-      tempo.setValue(0);
-      applyTempo(0);
-    },
-  });
-  reset.el.setAttribute('aria-label', `Reset deck ${id} tempo`);
-  reset.el.classList.add('is-ghost', 'dojo-deck-reset');
   const tempoHead = document.createElement('div');
   tempoHead.className = 'dojo-deck-tempo-head';
-  tempoHead.append(tempoChip, tempoReadout, reset.el);
+  tempoHead.append(tempoChip, tempoReadout);
   const scale = document.createElement('div');
   scale.className = 'dojo-deck-tempo-scale';
   scale.setAttribute('aria-hidden', 'true');
@@ -323,7 +313,7 @@ export function createDeck({
   const transport = document.createElement('div');
   transport.className = 'dojo-deck-transport';
   transport.append(play.el, cue.el);
-  tempoHead.insertBefore(syncRow, reset.el);
+  tempoHead.append(syncRow);
 
   const body = document.createElement('div');
   body.className = 'dojo-deck-body';

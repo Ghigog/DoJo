@@ -202,9 +202,10 @@ describe("deck", () => {
     expect(el.querySelector(".dojo-deck-tempo-value")!.textContent).toBe(
       "+8.0%",
     );
-    el.querySelector<HTMLButtonElement>(
-      '[aria-label="Reset deck A tempo"]',
-    )!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(el.querySelector(".dojo-deck-reset")).toBeNull();
+    slider.closest(".dojo-slider")!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
     expect(player.setTempo).toHaveBeenLastCalledWith(0);
     expect(slider.value).toBe("0");
     expect(el.querySelector(".dojo-deck-tempo-value")!.textContent).toBe(
@@ -252,9 +253,7 @@ describe("deck sync", () => {
     expect(sync.previousElementSibling).toBe(
       head.querySelector(".dojo-deck-tempo-value"),
     );
-    expect(sync.nextElementSibling).toBe(
-      head.querySelector(".dojo-deck-reset"),
-    );
+    expect(sync.nextElementSibling).toBeNull();
     expect(deckB.el.querySelector(".dojo-deck-transport .dojo-deck-sync")).toBeNull();
   });
 
@@ -289,7 +288,9 @@ describe("deck sync", () => {
     expect(readout.classList.contains("is-warn")).toBe(true);
     expect(readout.title).toBe(TOO_FAR_TEXT);
     expect(deckB.el.textContent).not.toContain(TOO_FAR_TEXT);
-    press(deckB.el.querySelector(".dojo-deck-reset") as HTMLButtonElement);
+    const slider = deckB.el.querySelector<HTMLInputElement>("input[type=range]")!;
+    slider.value = "0";
+    slider.dispatchEvent(new Event("input"));
     expect(readout.classList.contains("is-warn")).toBe(false);
   });
 });

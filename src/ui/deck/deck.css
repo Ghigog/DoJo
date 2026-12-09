@@ -210,16 +210,6 @@
   font-weight: 700;
 }
 .dojo-deck-tempo-value.is-warn { color: var(--color-bad); }
-.dojo-deck-reset {
-  min-height: 44px;
-  min-width: 0;
-  padding: 0 var(--space-2);
-  border-width: var(--line-thin);
-  font-family: var(--font-mono);
-  font-size: var(--text-1);
-  font-weight: 400;
-  font-stretch: 100%;
-}
 .dojo-deck-tempo-scale {
   display: flex;
   justify-content: space-between;
@@ -252,7 +242,7 @@
   .dojo-deck-tempo-scale,
   .dojo-deck-time,
   .dojo-deck-tempo-chip { display: none; }
-  /* Tempo readout + reset beside the slider instead of above it. */
+  /* Tempo readout and Sync beside the slider instead of above it. */
   .dojo-deck-tempo { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
   .dojo-deck-tempo .dojo-slider.is-horizontal { height: 44px; min-width: 0; }
   .dojo-deck-sync-note { margin: 0; font-size: var(--text-1); }
@@ -385,14 +375,13 @@
   .dojo-deck-actions .dojo-button { padding: 0 var(--space-1); }
   .dojo-deck-header { padding-right: 64px; }
   .dojo-deck-tempo {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-1) var(--space-2);
   }
   .dojo-deck-tempo-head { display: contents; }
   .dojo-deck-tempo-value { grid-column: 1; grid-row: 1; min-width: 0; text-align: start; font-size: var(--text-3); }
   .dojo-deck-tempo .dojo-deck-sync { grid-column: 2; grid-row: 1; justify-self: start; }
-  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1 / 3; grid-row: 2; }
-  .dojo-deck-reset { grid-column: 3; grid-row: 2; }
+  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1 / -1; grid-row: 2; }
   /* After a failed read there is nothing to play: the message takes the transport row's room. */
   .dojo-deck[data-state='error'] .dojo-deck-play,
   .dojo-deck[data-state='error'] .dojo-deck-cue,
