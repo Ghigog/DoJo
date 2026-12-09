@@ -1,4 +1,3 @@
-import { PitchShifter } from 'soundtouchjs';
 import {
   initialCueState,
   jumpToCue,
@@ -9,7 +8,15 @@ import {
   type CueState,
 } from './cue';
 import { createScratchVoice, type ScratchVoice, type ScratchVoiceFactory } from './scratch';
+import {
+  BUFFER_SIZE,
+  createSoundtouchShifter,
+  type Shifter,
+  type ShifterFactory,
+} from './shifter';
 import { tempoRatio } from './tempo';
+
+export type { Shifter, ShifterFactory } from './shifter';
 
 export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'error';
 
@@ -38,24 +45,6 @@ export interface DeckPlayer {
   onChange(listener: () => void): () => void;
 }
 
-/** The slice of PitchShifter the deck uses; lets tests inject a fake. */
-export interface Shifter {
-  /** Write-only on soundtouchjs's PitchShifter (no getter: reading it gives undefined). */
-  tempo: number;
-  pitch: number;
-  percentagePlayed: number;
-  readonly timePlayed: number;
-  connect(node: AudioNode): void;
-  disconnect(): void;
-}
-
-export type ShifterFactory = (
-  ctx: AudioContext,
-  buffer: AudioBuffer,
-  onEnd: () => void,
-) => Shifter;
-
-const BUFFER_SIZE = 4096;
 /** Average frames soundtouchjs reads ahead of its output (it tops its input up to 16384). */
 const INPUT_LEAD_FRAMES = 12000;
 /** How fast the smooth clock eases toward soundtouch's lumpy position. */
@@ -63,14 +52,25 @@ const PULL_SECONDS = 4;
 /** A gap this big is a jump (end of track, a missed seek), not lumpiness: follow at once. */
 const SNAP_SECONDS = 1;
 
-const soundtouchFactory: ShifterFactory = (ctx, buffer, onEnd) =>
-  new PitchShifter(ctx, buffer, BUFFER_SIZE, onEnd);
+/** Wheel or drag moves closer together than this are one gesture; the hand glides between them. */
+const MAX_SPREAD = 0.1;
+const MIN_SPREAD = 0.008;
+/** Spread for the first move of a scratch, before there is a gap to measure. */
+const FIRST_SPREAD = 0.03;
+/** Crossfades between the time-stretcher and the scratched record, in seconds. */
+const GRAB_FADE = 0.006;
+/** After letting go: the stretcher's block starts, then the crossfade back to it. */
+const HANDOFF_DELAY = 0.004;
+const HANDOFF_FADE = 0.015;
+/** A record let go on a paused deck coasts to its spot, then falls quiet. */
+const PAUSED_SETTLE = 0.12;
 
 export function createDeckPlayer(
   ctx: AudioContext,
   output: AudioNode,
-  createShifter: ShifterFactory = soundtouchFactory,
+  createShifter: ShifterFactory = createSoundtouchShifter,
   createVoice: ScratchVoiceFactory = createScratchVoice,
+  now: () => number = () => performance.now() / 1000,
 ): DeckPlayer {
   let state: DeckState = 'empty';
   let buffer: AudioBuffer | null = null;
@@ -80,10 +80,22 @@ export function createDeckPlayer(
   let tempoPercent = 0;
   let nudgePercent = 0;
   let loadId = 0;
+  // The time-stretcher plays through its own gain, so a scratch can crossfade with it.
+  const shifterGain = ctx.createGain();
+  shifterGain.connect(output);
+  // The record under the hand: one per deck, given each track as it loads.
   let voice: ScratchVoice | null = null;
+  // A hand is on the record (wheel or drag).
   let scratching = false;
-  let scratchPosition = 0;
+  // Where the hand is taking the record, and when it last moved.
+  let handTarget = 0;
+  let lastMoveAt = 0;
+  // Playing again after the scratch: the record is let go and the stretcher takes over.
   let resumeAfterScratch = false;
+  // Let go while playing; waiting for the stretcher's next block to take over.
+  let handingOff = false;
+  // Context time the stretcher took over; the record's position is shown until then.
+  let handoffAt = 0;
   const listeners = new Set<() => void>();
 
   const emit = () => listeners.forEach((l) => l());
@@ -106,8 +118,10 @@ export function createDeckPlayer(
   };
   const leadSeconds = () =>
     (INPUT_LEAD_FRAMES + BUFFER_SIZE * shifterTempo()) / ctx.sampleRate;
+  const voiceHasIt = () =>
+    voice !== null && (scratching || handingOff || ctx.currentTime < handoffAt);
   const position = () => {
-    if (scratching) return scratchPosition;
+    if (voiceHasIt()) return Math.min(Math.max(voice!.position(), 0), duration());
     if (!shifter) return 0;
     const played = shifter.timePlayed;
     if (!connected) return Number.isNaN(anchor) ? played : anchor;
@@ -133,7 +147,7 @@ export function createDeckPlayer(
     // Pausing holds where the disc is; playing again carries on from there.
     if (!on) anchor = position();
     else if (!Number.isNaN(anchor)) anchorTime = ctx.currentTime;
-    if (on) shifter.connect(output);
+    if (on) shifter.connect(shifterGain);
     else shifter.disconnect();
     connected = on;
   }
@@ -152,9 +166,56 @@ export function createDeckPlayer(
     setState(cue.transport === 'paused' ? 'ready' : 'playing');
   }
 
-  function unload() {
+  const fadeShifter = (to: number, from: number, length: number, fromValue = 1 - to) => {
+    const g = shifterGain.gain;
+    g.cancelScheduledValues(from);
+    g.setValueAtTime(fromValue, from);
+    g.linearRampToValueAtTime(to, from + length);
+  };
+
+  /** Take the hand off and silence the record at once (a button or seek overrides the scratch). */
+  function dropScratch() {
+    if (!voiceHasIt() || !voice) return;
+    const at = position();
+    const t = ctx.currentTime;
+    voice.release(0);
+    voice.fadeOut(t, GRAB_FADE);
     scratching = false;
-    voice = null;
+    handingOff = false;
+    handoffAt = 0;
+    if (shifter) {
+      shifter.beforeBlock = null;
+      shifter.silent = false;
+    }
+    fadeShifter(1, t, GRAB_FADE, shifterGain.gain.value);
+    seekTo(at);
+  }
+
+  /**
+   * Runs on the stretcher's audio callback after a let-go: seek it to where the record will
+   * be when this block is heard, and crossfade from the record to it, sample-aligned.
+   */
+  function handOff(playbackTime: number) {
+    if (!shifter || !voice || !handingOff) return;
+    const start = playbackTime + HANDOFF_DELAY;
+    const at = voice.positionAt(start);
+    if (at === null) return; // the audio thread has not let go yet: stay silent one more block
+    const rate = shifterTempo();
+    const from = Math.min(Math.max(at - rate * HANDOFF_DELAY, 0), duration());
+    resetClock();
+    shifter.startBlockAt(from);
+    shifter.silent = false;
+    shifter.beforeBlock = null;
+    handingOff = false;
+    handoffAt = start;
+    anchor = from;
+    anchorTime = playbackTime;
+    fadeShifter(1, start, HANDOFF_FADE);
+    voice.fadeOut(start, HANDOFF_FADE);
+  }
+
+  function unload() {
+    dropScratch();
     // Stop first: pausing holds the old track's position in the clock, which a new track
     // would then start from (mid-track). Clear the clock only after.
     setAudio(false);
@@ -183,6 +244,8 @@ export function createDeckPlayer(
         if (id !== loadId) return; // a newer load superseded this one
         buffer = decoded;
         shifter = createShifter(ctx, decoded, onEnd);
+        voice ??= createVoice(ctx, output);
+        voice.load(decoded);
         shifter.tempo = shifterTempo();
         shifter.pitch = 1;
         setState('ready');
@@ -194,11 +257,14 @@ export function createDeckPlayer(
     },
     play() {
       if (!isReady()) return;
+      dropScratch();
       if (duration() > 0 && position() >= duration()) seekTo(0);
       apply(pressPlay(cue));
     },
     pause() {
-      if (isReady()) apply(pressPause(cue));
+      if (!isReady()) return;
+      dropScratch();
+      apply(pressPause(cue));
     },
     setCue() {
       if (!isReady()) return;
@@ -206,37 +272,65 @@ export function createDeckPlayer(
       emit(); // the cue point moved even though play / pause did not
     },
     jumpToCue() {
-      if (isReady()) apply(jumpToCue(cue));
+      if (!isReady()) return;
+      dropScratch();
+      apply(jumpToCue(cue));
     },
-    seek: seekTo,
+    seek(seconds) {
+      dropScratch();
+      seekTo(seconds);
+    },
     setTempo(percent) {
       position(); // settle the clock at the old tempo first
       tempoPercent = percent;
       if (shifter) shifter.tempo = shifterTempo();
+      if (handingOff) voice?.release(shifterTempo());
     },
     setNudge(percent) {
       position();
       nudgePercent = percent;
       if (shifter) shifter.tempo = shifterTempo();
+      if (handingOff) voice?.release(shifterTempo());
     },
     scratch(deltaSeconds) {
-      if (!shifter || !buffer) return;
+      if (!shifter || !buffer || !voice) return;
+      const t = now();
       if (!scratching) {
-        scratchPosition = position();
+        // Grab the record where it is heard, even mid-handoff from the last scratch.
+        handTarget = position();
+        if (!voiceHasIt()) resumeAfterScratch = connected;
+        voice.grab(handTarget);
+        // Cut the stretcher at once (its queued blocks too) and hold it still.
+        fadeShifter(0, ctx.currentTime, GRAB_FADE, shifterGain.gain.value);
+        shifter.silent = true;
+        handingOff = false;
+        handoffAt = 0;
+        shifter.beforeBlock = null;
         scratching = true;
-        resumeAfterScratch = connected;
-        setAudio(false);
-        voice = createVoice(ctx, buffer, output);
+        lastMoveAt = Number.NaN;
       }
-      const from = scratchPosition;
-      scratchPosition = Math.min(Math.max(from + deltaSeconds, 0), duration());
-      voice?.move(from, scratchPosition);
+      const gap = t - lastMoveAt;
+      const spread = Number.isNaN(gap) ? FIRST_SPREAD : Math.min(Math.max(gap, MIN_SPREAD), MAX_SPREAD);
+      lastMoveAt = t;
+      handTarget = Math.min(Math.max(handTarget + deltaSeconds, 0), duration());
+      voice.move(handTarget, spread);
     },
     endScratch() {
-      if (!scratching) return;
+      if (!scratching || !voice || !shifter) return;
       scratching = false;
-      seekTo(scratchPosition);
-      if (resumeAfterScratch) setAudio(true);
+      if (resumeAfterScratch && connected) {
+        // The motor takes the record on at the deck's tempo at once; the stretcher picks
+        // up from it on its next block, so there is no gap.
+        voice.release(shifterTempo());
+        handingOff = true;
+        shifter.beforeBlock = handOff;
+      } else {
+        voice.release(0);
+        voice.fadeOut(ctx.currentTime + PAUSED_SETTLE, GRAB_FADE * 4);
+        shifter.silent = false;
+        fadeShifter(1, ctx.currentTime, GRAB_FADE, shifterGain.gain.value);
+        seekTo(handTarget);
+      }
     },
     getPosition: position,
     getDuration: duration,

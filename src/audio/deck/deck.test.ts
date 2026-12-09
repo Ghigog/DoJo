@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createDeckPlayer, type Shifter } from './deck';
+import type { ScratchVoice } from './scratch';
 
 // Mirrors soundtouchjs's PitchShifter: tempo is write-only (reading it gives undefined).
 class FakeShifter implements Shifter {
@@ -13,12 +14,17 @@ class FakeShifter implements Shifter {
   pitch = 1;
   timePlayed = 0;
   connected = false;
+  silent = false;
+  beforeBlock: ((playbackTime: number) => void) | null = null;
   constructor(readonly duration: number, readonly onEnd: () => void) {}
   set percentagePlayed(fraction: number) {
     this.timePlayed = fraction * this.duration;
   }
   get percentagePlayed() {
     return (100 * this.timePlayed) / this.duration;
+  }
+  startBlockAt(seconds: number) {
+    this.timePlayed = seconds;
   }
   connect() {
     this.connected = true;
@@ -28,17 +34,55 @@ class FakeShifter implements Shifter {
   }
 }
 
+const fakeParam = () => ({
+  value: 1,
+  cancelScheduledValues() {},
+  setValueAtTime() {},
+  linearRampToValueAtTime() {},
+});
+
+/** Stands in for the AudioWorklet record: follows the hand at once, the motor linearly. */
+function fakeVoice(ctx: { currentTime: number }) {
+  const log: string[] = [];
+  let pos = 0;
+  let rate: number | null = null;
+  let releasedAt = 0;
+  const voice: ScratchVoice = {
+    load: () => void log.push('load'),
+    grab(p) {
+      pos = p;
+      rate = null;
+      log.push(`grab ${p}`);
+    },
+    move(target, spread) {
+      pos = target;
+      log.push(`move ${target} ${spread}`);
+    },
+    release(r) {
+      rate = r;
+      releasedAt = ctx.currentTime;
+      log.push(`release ${r}`);
+    },
+    position: () => pos + (rate ?? 0) * (ctx.currentTime - releasedAt),
+    positionAt: (t) => (rate === null ? null : pos + rate * (t - releasedAt)),
+    fadeOut: (when) => void log.push(`fadeOut ${when}`),
+  };
+  return { voice, log };
+}
+
 function setup() {
   const shifters: FakeShifter[] = [];
   const ctx = {
     currentTime: 0,
     sampleRate: 48000,
+    createGain: () => ({ gain: fakeParam(), connect() {} }),
     decodeAudioData: async (data: ArrayBuffer) => {
       if (new Uint8Array(data)[0] !== 1) throw new Error('not audio');
       return { duration: 100, sampleRate: 48000 } as AudioBuffer;
     },
   } as unknown as AudioContext;
-  const moves: [number, number][] = [];
+  const { voice, log } = fakeVoice(ctx as unknown as { currentTime: number });
+  let clock = 0;
   const deck = createDeckPlayer(
     ctx,
     {} as AudioNode,
@@ -47,9 +91,13 @@ function setup() {
       shifters.push(s);
       return s;
     },
-    () => ({ move: (from, to) => void moves.push([from, to]) }),
+    () => voice,
+    () => clock,
   );
-  return { deck, shifters, moves, ctx: ctx as unknown as { currentTime: number } };
+  const tick = (seconds: number) => {
+    clock += seconds;
+  };
+  return { deck, shifters, log, tick, ctx: ctx as unknown as { currentTime: number } };
 }
 
 const audio = new File([new Uint8Array([1])], 'a.wav');
@@ -255,39 +303,96 @@ describe('deck player', () => {
     expect(shifters[0].tempoSet).toBe(1.02);
   });
 
-  it('scratching back while playing sounds a reversed grain and resumes from there', async () => {
-    const { deck, shifters, moves } = setup();
+  it('scratching while playing silences the stretcher and moves the record by hand', async () => {
+    const { deck, shifters, log } = setup();
     await deck.load(audio);
     deck.seek(30);
     deck.play();
     deck.scratch(-0.5);
-    expect(shifters[0].connected).toBe(false);
-    expect(moves).toEqual([[30, 29.5]]);
+    expect(shifters[0].silent).toBe(true);
+    expect(shifters[0].connected).toBe(true); // kept running, so it can take over at once
+    expect(log).toEqual(['load', 'grab 30', 'move 29.5 0.03']);
     expect(deck.getPosition()).toBe(29.5);
+  });
+
+  it('spreads each move over the gap since the last one, within limits', async () => {
+    const { deck, log, tick } = setup();
+    await deck.load(audio);
+    deck.seek(10);
+    deck.scratch(0.1);
+    tick(0.016);
+    deck.scratch(0.1);
+    tick(1);
+    deck.scratch(0.1);
+    tick(0.001);
+    deck.scratch(0.1);
+    const spreads = log.filter((l) => l.startsWith('move')).map((l) => Number(l.split(' ')[2]));
+    expect(spreads[0]).toBe(0.03);
+    expect(spreads[1]).toBeCloseTo(0.016);
+    expect(spreads[2]).toBe(0.1);
+    expect(spreads[3]).toBe(0.008);
+  });
+
+  it('lets go into the motor at once and hands over to the stretcher on its next block', async () => {
+    const { deck, shifters, log, ctx } = setup();
+    await deck.load(audio);
+    deck.setTempo(4);
+    deck.seek(30);
+    deck.play();
+    deck.scratch(-0.5);
     deck.endScratch();
-    expect(shifters[0].timePlayed).toBe(29.5);
-    expect(shifters[0].connected).toBe(true);
+    expect(log.at(-1)).toBe('release 1.04');
     expect(deck.state).toBe('playing');
+    // Until the stretcher's next block the record plays on at tempo.
+    ctx.currentTime = 0.05;
+    expect(deck.getPosition()).toBeCloseTo(29.5 + 0.05 * 1.04);
+    expect(shifters[0].silent).toBe(true);
+    // The next block will be heard at 0.1 s: start it where the record will be then.
+    shifters[0].beforeBlock!(0.1);
+    expect(shifters[0].silent).toBe(false);
+    expect(shifters[0].beforeBlock).toBeNull();
+    const heard = 29.5 + 0.1 * 1.04;
+    expect(shifters[0].timePlayed).toBeCloseTo(heard, 6);
+    expect(log.at(-1)).toBe('fadeOut 0.10400000000000001');
+    ctx.currentTime = 0.2;
+    shifters[0].timePlayed += 16384 / 48000; // soundtouch's first read-ahead
+    expect(deck.getPosition()).toBeCloseTo(heard + 0.1 * 1.04, 2);
   });
 
   it('scratching a paused deck moves the playhead and stays paused', async () => {
-    const { deck, shifters, moves } = setup();
+    const { deck, shifters, log } = setup();
     await deck.load(audio);
     deck.seek(10);
     deck.scratch(0.3);
     deck.endScratch();
-    expect(moves).toEqual([[10, 10.3]]);
+    expect(log).toContain('release 0');
     expect(deck.getPosition()).toBeCloseTo(10.3);
+    expect(shifters[0].timePlayed).toBeCloseTo(10.3);
     expect(shifters[0].connected).toBe(false);
+    expect(shifters[0].silent).toBe(false);
     expect(deck.state).toBe('ready');
   });
 
-  it('clamps the scratch position at 0 and never schedules a negative offset', async () => {
-    const { deck, moves } = setup();
+  it('pressing pause mid-scratch drops the record where it is', async () => {
+    const { deck, shifters } = setup();
+    await deck.load(audio);
+    deck.seek(20);
+    deck.play();
+    deck.scratch(1);
+    deck.pause();
+    expect(shifters[0].silent).toBe(false);
+    expect(shifters[0].connected).toBe(false);
+    expect(deck.getPosition()).toBeCloseTo(21);
+    deck.endScratch(); // the hand lifting later changes nothing
+    expect(deck.state).toBe('ready');
+  });
+
+  it('clamps the scratch position at 0', async () => {
+    const { deck, log } = setup();
     await deck.load(audio);
     deck.seek(0.2);
     deck.scratch(-1);
     expect(deck.getPosition()).toBe(0);
-    expect(moves).toEqual([[0.2, 0]]);
+    expect(log.at(-1)).toBe('move 0 0.03');
   });
 });

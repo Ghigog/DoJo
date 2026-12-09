@@ -1,20 +1,18 @@
 declare module 'soundtouchjs' {
-  export class PitchShifter {
-    constructor(
-      context: BaseAudioContext,
-      buffer: AudioBuffer,
-      bufferSize: number,
-      onEnd?: () => void,
-    );
-    readonly node: ScriptProcessorNode;
-    readonly duration: number;
-    readonly timePlayed: number;
-    /** Getter is 0–100 of the track; the setter takes a fraction 0–1. */
-    percentagePlayed: number;
+  export class SoundTouch {
     tempo: number;
     pitch: number;
     rate: number;
-    connect(toNode: AudioNode): void;
-    disconnect(): void;
+  }
+  export class WebAudioBufferSource {
+    constructor(buffer: AudioBuffer);
+  }
+  export class SimpleFilter {
+    constructor(source: WebAudioBufferSource, pipe: SoundTouch, onEnd?: () => void);
+    /** Read head in source frames; setting it clears what soundtouch had queued. */
+    sourcePosition: number;
+    /** Fills `target` with interleaved stereo; returns frames written (0 at the end). */
+    extract(target: Float32Array, numFrames: number): number;
+    onEnd(): void;
   }
 }

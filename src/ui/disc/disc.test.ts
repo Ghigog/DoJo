@@ -41,6 +41,28 @@ describe('disc', () => {
     expect(disc.el.classList.contains('is-dragging')).toBe(false);
   });
 
+  it('passes trackpad pixels on as they come, with no notch steps', () => {
+    const { disc, onScratch, wheel } = setup();
+    disc.setDisabled(false);
+    wheel(7);
+    wheel(3);
+    expect(onScratch).toHaveBeenCalledTimes(2);
+    expect(onScratch.mock.calls[0][0]).toBeCloseTo(0.0105);
+    expect(onScratch.mock.calls[1][0]).toBeCloseTo(0.0045);
+  });
+
+  it('lets go a few trackpad frames after the scrolling stops', () => {
+    const { disc, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    for (let i = 0; i < 10; i++) {
+      wheel(5);
+      vi.advanceTimersByTime(16);
+    }
+    expect(onScratchEnd).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(30);
+    expect(onScratchEnd).toHaveBeenCalledTimes(1);
+  });
+
   it('scrolls up backward and right forward', () => {
     const { disc, onScratch, wheel } = setup();
     disc.setDisabled(false);

@@ -14,6 +14,11 @@ export function wheelDirection({ invertedFromDevice, isMac }: { invertedFromDevi
   return (invertedFromDevice ?? isMac) ? -1 : 1;
 }
 
+/** One wheel event as fractional notches, positive = scrolled up; for smooth, unstepped input. */
+export function wheelNotches({ deltaY, deltaMode }: { deltaY: number; deltaMode: number }): number {
+  return -deltaY / (PER_NOTCH[deltaMode] ?? PER_NOTCH[0]) + 0;
+}
+
 export function createWheelAccumulator(pixelsPerNotch = PER_NOTCH[0]): WheelAccumulator {
   const perNotch = [pixelsPerNotch, PER_NOTCH[1], PER_NOTCH[2]];
   let pending = 0;

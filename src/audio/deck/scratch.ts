@@ -1,80 +1,131 @@
-/** One short grain of the scratch: which buffer, where to start, how fast. */
-export interface Grain {
-  reversed: boolean;
-  /** Offset into the forward or the reversed buffer, in seconds. */
-  offset: number;
-  rate: number;
-}
-
-export const GRAIN_SECONDS = 0.05;
-export const MIN_RATE = 0.05;
-export const MAX_RATE = 4;
-const FADE_SECONDS = 0.005;
+import processorUrl from './platter-processor.ts?worker&url';
+import { positionAfter } from './platter';
+import type { PlatterCommand, PlatterCommandBody, PlatterReport } from './platter-messages';
 
 /**
- * The grain that moves the record from `from` to `to` (seconds of track)
- * in `grainSeconds` of real time. Null when the record did not move.
+ * The record under the hand: plays the track at whatever speed and direction the hand
+ * turns it, continuously, from an AudioWorklet (see platter.ts).
  */
-export function grainFor(
-  from: number,
-  to: number,
-  grainSeconds: number,
-  duration: number,
-): Grain | null {
-  if (to === from || duration <= 0) return null;
-  const reversed = to < from;
-  const start = Math.min(Math.max(from, 0), duration);
-  const rate = Math.min(
-    Math.max(Math.abs(to - from) / grainSeconds, MIN_RATE),
-    MAX_RATE,
-  );
-  return { reversed, offset: reversed ? duration - start : start, rate };
-}
-
 export interface ScratchVoice {
-  move(from: number, to: number): void;
+  /** Hand the voice a newly loaded track. */
+  load(buffer: AudioBuffer): void;
+  /** Put a hand on the record at `position` seconds and start sounding it. */
+  grab(position: number): void;
+  /** Move the hand to `target` seconds of track, getting there in `spread` seconds. */
+  move(target: number, spread: number): void;
+  /** Let go: the motor turns the record at `rate` (1 = normal speed, 0 = stopped). */
+  release(rate: number): void;
+  /** Where the record is now, in seconds of track. */
+  position(): number;
+  /**
+   * Where the record will be at context time `time`, once the audio thread has taken the
+   * last release; null until then.
+   */
+  positionAt(time: number): number | null;
+  /** Fade out over [when, when + fade] (context time), then go quiet. */
+  fadeOut(when: number, fade: number): void;
 }
 
-export type ScratchVoiceFactory = (
-  ctx: AudioContext,
-  buffer: AudioBuffer,
-  output: AudioNode,
-) => ScratchVoice;
+export type ScratchVoiceFactory = (ctx: AudioContext, output: AudioNode) => ScratchVoice;
 
-function reversedCopy(ctx: AudioContext, buffer: AudioBuffer): AudioBuffer {
-  const copy = ctx.createBuffer(
-    buffer.numberOfChannels,
-    buffer.length,
-    buffer.sampleRate,
-  );
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    copy.copyToChannel(buffer.getChannelData(c).slice().reverse(), c);
+const FADE_IN_SECONDS = 0.005;
+
+const modules = new WeakMap<BaseAudioContext, Promise<void>>();
+function loadModule(ctx: AudioContext): Promise<void> {
+  let loading = modules.get(ctx);
+  if (!loading) {
+    loading = ctx.audioWorklet.addModule(processorUrl);
+    modules.set(ctx, loading);
   }
-  return copy;
+  return loading;
 }
 
-/** Plays grains of the buffer, forward or from a lazily built reversed copy. */
-export const createScratchVoice: ScratchVoiceFactory = (ctx, buffer, output) => {
-  let reversedBuffer: AudioBuffer | null = null;
+export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  gain.connect(output);
+  let node: AudioWorkletNode | null = null;
+  const queue: [PlatterCommand, Transferable[]][] = [];
+  let seq = 0;
+  let report: PlatterReport | null = null;
+  let grabSeq = 0;
+  let releaseSeq = Infinity;
+  let grabPosition = 0;
+  let stopTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const send = (body: PlatterCommandBody, transfer: Transferable[] = []) => {
+    const command = { ...body, seq: ++seq } as PlatterCommand;
+    if (node) node.port.postMessage(command, transfer);
+    else queue.push([command, transfer]);
+    return command.seq;
+  };
+
+  loadModule(ctx)
+    .then(() => {
+      node = new AudioWorkletNode(ctx, 'dojo-platter', {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+      });
+      node.port.onmessage = (e: MessageEvent<PlatterReport>) => {
+        report = e.data;
+      };
+      node.connect(gain);
+      for (const [command, transfer] of queue.splice(0)) node.port.postMessage(command, transfer);
+    })
+    .catch(() => {
+      // No AudioWorklet (very old browser): scratching moves the playhead silently.
+    });
+
+  /** The latest report, if it already reflects the grab. */
+  const current = () => (report && report.seq >= grabSeq && report.state ? report : null);
+
   return {
-    move(from, to) {
-      const grain = grainFor(from, to, GRAIN_SECONDS, buffer.duration);
-      if (!grain) return;
-      if (grain.reversed) reversedBuffer ??= reversedCopy(ctx, buffer);
-      const source = ctx.createBufferSource();
-      source.buffer = grain.reversed ? reversedBuffer : buffer;
-      source.playbackRate.value = grain.rate;
-      const gain = ctx.createGain();
-      const t = ctx.currentTime;
-      const end = t + GRAIN_SECONDS;
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(1, t + FADE_SECONDS);
-      gain.gain.setValueAtTime(1, end - FADE_SECONDS);
-      gain.gain.linearRampToValueAtTime(0, end);
-      source.connect(gain).connect(output);
-      source.onended = () => gain.disconnect();
-      source.start(t, grain.offset, GRAIN_SECONDS * grain.rate);
-      source.stop(end);
+    load(buffer) {
+      report = null;
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
+        buffer.getChannelData(c).slice(),
+      );
+      send({ type: 'load', channels }, channels.map((c) => c.buffer));
+    },
+    grab(position) {
+      clearTimeout(stopTimer);
+      stopTimer = undefined;
+      grabPosition = position;
+      releaseSeq = Infinity;
+      grabSeq = send({ type: 'grab', position });
+      const now = ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(1, now + FADE_IN_SECONDS);
+    },
+    move(target, spread) {
+      send({ type: 'move', target, spread });
+    },
+    release(rate) {
+      releaseSeq = send({ type: 'release', rate });
+    },
+    position() {
+      const r = current();
+      if (!r?.state) return grabPosition;
+      return positionAfter(r.state, ctx.currentTime - r.time, ctx.sampleRate);
+    },
+    positionAt(time) {
+      const r = current();
+      if (!r?.state || r.seq < releaseSeq || r.state.held) return null;
+      return positionAfter(r.state, time - r.time, ctx.sampleRate);
+    },
+    fadeOut(when, fade) {
+      const g = gain.gain;
+      g.cancelScheduledValues(when);
+      g.setValueAtTime(1, when);
+      g.linearRampToValueAtTime(0, when + fade);
+      clearTimeout(stopTimer);
+      const ms = Math.max(when + fade - ctx.currentTime, 0) * 1000 + 50;
+      stopTimer = setTimeout(() => {
+        stopTimer = undefined;
+        send({ type: 'stop' });
+      }, ms);
     },
   };
 };
