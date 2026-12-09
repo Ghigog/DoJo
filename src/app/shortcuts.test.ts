@@ -146,39 +146,47 @@ describe('createShortcuts', () => {
   it('a tap keeps fading on its own to the end, then clears the grabbed look', () => {
     press('a'); press('a', 'keyup');
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(true);
-    run(2000);
-    expect(value).toBeLessThan(-0.3);
-    expect(value).toBeGreaterThan(-0.7);
-    run(7000);
+    run(4000);
+    expect(value).toBeCloseTo(-0.5, 1);
+    run(13000);
     expect(value).toBe(-1);
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
     expect(queue).toHaveLength(0);
   });
 
-  it('a longer hold reaches a higher speed that is kept after release', () => {
+  it('each extra tap the same way doubles the speed', () => {
     value = 1;
     press('a');
-    run(600);
-    press('a', 'keyup');
+    run(1000);
+    const one = 1 - value;
+    press('a');
     const before = value;
-    run(300);
-    const firstWindow = before - value;
-    expect(firstWindow).toBeGreaterThan(0.25 * 0.3 * 2);
-    run(300);
-    expect(before - value - firstWindow).toBeCloseTo(firstWindow, 1);
+    run(1000);
+    expect(before - value).toBeCloseTo(2 * one, 2);
   });
 
-  it('the opposite key stops the fade in place and the next press fades the other way', () => {
-    press('a'); press('a', 'keyup');
+  it('holding a key does not speed it up', () => {
+    press('d');
+    run(4000);
+    expect(value).toBeCloseTo(0.5, 1);
+  });
+
+  it('the opposite key slows the fade, then stops it, then fades the other way', () => {
+    press('a'); press('a');
     run(1000);
-    press('ArrowRight'); press('ArrowRight', 'keyup');
+    press('ArrowRight');
+    let before = value;
+    run(1000);
+    expect(before - value).toBeCloseTo(0.125, 2);
+    press('d');
     const stopped = value;
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
     run(1000);
     expect(value).toBe(stopped);
     press('d');
+    before = value;
     run(1000);
-    expect(value).toBeGreaterThan(stopped);
+    expect(value - before).toBeCloseTo(0.125, 2);
   });
 
   it('C stops the fade and centres', () => {
