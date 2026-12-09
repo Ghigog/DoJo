@@ -3,12 +3,13 @@
 // hands the audio to the browser, so a YouTube video loads into a deck like any track.
 // Private use only: it is on by default in `npm run dev` (DOJO_YOUTUBE=0 turns it off), and
 // `apply: 'serve'` keeps it out of `vite build`, so the deployed site never has it.
-// Needs yt-dlp on PATH (brew install yt-dlp, or pipx install yt-dlp).
+// Uses yt-dlp on PATH, else downloads its own copy on first start (scripts/yt-dlp-install.ts).
 import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
+import { ensureYtDlp } from './yt-dlp-install.ts';
 import { HELPER_HEADER, MIX_ENTRIES, PLAYLIST_ID, VIDEO_ID, isMix, playlistUrl } from '../src/cloud/youtube/links.ts';
 
 export const YOUTUBE_FLAG_ENV = 'DOJO_YOUTUBE';
@@ -42,6 +43,8 @@ export class HelperError extends Error {
 
 const NOT_INSTALLED =
   "yt-dlp isn't installed. Install it (brew install yt-dlp, or pipx install yt-dlp), then restart npm run dev.";
+const couldNotFetch = (reason: string) =>
+  `DoJo couldn't download yt-dlp (${reason}). Check your connection and try again, or install it yourself (brew install yt-dlp, or pipx install yt-dlp).`;
 
 /** Same-origin requests from DoJo only: the custom header forces a preflight on any cross-site request. */
 export function isAllowedRequest(method: string | undefined, headers: IncomingHttpHeaders): boolean {
@@ -137,13 +140,28 @@ function run(bin: string, args: string[]): Promise<Run> {
 }
 
 export interface HelperOptions {
-  /** yt-dlp binary; default `yt-dlp` on PATH. */
-  bin?: string;
+  /** yt-dlp binary, or a function that finds (or fetches) it; default `yt-dlp` on PATH. */
+  bin?: string | (() => Promise<string>);
   /** Where fetched audio is kept, so a track loads instantly the second time. */
   cacheDir?: string;
 }
 
-export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache/youtube') }: HelperOptions = {}) {
+export function createYouTubeHelper({ bin: binOption = 'yt-dlp', cacheDir = resolve('.cache/youtube') }: HelperOptions = {}) {
+  /** Which yt-dlp to run; a failed lookup is tried again on the next request. */
+  let found: Promise<string> | null = null;
+  const binary = (): Promise<string> => {
+    if (typeof binOption === 'string') return Promise.resolve(binOption);
+    if (!found) {
+      found = binOption().catch((err: unknown) => {
+        found = null;
+        if (err instanceof HelperError) throw err;
+        throw new HelperError(503, couldNotFetch(err instanceof Error ? err.message : String(err)));
+      });
+    }
+    return found;
+  };
+  const yt = async (args: string[]): Promise<Run> => run(await binary(), args);
+
   /** One download per video, shared by a deck load and the crate's background BPM read. */
   const inFlight = new Map<string, Promise<string>>();
 
@@ -157,7 +175,7 @@ export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache
   };
 
   async function version(): Promise<string> {
-    const r = await run(bin, ['--version']);
+    const r = await yt(['--version']);
     if (r.code !== 0) throw new HelperError(503, NOT_INSTALLED);
     return r.stdout.trim();
   }
@@ -170,7 +188,7 @@ export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache
     } else if (kind === 'video' && VIDEO_ID.test(id)) {
       args = ['-J', '--no-playlist', '--no-warnings', `https://www.youtube.com/watch?v=${id}`];
     } else throw new HelperError(400, "That isn't a YouTube video or playlist link.");
-    const r = await run(bin, args);
+    const r = await yt(args);
     if (r.code !== 0) throw new HelperError(502, errorFromStderr(r.stderr));
     try {
       return listingFromInfo(JSON.parse(r.stdout));
@@ -184,7 +202,7 @@ export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache
     mkdirSync(cacheDir, { recursive: true });
     const tmp = mkdtempSync(join(cacheDir, `.tmp-${id}-`));
     try {
-      const r = await run(bin, [
+      const r = await yt([
         '-f',
         'bestaudio[ext=m4a]/bestaudio',
         '--no-playlist',
@@ -253,7 +271,7 @@ export function createYouTubeHelper({ bin = 'yt-dlp', cacheDir = resolve('.cache
     }
   }
 
-  return { handle, list, audio, version };
+  return { handle, list, audio, version, binary };
 }
 
 /** The Vite plugin: registers `/__yt` and the flag on the dev server only; DOJO_YOUTUBE=0 turns it off. */
@@ -266,7 +284,10 @@ export function youtubeHelper(options: HelperOptions = {}): Plugin {
       enabled ? { define: { 'import.meta.env.VITE_FEATURE_YOUTUBE': JSON.stringify('1') } } : undefined,
     configureServer(server) {
       if (!enabled) return;
-      const helper = createYouTubeHelper(options);
+      const log = (message: string) => server.config.logger.info(message);
+      const helper = createYouTubeHelper({ bin: () => ensureYtDlp({ log }), ...options });
+      // Find or fetch yt-dlp now, so the first paste doesn't wait for a download.
+      helper.binary().catch((err: Error) => server.config.logger.warn(`  ${err.message}`));
       server.middlewares.use('/__yt', (req, res) => void helper.handle(req, res));
       server.config.logger.info('  YouTube helper on: paste links from the crate (private use, dev only)');
     },
