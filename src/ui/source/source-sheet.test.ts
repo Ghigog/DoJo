@@ -219,7 +219,7 @@ describe('browse', () => {
 describe('link sources', () => {
   const LINK_DESCRIPTOR = { id: 'tube', displayName: 'Tube', icon: 'tube', auth: 'none' as const };
   function mountLink(
-    opts: { down?: boolean; gate?: Promise<void>; autoUse?: boolean; saved?: { name: string; open: (d: 'A' | 'B') => void }[] } = {},
+    opts: { down?: boolean; gate?: Promise<void>; listGate?: Promise<void>; autoUse?: boolean; saved?: { name: string; open: (d: 'A' | 'B') => void }[] } = {},
   ) {
     const onPick = vi.fn<(p: SourcePick) => void>();
     const onPickFolder = vi.fn<(p: FolderPick) => void>();
@@ -230,7 +230,7 @@ describe('link sources', () => {
         if (opts.down) throw new Error('Helper is down');
       },
       list: async (path: string) =>
-        path.startsWith('/playlist/')
+        (await opts.listGate, path).startsWith('/playlist/')
           ? {
               title: 'Warm-up',
               folders: [],
@@ -351,6 +351,20 @@ describe('link sources', () => {
     await paste('pl:PLwarm');
     expect(sheet.el.hidden).toBe(true);
     expect(onPickFolder).toHaveBeenCalledWith({ sourceId: 'tube', path: '/playlist/PLwarm', name: 'Warm-up', deckId: 'B' });
+  });
+
+  it('with autoUse, shows no Use button while the playlist loads', async () => {
+    let release!: () => void;
+    const listGate = new Promise<void>((r) => (release = r));
+    const { sheet, onPickFolder } = mountLink({ autoUse: true, listGate });
+    sheet.open('A', 'tube');
+    await flush();
+    await paste('pl:PLwarm');
+    expect(btn('Use this playlist')).toBeUndefined();
+    expect(q('.dojo-source-status').textContent).toContain('Reading the playlist');
+    release();
+    await flush();
+    expect(onPickFolder).toHaveBeenCalledTimes(1);
   });
 
   it('lists the saved playlists under the form and opens one on this deck', async () => {
