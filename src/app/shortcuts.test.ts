@@ -110,7 +110,8 @@ describe('createShortcuts', () => {
   let value = 0;
   const crossfader = {
     getValue: () => value,
-    setValue: vi.fn((v: number) => { value = v; }),
+    // Snaps to the 0.01 grid like the real slider.
+    setValue: vi.fn((v: number) => { value = Math.max(-1, Math.min(1, Math.round(v * 100) / 100)); }),
     setHeld: vi.fn(),
     centre: vi.fn(),
   };
@@ -187,6 +188,20 @@ describe('createShortcuts', () => {
 
   const run = (ms: number) => { for (let t = 0; t < ms; t += 50) frame(50); };
 
+  it('one tap moves the crossfader at 60 fps, and a second tap only doubles the speed', () => {
+    const run60 = (ms: number) => { for (let t = 0; t < ms; t += 16) frame(16); };
+    press('d'); press('d', 'keyup');
+    run60(1000);
+    // Slowest speed: about 0.125 per second, even though each frame's move is under half a slider step.
+    expect(value).toBeGreaterThan(0.1);
+    expect(value).toBeLessThan(0.15);
+    press('d'); press('d', 'keyup');
+    const before = value;
+    run60(1000);
+    expect(value - before).toBeGreaterThan(0.22);
+    expect(value - before).toBeLessThan(0.28);
+  });
+
   it('a tap keeps fading on its own to the end, then clears the grabbed look', () => {
     press('a'); press('a', 'keyup');
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(true);
@@ -206,7 +221,7 @@ describe('createShortcuts', () => {
     press('a');
     const before = value;
     run(1000);
-    expect(before - value).toBeCloseTo(2 * one, 2);
+    expect(before - value).toBeCloseTo(2 * one, 1);
   });
 
   it('holding a key does not speed it up', () => {
@@ -221,7 +236,7 @@ describe('createShortcuts', () => {
     press('d');
     let before = value;
     run(1000);
-    expect(before - value).toBeCloseTo(0.125, 2);
+    expect(before - value).toBeCloseTo(0.125, 1);
     press('d');
     const stopped = value;
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
@@ -230,7 +245,7 @@ describe('createShortcuts', () => {
     press('d');
     before = value;
     run(1000);
-    expect(value - before).toBeCloseTo(0.125, 2);
+    expect(value - before).toBeCloseTo(0.125, 1);
   });
 
   it('C stops the fade and centres', () => {
