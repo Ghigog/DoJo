@@ -199,7 +199,9 @@ export function createDeckPlayer(
       if (isReady()) apply(pressPause(cue));
     },
     setCue() {
-      if (isReady()) apply(setCue(cue, position()));
+      if (!isReady()) return;
+      apply(setCue(cue, position()));
+      emit(); // the cue point moved even though play / pause did not
     },
     jumpToCue() {
       if (isReady()) apply(jumpToCue(cue));
