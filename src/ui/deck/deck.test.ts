@@ -278,14 +278,19 @@ describe("deck sync", () => {
     );
   });
 
-  it("stops at 8% and says the tracks are too far apart", async () => {
+  it("stops at 8% and turns the tempo red until the tempo changes", async () => {
     const { a, b, deckB } = await pair(100, 130);
     a.set("ready");
     b.set("ready");
     await flush();
     press(syncBtn(deckB.el));
     expect(b.player.setTempo).toHaveBeenCalledWith(-8);
-    expect(deckB.el.textContent).toContain(TOO_FAR_TEXT);
+    const readout = deckB.el.querySelector(".dojo-deck-tempo-value") as HTMLElement;
+    expect(readout.classList.contains("is-warn")).toBe(true);
+    expect(readout.title).toBe(TOO_FAR_TEXT);
+    expect(deckB.el.textContent).not.toContain(TOO_FAR_TEXT);
+    press(deckB.el.querySelector(".dojo-deck-reset") as HTMLButtonElement);
+    expect(readout.classList.contains("is-warn")).toBe(false);
   });
 });
 

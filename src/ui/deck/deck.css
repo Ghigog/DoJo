@@ -189,7 +189,6 @@
   color: var(--color-ink-soft);
 }
 .dojo-deck-sync-note:empty { display: none; }
-.dojo-deck-sync-note.is-warn { color: var(--color-bad); }
 
 /* Tempo */
 .dojo-deck-tempo { display: grid; gap: var(--space-1); }
@@ -210,6 +209,7 @@
   font-size: var(--text-4);
   font-weight: 700;
 }
+.dojo-deck-tempo-value.is-warn { color: var(--color-bad); }
 .dojo-deck-reset {
   min-height: 44px;
   min-width: 0;

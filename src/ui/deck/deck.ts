@@ -342,8 +342,11 @@ export function createDeck({
       : !peer?.getBpm()
         ? NO_PEER_BPM_TEXT
         : '';
-    syncNote.textContent = tooFar ? TOO_FAR_TEXT : reason;
-    syncNote.classList.toggle('is-warn', tooFar);
+    // Out of reach: the tempo number turns red instead of a note that pushes the slider down.
+    syncNote.textContent = reason;
+    tempoReadout.classList.toggle('is-warn', tooFar);
+    if (tooFar) tempoReadout.title = TOO_FAR_TEXT;
+    else tempoReadout.removeAttribute('title');
     if (reason && !canSync) syncButton.el.title = reason;
     else syncButton.el.removeAttribute('title');
   }
