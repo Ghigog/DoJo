@@ -18,6 +18,7 @@ import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
 import { createCrate, type Crate, type CrateAction, type CrateMenuItem, type CratePick } from '../ui/crate/crate';
 import { loadButtonChoice, saveButtonChoice } from './source-buttons';
+import { loadShelves, onPlaylist, saveShelves, shelfCrates } from './shelves';
 import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
 import { createArtistGenres } from '../library/genre-lookup/artist-genres';
 import { createMusicBrainzLookup } from '../library/genre-lookup/musicbrainz';
@@ -71,7 +72,7 @@ export function createApp(root: HTMLElement): void {
         open: () => createYouTubeSource({ fetch: (...args) => fetch(...args) }),
         parse: youtubeLinkPath,
         label: 'Video or playlist link',
-        hint: 'Paste a youtube.com or youtu.be link. A playlist becomes a crate on both decks.',
+        hint: 'Paste a youtube.com or youtu.be link. A playlist gets its own crate, kept under Your playlists.',
         invalid: "That isn't a YouTube video or playlist link",
         useLabel: 'Use this playlist',
         autoUse: true,
@@ -95,6 +96,10 @@ export function createApp(root: HTMLElement): void {
   // What Cloud and Stream open; right-click either to change it.
   const choice = loadButtonChoice(storage, { cloud: live(sources), stream: live(streams) });
   const isStream = (sourceId: string) => streams.some((s) => s.descriptor.id === sourceId);
+  type Entry = ReturnType<typeof registry.list>[number];
+  const isPlaylist = (e: Entry) => isStream(e.folder?.sourceId ?? '');
+  // Each deck's crate shows the library (local + cloud) or one playlist on its own, as last used.
+  const shelves = loadShelves(storage);
   /** A ready source for an id: a link source as is, a cloud one with its stored credentials. */
   const sourceFor = (sourceId: string): MusicSource | null => {
     const entry = [...sources, ...streams].find((s) => s.descriptor.id === sourceId);
@@ -123,6 +128,9 @@ export function createApp(root: HTMLElement): void {
     const files = folderInput.files ? (Array.from(folderInput.files) as PickedFile[]) : [];
     folderInput.value = '';
     if (!files.length) return;
+    shelves[folderFor] = 'library';
+    saveShelves(storage, shelves);
+    syncCrates();
     if (!registry.addLocal(files)) {
       crates[folderFor].say('That folder has no MP3, WAV, OGG, FLAC or M4A files. Try another one.');
     }
@@ -130,6 +138,10 @@ export function createApp(root: HTMLElement): void {
 
   const showCrate = (side: 'A' | 'B', crateId: string) => {
     registry.start();
+    const entry = registry.get(crateId);
+    shelves[side] = entry && isPlaylist(entry) ? { playlist: crateId } : 'library';
+    saveShelves(storage, shelves);
+    syncCrates();
     crates[side === 'A' ? 'B' : 'A'].close();
     crates[side].show(crateId, decks[side].el.querySelector<HTMLElement>('.dojo-deck-pick') ?? undefined);
   };
@@ -317,14 +329,26 @@ export function createApp(root: HTMLElement): void {
       onLoad: (pick) => loadPick(side, pick),
       closeOnLoad: true,
       actions: actionsFor(side),
-      tags: [{ label: 'Genres', onPress: () => openGenres(side) }],
+      tags: [
+        {
+          label: 'Library',
+          title: () => 'Back to your folders',
+          hidden: () => !onPlaylist(registry.list(), shelves[side], isPlaylist),
+          onPress: () => {
+            shelves[side] = 'library';
+            saveShelves(storage, shelves);
+            syncCrates();
+          },
+        },
+        { label: 'Genres', onPress: () => openGenres(side) },
+      ],
     });
   crates = { A: makeCrate('A'), B: makeCrate('B') };
-  const syncCrates = () => {
-    const list = registry.list().map((e) => e.crate);
-    crates.A.setSources(list);
-    crates.B.setSources(list);
-  };
+  function syncCrates() {
+    const list = registry.list();
+    crates.A.setSources(shelfCrates(list, shelves.A, isPlaylist).map((e) => e.crate));
+    crates.B.setSources(shelfCrates(list, shelves.B, isPlaylist).map((e) => e.crate));
+  }
   registry.subscribe(syncCrates);
   registry.subscribe(() => genres.refresh());
   // The chips compare with the other deck, so refresh when it changes BPM or tempo.
