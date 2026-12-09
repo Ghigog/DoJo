@@ -182,14 +182,42 @@ describe('createCrate', () => {
     opener.remove();
   });
 
-  it('a click inside does not close it; clicking a card pulls it out', () => {
-    const { crate } = setup();
+  it('a click inside does not close it; clicking a card pulls out the thumbed album, clicking again puts it back', () => {
+    const { crate, key, stage } = setup();
     crate.open();
+    key('ArrowUp'); // album 1 under the thumb
     const card = crate.el.querySelector<HTMLElement>('.dojo-crate-albums [role="option"]')!; // the back-most drawn card
     card.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     card.click();
     expect(crate.isOpen()).toBe(true);
-    expect(card.classList.contains('is-pulled')).toBe(true);
+    expect(crate.el.querySelector('.dojo-crate-card.is-pulled')!.id).toMatch(/card-1$/);
+    // Clicking the pulled album (the sleeve) goes back to flicking through the albums.
+    vi.advanceTimersByTime(140);
+    crate.el.querySelector<HTMLElement>('.dojo-crate-sleeve')!.click();
+    expect(stage.classList.contains('is-out')).toBe(false);
+    vi.advanceTimersByTime(300);
+    expect(stage.classList.contains('is-pulled')).toBe(false);
+    expect(crate.isOpen()).toBe(true);
+  });
+
+  it('with two albums, the back one rested on stays thumbed while the pointer heads down to click it', () => {
+    const { crate, q, stage } = setup({ sources: [createFakeCrate(singleArtistTracks().filter((t) => /Tape Deck Summer|Boombox/.test(t.folder)))] });
+    crate.open();
+    const stack = q('.dojo-crate-albums');
+    expect(stack.querySelectorAll('[role="option"]')).toHaveLength(2);
+    const scrub = q('.dojo-crate-scrub');
+    scrub.getBoundingClientRect = () => ({ top: 100, bottom: 300, height: 200, left: 0, right: 0, width: 0, x: 0, y: 100, toJSON() {} });
+    const at = (type: string, clientY: number) => scrub.dispatchEvent(new MouseEvent(type, { clientY }));
+    at('pointermove', 120);
+    expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-1$/);
+    vi.advanceTimersByTime(200); // rests on the back album
+    at('pointermove', 250);
+    at('pointermove', 295);
+    at('pointerleave', 310);
+    expect(stack.getAttribute('aria-activedescendant')).toMatch(/card-1$/);
+    crate.el.querySelector<HTMLElement>('.dojo-crate-card[aria-selected="true"]')!.click();
+    expect(stage.classList.contains('is-pulled')).toBe(true);
+    expect(crate.el.querySelector('.dojo-crate-card.is-pulled')!.id).toMatch(/card-1$/);
   });
 
   it('mirrors per deck and shows the reading, error and empty states', () => {
@@ -236,181 +264,134 @@ describe('createCrate', () => {
     expect(chips.every((c) => c.dataset.kind === 'fit')).toBe(true);
   });
 
-  describe('Crates card', () => {
-    const press = (b: Element) => b.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+  describe('right-click menus', () => {
     const buttonNamed = (c: Crate, text: string) => [...c.el.querySelectorAll('button')].find((b) => b.textContent === text)!;
     const removeBtn = (c: Crate) => c.el.querySelector<HTMLButtonElement>('.dojo-crate-list-remove')!;
+    const press = (b: Element) => b.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    const rightClick = (b: Element) => b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
 
-    it('shows the Crates button only with onRemove and at least one source', () => {
-      const none = setup();
-      expect(buttonNamed(none.crate, 'Crates')).toBeUndefined();
-      none.crate.destroy();
-      const { crate } = setup({ onRemove: vi.fn() });
-      crate.open();
-      expect(buttonNamed(crate, 'Crates').hidden).toBe(false);
-      crate.setSources([]);
-      expect(buttonNamed(crate, 'Crates').hidden).toBe(true);
-      expect(crate.el.querySelector('.dojo-crate-note-title')!.textContent).toBe(EMPTY_TITLE);
-    });
+    function withMenu() {
+      const pick = vi.fn();
+      const remove = vi.fn();
+      const ctx = setup({
+        actions: [
+          {
+            label: 'Cloud',
+            onPress: vi.fn(),
+            title: () => 'Cloud: Koofr',
+            menu: () => ({
+              title: 'Cloud',
+              items: [
+                { kind: 'choice', label: 'Koofr', checked: true, onPress: () => pick('koofr') },
+                { kind: 'choice', label: 'Dropbox', disabled: true, note: 'Soon', onPress: () => pick('dropbox') },
+                { kind: 'heading', label: 'Your Koofr crates' },
+                { kind: 'remove', label: 'Music', onPress: remove },
+              ],
+            }),
+          },
+        ],
+      });
+      ctx.crate.open();
+      return { ...ctx, pick, remove };
+    }
 
-    it('arms on the first press, removes on the second and says so', () => {
-      const onRemove = vi.fn();
-      const { crate, source } = setup({ onRemove });
-      crate.open();
-      press(buttonNamed(crate, 'Crates'));
+    it('opens on right-click with the choices and the crates, and picks a source', () => {
+      const { crate, pick } = withMenu();
+      const cloud = buttonNamed(crate, 'Cloud');
+      expect(cloud.title).toBe('Cloud: Koofr');
+      rightClick(cloud);
       const list = crate.el.querySelector<HTMLElement>('.dojo-crate-list')!;
       expect(list.hidden).toBe(false);
-      expect(list.textContent).toContain('Your crates');
-      expect(removeBtn(crate).getAttribute('aria-label')).toBe(`Remove crate ${source.name}`);
-      press(removeBtn(crate));
-      expect(removeBtn(crate).textContent).toBe('Remove?');
-      expect(onRemove).not.toHaveBeenCalled();
-      press(removeBtn(crate));
-      expect(onRemove).toHaveBeenCalledWith(source);
-      expect(crate.el.querySelector('.dojo-crate-toast')!.textContent).toBe(`Removed ${source.name}.`);
+      expect(cloud.getAttribute('aria-expanded')).toBe('true');
+      const choices = [...list.querySelectorAll<HTMLButtonElement>('.dojo-crate-list-choice')];
+      expect(choices.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+      expect(choices[1].disabled).toBe(true);
+      expect(list.textContent).toContain('Your Koofr crates');
+      choices[0].click();
+      expect(pick).toHaveBeenCalledWith('koofr');
+      expect(list.hidden).toBe(true);
     });
 
-    it('disarms after about 3 seconds and on Esc, which first closes only the card', () => {
-      const onRemove = vi.fn();
-      const { crate, keyOn, q } = setup({ onRemove });
-      crate.open();
-      press(buttonNamed(crate, 'Crates'));
+    it('arms Remove on the first press, removes on the second and says so', () => {
+      const { crate, remove } = withMenu();
+      rightClick(buttonNamed(crate, 'Cloud'));
+      expect(removeBtn(crate).getAttribute('aria-label')).toBe('Remove crate Music');
+      press(removeBtn(crate));
+      expect(removeBtn(crate).textContent).toBe('Remove?');
+      expect(remove).not.toHaveBeenCalled();
+      press(removeBtn(crate));
+      expect(remove).toHaveBeenCalled();
+      expect(crate.el.querySelector('.dojo-crate-toast')!.textContent).toBe('Removed Music.');
+    });
+
+    it('disarms after about 3 seconds; Esc closes only the menu, then the crate', () => {
+      const { crate, keyOn, q, remove } = withMenu();
+      rightClick(buttonNamed(crate, 'Cloud'));
       press(removeBtn(crate));
       vi.advanceTimersByTime(3100);
       expect(removeBtn(crate).textContent).toBe('Remove');
-      press(removeBtn(crate));
       keyOn(removeBtn(crate), 'Escape');
       expect(q('.dojo-crate-list').hidden).toBe(true);
       expect(crate.isOpen()).toBe(true);
       keyOn(q('.dojo-crate-albums'), 'Escape');
       expect(crate.isOpen()).toBe(false);
-      expect(onRemove).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('a left click on the button runs it and closes the menu', () => {
+      const { crate } = withMenu();
+      const cloud = buttonNamed(crate, 'Cloud');
+      rightClick(cloud);
+      press(cloud);
+      expect(crate.el.querySelector<HTMLElement>('.dojo-crate-list')!.hidden).toBe(true);
     });
   });
 
-  describe('artist level', () => {
-    const multi = () => setup({ sources: [createFakeCrate(threeArtistTracks())] });
-    const names = (c: Crate) => [...c.el.querySelectorAll('.dojo-crate-artists .dojo-crate-divider')].reverse();
-    const artistKey = (c: Crate, k: string) =>
-      c.el.querySelector('.dojo-crate-artists')!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
-    const albumCards = (c: Crate) => c.el.querySelectorAll('.dojo-crate-albums [role="option"]');
+  it('offers tags above the crate', () => {
+    const onPress = vi.fn();
+    const { crate, q, key } = setup({ tags: [{ label: 'Genres', onPress }] });
+    crate.open();
+    const tag = q('.dojo-crate-tag');
+    expect(tag.textContent).toBe('Genres');
+    tag.click();
+    expect(onPress).toHaveBeenCalled();
+    key('Enter');
+    expect(q('.dojo-crate-tags').classList.contains('is-away')).toBe(true);
+  });
 
-    it('opens on divider cards A–Z with the compilation last on a hatched tab, each with album count and chip', () => {
-      const { crate } = multi();
+  describe('albums, artist by artist', () => {
+    const tabs = (c: Crate) =>
+      [...c.el.querySelectorAll('.dojo-crate-albums [role="option"]')]
+        .reverse()
+        .map((card) => card.querySelector('.dojo-crate-tab-name')?.textContent ?? null);
+
+    it('shows every album with its artist, artists A–Z, each artist\'s albums together; the first carries a tab', () => {
+      const { crate } = setup({ sources: [createFakeCrate(threeArtistTracks())] });
       crate.open();
-      const cards = names(crate);
-      expect(cards.map((c) => c.querySelector('.dojo-crate-divider-name')!.textContent)).toEqual([
+      const cards = [...crate.el.querySelectorAll('.dojo-crate-albums [role="option"]')].reverse();
+      const artists = cards.map((c) => c.querySelector('.dojo-crate-artist')!.textContent);
+      expect(artists).toEqual([
+        'Cardboard Kings',
         'Cardboard Kings',
         'Dot Matrix Duo',
+        'Dot Matrix Duo',
+        'Glue Gun Girls',
         'Glue Gun Girls',
         'Various artists',
       ]);
-      expect(cards.map((c) => (c as HTMLElement).dataset.bucket)).toEqual([undefined, undefined, undefined, 'various']);
-      expect(cards[0].querySelector('.dojo-crate-divider-count')!.textContent).toBe('2 albums');
-      expect(cards[3].querySelector('.dojo-crate-divider-count')!.textContent).toBe('1 album');
-      expect(cards.every((c) => c.querySelector('.dojo-crate-chip')!.textContent)).toBe(true);
-      expect(cards[0].getAttribute('aria-label')).toMatch(/^Cardboard Kings, 2 albums, /);
-      expect(crate.el.querySelector('.dojo-crate-artists')!.getAttribute('aria-label')).toContain('4 artists');
-      expect(document.activeElement).toBe(crate.el.querySelector('.dojo-crate-artists'));
-      expect(crate.el.querySelector<HTMLElement>('.dojo-crate-back')!.hidden).toBe(true);
+      expect(tabs(crate)).toEqual(['Cardboard Kings', null, 'Dot Matrix Duo', null, 'Glue Gun Girls', null, 'Various artists']);
+      expect(crate.el.querySelector('.dojo-crate-tab[data-bucket="various"]')).not.toBeNull();
+      expect(crate.el.querySelector('.dojo-crate-albums')!.getAttribute('aria-label')).toContain('7 albums');
+      expect(crate.el.querySelector('.dojo-crate-artists')).toBeNull();
     });
 
-    it('opens an artist into a smaller album crate with a back tag; Esc steps back one level at a time', () => {
-      const { crate, key, keyOn, onClose, stage } = multi();
-      crate.open();
-      artistKey(crate, 'ArrowUp'); // Dot Matrix Duo
-      artistKey(crate, 'Enter');
-      expect(stage.classList.contains('is-nested')).toBe(true);
-      expect(albumCards(crate).length).toBe(2);
-      const back = crate.el.querySelector<HTMLButtonElement>('.dojo-crate-back')!;
-      expect(back.hidden).toBe(false);
-      expect(back.textContent).toBe('‹ All artists · Dot Matrix Duo');
-      expect(crate.el.querySelector('.dojo-crate-albums')!.getAttribute('aria-label')).toContain('Dot Matrix Duo: 2 albums');
-      expect(document.activeElement).toBe(crate.el.querySelector('.dojo-crate-albums'));
-      key('Enter');
-      vi.advanceTimersByTime(140);
-      keyOn(document.activeElement!, 'Escape'); // tapes → albums
-      vi.advanceTimersByTime(260);
-      expect(stage.classList.contains('is-pulled')).toBe(false);
-      expect(stage.classList.contains('is-nested')).toBe(true);
-      key('Escape'); // albums → artists, with Dot Matrix Duo under the thumb and focused
-      const artists = crate.el.querySelector<HTMLElement>('.dojo-crate-artists')!;
-      expect(stage.classList.contains('is-nested')).toBe(false);
-      expect(document.activeElement).toBe(artists);
-      expect(artists.getAttribute('aria-activedescendant')).toMatch(/artist-1$/);
+    it('show(sourceId) opens on that crate\'s first album', () => {
+      const other = createFakeCrate(threeArtistTracks(), { id: 'other', name: 'Other' });
+      const { crate, q } = setup({ sources: [createFakeCrate(singleArtistTracks()), other] });
+      crate.show('other');
       expect(crate.isOpen()).toBe(true);
-      vi.advanceTimersByTime(400);
-      artistKey(crate, 'Escape');
-      expect(crate.isOpen()).toBe(false);
-      expect(onClose).toHaveBeenCalled();
-    });
-
-    it('the back tag is a button that returns to the artists', () => {
-      const { crate, stage } = multi();
-      crate.open();
-      artistKey(crate, 'Enter');
-      crate.el.querySelector<HTMLButtonElement>('.dojo-crate-back')!.click();
-      expect(stage.classList.contains('is-nested')).toBe(false);
-      expect(document.activeElement).toBe(crate.el.querySelector('.dojo-crate-artists'));
-    });
-
-    it('a click outside closes an open artist when no album is pulled', () => {
-      const { crate } = multi();
-      crate.open();
-      artistKey(crate, 'Enter');
-      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      expect(crate.isOpen()).toBe(false);
-    });
-
-    it('skips the artist level when every album shares one artist', () => {
-      const { crate, stage } = setup();
-      crate.open();
-      expect(albumCards(crate).length).toBe(4);
-      expect(stage.classList.contains('is-single')).toBe(true);
-      expect(crate.el.querySelector<HTMLElement>('.dojo-crate-back')!.hidden).toBe(true);
-      expect(document.activeElement).toBe(crate.el.querySelector('.dojo-crate-albums'));
-    });
-
-    it('shows a tempo-blue artist chip, loads a tape from inside, and reopens on the artists', () => {
-      // The other deck plays at a tempo one of Cardboard Kings' tracks fits.
-      const peerBpm = threeArtistTracks().find((t) => t.tags?.artist === 'Cardboard Kings' && t.bpm)!.bpm as number;
-      const { crate, onLoad, key, stage } = setup({ sources: [createFakeCrate(threeArtistTracks())], getPeerBpm: () => peerBpm });
-      crate.open();
-      const chip = () => crate.el.querySelector<HTMLElement>('.dojo-crate-artists .dojo-crate-divider:last-child .dojo-crate-chip')!;
-      expect(['fit', 'match']).toContain(chip().dataset.kind);
-      artistKey(crate, 'Enter');
-      key('Enter');
-      vi.advanceTimersByTime(140);
-      (document.activeElement as HTMLElement).click();
-      expect(onLoad).toHaveBeenCalledTimes(1);
-      expect(crate.el.querySelector<HTMLElement>('.dojo-crate-toast')!.dataset.kind).toBe('loaded');
-      vi.advanceTimersByTime(260);
-      crate.close();
-      crate.open();
-      expect(stage.classList.contains('is-nested')).toBe(false);
-      expect(crate.el.querySelector('.dojo-crate-artists')!.getAttribute('aria-activedescendant')).toMatch(/artist-0$/);
-    });
-
-    it('steps back to the artists when the open artist disappears from the library', () => {
-      const source = createFakeCrate(threeArtistTracks());
-      const { crate, stage } = setup({ sources: [source] });
-      crate.open();
-      artistKey(crate, 'ArrowUp'); // Dot Matrix Duo
-      artistKey(crate, 'Enter');
-      expect(stage.classList.contains('is-nested')).toBe(true);
-      source.setTracks(threeArtistTracks().filter((t) => t.tags?.artist !== 'Dot Matrix Duo'));
-      expect(stage.classList.contains('is-nested')).toBe(false);
-      expect(crate.el.querySelectorAll('.dojo-crate-artists [role="option"]').length).toBe(3);
-    });
-
-    it('keeps the open artist when the library fills in', () => {
-      const source = createFakeCrate(threeArtistTracks());
-      const { crate, stage } = setup({ sources: [source] });
-      crate.open();
-      artistKey(crate, 'Enter');
-      source.setTracks(threeArtistTracks().map((t) => ({ ...t, bpm: 126 })));
-      expect(stage.classList.contains('is-nested')).toBe(true);
-      expect(albumCards(crate).length).toBe(2);
+      const id = q('.dojo-crate-albums').getAttribute('aria-activedescendant')!;
+      expect(crate.el.querySelector(`#${id} .dojo-crate-artist`)!.textContent).toBe('Cardboard Kings');
     });
   });
 });

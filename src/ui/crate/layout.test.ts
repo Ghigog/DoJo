@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   CARD_W,
-  CARD_H,
-  NESTED_SCALE,
+  CRATE_TOP,
   STAGE_H,
+  STAGE_OUTER_MARGIN,
   STAGE_W,
-  backTagBox,
-  nestDropTransform,
-  nestStagger,
-  nestedStackBox,
+  crateLeft,
+  tagRowBox,
   CARD_WINDOW,
   cardRotateX,
   cardTransform,
@@ -98,33 +96,16 @@ describe('helpers', () => {
   });
 });
 
-describe('nested artist → album level', () => {
-  const inside = (b: { l: number; t: number; w: number; h: number }) => {
-    expect(b.l).toBeGreaterThanOrEqual(0);
-    expect(b.t).toBeGreaterThanOrEqual(0);
-    expect(b.l + b.w).toBeLessThanOrEqual(STAGE_W);
-    expect(b.t + b.h).toBeLessThanOrEqual(STAGE_H);
-  };
-
-  it.each(['A', 'B'] as const)('keeps the back tag and nested stack inside the stage, tag above (%s)', (side) => {
-    const stack = nestedStackBox(side);
-    const tag = backTagBox(side);
-    expect(stack.w).toBeCloseTo(CARD_W * NESTED_SCALE);
-    expect(stack.h).toBeCloseTo(CARD_H * NESTED_SCALE);
-    inside(stack);
-    inside(tag);
-    expect(tag.t + tag.h).toBeLessThanOrEqual(stack.t);
-  });
-
-  it('drops the artist stack down and back', () => {
-    expect(nestDropTransform()).toBe('translateY(90px) scale(0.86)');
-  });
-
-  it('staggers 22 ms per card, capped so 30 cards finish in about 320 ms', () => {
-    expect(nestStagger(0)).toBe(0);
-    expect(nestStagger(3) - nestStagger(2)).toBe(22);
-    const last = nestStagger(29);
-    expect(last).toBeLessThanOrEqual(120);
-    expect(last + 200).toBeLessThanOrEqual(320);
+describe('tag row', () => {
+  it.each(['A', 'B'] as const)('sits inside the stage beside the top of the cards, toward the centre (%s)', (side) => {
+    const tag = tagRowBox(side);
+    // The outer margin hangs off screen: deck A's on the left of its stage, deck B's on the right.
+    expect(tag.l).toBeGreaterThanOrEqual(side === 'A' ? STAGE_OUTER_MARGIN : 0);
+    expect(tag.l + tag.w).toBeLessThanOrEqual(side === 'A' ? STAGE_W : STAGE_W - STAGE_OUTER_MARGIN);
+    expect(tag.t + tag.h).toBeLessThan(STAGE_H);
+    const cardL = crateLeft(side);
+    if (side === 'A') expect(tag.l).toBeGreaterThan(cardL + CARD_W);
+    else expect(tag.l + tag.w).toBeLessThan(cardL);
+    expect(Math.abs(tag.t - CRATE_TOP)).toBeLessThan(20);
   });
 });

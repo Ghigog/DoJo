@@ -218,7 +218,9 @@ describe('browse', () => {
 
 describe('link sources', () => {
   const LINK_DESCRIPTOR = { id: 'tube', displayName: 'Tube', icon: 'tube', auth: 'none' as const };
-  function mountLink(opts: { down?: boolean; gate?: Promise<void> } = {}) {
+  function mountLink(
+    opts: { down?: boolean; gate?: Promise<void>; autoUse?: boolean; saved?: { name: string; open: (d: 'A' | 'B') => void }[] } = {},
+  ) {
     const onPick = vi.fn<(p: SourcePick) => void>();
     const onPickFolder = vi.fn<(p: FolderPick) => void>();
     const source = {
@@ -255,6 +257,9 @@ describe('link sources', () => {
             hint: 'Paste a link',
             invalid: 'Not a link',
             useLabel: 'Use this playlist',
+            autoUse: opts.autoUse,
+            saved: opts.saved ? () => opts.saved! : undefined,
+            savedLabel: 'Your playlists',
           },
         },
       ],
@@ -337,5 +342,27 @@ describe('link sources', () => {
     expect(q('.dojo-source-message').textContent).toBe('Helper is down');
     expect(btn('Open').disabled).toBe(true);
     expect(btn('Retry').hidden).toBe(false);
+  });
+
+  it('with autoUse, a playlist link becomes a crate straight away, named by its title', async () => {
+    const { sheet, onPickFolder } = mountLink({ autoUse: true });
+    sheet.open('B', 'tube');
+    await flush();
+    await paste('pl:PLwarm');
+    expect(sheet.el.hidden).toBe(true);
+    expect(onPickFolder).toHaveBeenCalledWith({ sourceId: 'tube', path: '/playlist/PLwarm', name: 'Warm-up', deckId: 'B' });
+  });
+
+  it('lists the saved playlists under the form and opens one on this deck', async () => {
+    const open = vi.fn();
+    const { sheet } = mountLink({ saved: [{ name: 'Warm-up', open }] });
+    sheet.open('A', 'tube');
+    await flush();
+    expect(q('.dojo-source-subhead').textContent).toBe('Your playlists');
+    const row = q('.dojo-source-folder') as HTMLButtonElement;
+    expect(row.getAttribute('aria-label')).toBe('Warm-up');
+    row.click();
+    expect(sheet.el.hidden).toBe(true);
+    expect(open).toHaveBeenCalledWith('A');
   });
 });

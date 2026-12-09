@@ -37,12 +37,32 @@ const crates: Crate[] = (['A', 'B'] as const).map((side) =>
     onLoad: ({ album, track }) => {
       log.textContent = `Deck ${side} ← ${track.title} (${album.artist} · ${album.title})`;
     },
-    onRemove: (source) => {
-      log.textContent = `Remove pressed for ${source.name}`;
-      current = current.filter((c) => c !== source);
-      crates.forEach((c) => c.setSources(current));
-    },
-    actions: [{ label: 'Add', onPress: () => (log.textContent = 'Add pressed') }],
+    actions: [
+      { label: 'Add', onPress: () => (log.textContent = 'Add pressed') },
+      {
+        label: 'Cloud',
+        onPress: () => (log.textContent = 'Cloud pressed'),
+        title: () => 'Cloud: Koofr. Right-click to change',
+        menu: () => ({
+          title: 'Cloud opens',
+          items: [
+            { kind: 'choice', label: 'Koofr', checked: true, onPress: () => (log.textContent = 'Koofr chosen') },
+            { kind: 'choice', label: 'Dropbox', disabled: true, note: 'Soon', onPress: () => undefined },
+            { kind: 'heading', label: 'Your cloud crates' },
+            ...current.map((source) => ({
+              kind: 'remove' as const,
+              label: source.name,
+              onPress: () => {
+                current = current.filter((c) => c !== source);
+                crates.forEach((c) => c.setSources(current));
+              },
+            })),
+          ],
+        }),
+      },
+      { label: 'Stream', onPress: () => (log.textContent = 'Stream pressed') },
+    ],
+    tags: [{ label: 'Genres', onPress: () => (log.textContent = 'Genres pressed') }],
   }),
 );
 peer.addEventListener('input', () => {
@@ -53,9 +73,10 @@ peer.addEventListener('input', () => {
 const row = document.createElement('div');
 row.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:center';
 const states: [string, Parameters<Crate['setSources']>[0]][] = [
-  ['Artists', [full]],
+  ['All albums', [full]],
   ['Three artists + compilation', [fewArtists]],
-  ['One artist (skips artists)', [oneArtist]],
+  ['One artist', [oneArtist]],
+  ['Two albums', [createFakeCrate(singleArtistTracks().slice(0, 6), { id: 'two', name: 'Two albums' })]],
   ['Two crates', current],
   ['Reading', [reading]],
   ['Error', [broken]],

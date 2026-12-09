@@ -146,44 +146,12 @@ export function stageScale(viewW: number, viewH: number, gutter = 16): number {
   return clamp(Math.min(w, h), 0.4, 1);
 }
 
-/** The album crate nested under an artist is a little smaller than the artist crate. */
-export const NESTED_SCALE = 0.9;
-/** The artist stack drops back like the crate does behind a pulled sleeve. */
-export const NEST_DROP_Y = 90;
-export const NEST_DROP_SCALE = 0.86;
-/** Whole level change, and the part of it the staggered card starts may use. */
-export const NEST_TOTAL_MS = 320;
-export const NEST_MOVE_MS = 200;
-export const NEST_STAGGER_MS = 22;
-export const BACK_TAG_W = 260;
-export const BACK_TAG_H = 34;
-/** Gap between the back tag and the nested crate's top edge. */
-export const BACK_TAG_GAP = 12;
-
-/** Where the nested crate scales from: the bottom centre of the card stack. */
-export function nestOrigin(side: Side) {
-  return { x: crateLeft(side) + CARD_W / 2, y: CRATE_TOP + CARD_H };
-}
-
-/** The nested card stack's front card, scaled about `nestOrigin`. */
-export function nestedStackBox(side: Side) {
-  const o = nestOrigin(side);
-  const w = CARD_W * NESTED_SCALE;
-  const h = CARD_H * NESTED_SCALE;
-  return { l: o.x - w / 2, t: o.y - h, w, h };
-}
-
-/** CSS transform of the artist stack once an artist is open. */
-export const nestDropTransform = () => `translateY(${NEST_DROP_Y}px) scale(${NEST_DROP_SCALE})`;
-
-/** Start delay of the card at depth `j`: 22 ms each, capped so the move ends within 320 ms. */
-export function nestStagger(j: number): number {
-  return Math.min(NEST_STAGGER_MS * Math.max(0, j), NEST_TOTAL_MS - NEST_MOVE_MS);
-}
-
-/** The '‹ All artists · <Artist>' tag taped just above the nested crate. */
-export function backTagBox(side: Side) {
-  const nested = nestedStackBox(side);
-  const centre = nested.l + nested.w / 2;
-  return { l: centre - BACK_TAG_W / 2, t: nested.t - BACK_TAG_GAP - BACK_TAG_H, w: BACK_TAG_W, h: BACK_TAG_H };
+/**
+ * The paper tags (e.g. 'Genres') beside the top of the crate, on the side the tapes
+ * fan out to (they hide while an album is pulled). Drawn over the scrub strip.
+ */
+export function tagRowBox(side: Side) {
+  const w = 120;
+  const l = side === 'A' ? crateLeft(side) + CARD_W + 14 : crateLeft(side) - 14 - w;
+  return { l, t: CRATE_TOP - 6, w, h: 40 };
 }

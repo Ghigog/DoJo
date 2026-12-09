@@ -133,101 +133,56 @@
 }
 .dojo-crate-card.is-pulled { opacity: 0; }
 
-/* ---- Artist level: record-shop dividers, and the smaller album crate nested in front ---- */
-.dojo-crate-stack:focus-visible .dojo-crate-divider[aria-selected='true'] {
-  outline: var(--focus-ring);
-  outline-offset: 3px;
-}
-.dojo-crate.is-single .dojo-crate-artists { display: none; }
-.dojo-crate-stack.is-away .dojo-crate-card { opacity: 0; pointer-events: none; }
-/* The artists drop back and stay peeking behind, dimmed and out of reach. */
-.dojo-crate.is-nested .dojo-crate-artists { transform: var(--nest-drop); }
-.dojo-crate.is-nested .dojo-crate-artists .dojo-crate-card { opacity: 0.55; pointer-events: none; }
-.dojo-crate.is-pulled .dojo-crate-artists .dojo-crate-card { opacity: 0; }
-.dojo-crate-albums { transform-origin: 50% 100%; }
-.dojo-crate.is-nested .dojo-crate-albums { transform: scale(var(--nest-scale)); }
-.dojo-crate.is-nested.is-pulled .dojo-crate-albums {
-  transform: translateY(90px) scale(calc(0.86 * var(--nest-scale)));
-}
-
-.dojo-crate-divider {
-  overflow: visible;
-  background: var(--color-card);
-}
-.dojo-crate-divider-tab {
+/* ---- Artist tabs: the first album of each artist carries a die-cut tab, like a record-shop divider ---- */
+.dojo-crate-card.has-tab { overflow: visible; }
+.dojo-crate-tab {
   position: absolute;
-  top: -24px;
+  top: -26px;
   left: var(--tab-x, 8px);
   display: flex;
   align-items: center;
-  width: 150px;
+  max-width: 150px;
   height: 26px;
   padding: 0 var(--space-2);
   border: var(--line) solid var(--color-ink);
   border-bottom: 0;
   background: var(--color-card);
 }
-.dojo-crate-divider[data-bucket] .dojo-crate-divider-tab {
+.dojo-crate-tab[data-bucket] {
   background: repeating-linear-gradient(-45deg, var(--color-card) 0 6px, var(--color-ground) 6px 12px);
 }
-.dojo-crate-divider-name {
+.dojo-crate-tab-name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-3);
+  font-size: var(--text-2);
   font-weight: 900;
   font-stretch: var(--stretch-title);
+  letter-spacing: var(--tracking-label);
   line-height: 1;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
 }
-.dojo-crate-divider[data-bucket] .dojo-crate-divider-name {
+.dojo-crate-tab[data-bucket] .dojo-crate-tab-name {
   padding: 0 var(--space-1);
   background: var(--color-card);
 }
-.dojo-crate-divider-covers {
-  position: absolute;
-  inset: 26px 0 64px;
-  overflow: hidden;
-}
-.dojo-crate-divider-cover {
-  position: absolute;
-  left: 50%;
-  top: 14px;
-  width: 96px;
-  height: 130px;
-  margin-left: -48px;
-  overflow: hidden;
-  border: var(--line) solid var(--color-ink);
-  background: var(--cover-bg, var(--color-ground));
-  transform-origin: 50% 100%;
-}
-.dojo-crate-divider-cover[data-k='0'] { z-index: 3; transform: translateX(0) rotate(0deg); }
-.dojo-crate-divider-cover[data-k='1'] { z-index: 2; transform: translateX(-34px) rotate(-9deg); }
-.dojo-crate-divider-cover[data-k='2'] { z-index: 1; transform: translateX(34px) rotate(9deg); }
-.dojo-crate-divider-label {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) 10px;
-  border-top: var(--line) solid var(--color-ink);
-  background: var(--color-card);
-}
-.dojo-crate-divider-count {
-  font-size: var(--text-2);
-  font-weight: 800;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
 
-/* The back tag taped above the nested crate. */
-.dojo-crate-back {
+/* Paper tags above the crate ('Genres'). */
+.dojo-crate-tags {
   position: absolute;
-  z-index: 6;
-  overflow: hidden;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  pointer-events: none;
+  transition: opacity var(--motion-base) linear;
+}
+.dojo-crate-tags[hidden] { display: none; }
+.dojo-crate-tags.is-away { opacity: 0; }
+.dojo-crate-tags.is-away .dojo-crate-tag { pointer-events: none; }
+.dojo-crate-tag {
+  min-height: 36px;
   padding: 0 var(--space-3);
   border: var(--line) solid var(--color-ink);
   background: var(--color-card);
@@ -238,16 +193,14 @@
   font-weight: 900;
   font-stretch: var(--stretch-title);
   letter-spacing: var(--tracking-label);
-  text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
-  animation: dojo-crate-list-in var(--motion-base) var(--ease-bounce) both;
+  transform: rotate(-2deg);
 }
-.dojo-crate-back[hidden] { display: none; }
-.dojo-crate-back:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
-.dojo-crate-back:active { box-shadow: 1px 1px 0 var(--color-ink); transform: translate(3px, 3px); }
+.dojo-crate-tag:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.dojo-crate-tag:active { box-shadow: 1px 1px 0 var(--color-ink); transform: translate(3px, 3px) rotate(-2deg); }
 
 .dojo-crate-scrub {
   position: absolute;
@@ -297,7 +250,7 @@
 .dojo-crate.is-pulled .dojo-crate-actions { opacity: 0; pointer-events: none; }
 .dojo-crate-action { min-height: 44px; }
 
-/* The 'Crates' card: a printed paper card above the action row. */
+/* A button's right-click menu: a printed paper card above the action row. */
 .dojo-crate-list {
   position: absolute;
   display: flex;
@@ -347,6 +300,34 @@
   white-space: nowrap;
 }
 .dojo-crate-list-remove { min-height: 44px; flex: none; }
+.dojo-crate-list-heading {
+  margin-top: var(--space-1);
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.dojo-crate-list-row.is-choice { padding: 0; border: 0; }
+.dojo-crate-list-choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dojo-crate-list-choice[aria-pressed='true'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
+.dojo-crate-list-choice:disabled { cursor: default; color: var(--color-ink-soft); }
+.dojo-crate-list-choice:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.dojo-crate-list-check { width: 1em; font-weight: 900; }
+.dojo-crate-list-note { margin-left: auto; font-size: var(--text-1); text-transform: uppercase; }
 
 /* ---- The pulled sleeve ---- */
 .dojo-crate-sleeve {
@@ -361,7 +342,7 @@
     transform 320ms var(--ease-bounce),
     opacity 90ms linear;
 }
-.dojo-crate-sleeve.is-shown { opacity: 1; pointer-events: auto; }
+.dojo-crate-sleeve.is-shown { opacity: 1; pointer-events: auto; cursor: pointer; }
 .dojo-crate-sleeve-face {
   inset: 0;
   box-shadow: 10px 10px 0 var(--color-ink);
@@ -575,18 +556,13 @@
 @media (prefers-reduced-motion: reduce) {
   .dojo-crate-stack,
   .dojo-crate-card,
-  .dojo-crate-back,
+  .dojo-crate-tags,
   .dojo-crate-sleeve,
   .dojo-crate-sticker,
   .dojo-crate-tape,
   .dojo-crate-toast {
     transition: opacity var(--motion-fast) linear !important;
   }
-  .dojo-crate.is-nested .dojo-crate-artists { transform: none; }
-  .dojo-crate.is-nested .dojo-crate-artists .dojo-crate-card { opacity: 0; }
-  .dojo-crate.is-nested .dojo-crate-albums,
-  .dojo-crate.is-nested.is-pulled .dojo-crate-albums { transform: none; }
-  .dojo-crate-back,
   .dojo-crate-list.is-shown { animation: dojo-crate-list-fade var(--motion-fast) linear both; }
   .dojo-crate[data-state='reading'] .dojo-crate-note { animation: none; }
 }
