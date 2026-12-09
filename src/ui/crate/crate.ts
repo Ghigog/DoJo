@@ -56,6 +56,8 @@ export interface CrateAction {
   menu?: () => CrateMenu;
   /** Tooltip, e.g. 'Cloud: Koofr'. Read again on every refresh. */
   title?: () => string;
+  /** Tags only: hide the tag while this is true. Read again on every refresh. */
+  hidden?: () => boolean;
 }
 
 export interface CrateOptions {
@@ -179,16 +181,18 @@ export function createCrate(options: CrateOptions): Crate {
   const tagRow = h('div', 'dojo-crate-tags');
   const tr = tagRowBox(side);
   Object.assign(tagRow.style, { left: `${tr.l}px`, top: `${tr.t}px`, width: `${tr.w}px` });
-  for (const t of tags) {
+  const tagButtons = tags.map((t) => {
     const b = h('button', 'dojo-crate-tag', t.label);
     b.type = 'button';
+    b.hidden = t.hidden?.() ?? false;
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
       playBlip('press');
       t.onPress();
     });
     tagRow.append(b);
-  }
+    return b;
+  });
   tagRow.hidden = tags.length === 0;
 
   const scrub = h('div', 'dojo-crate-scrub');
@@ -519,6 +523,12 @@ export function createCrate(options: CrateOptions): Crate {
       const t = a.title?.();
       if (t) actionButtons[i].title = t;
       else actionButtons[i].removeAttribute('title');
+    });
+    tags.forEach((t, i) => {
+      tagButtons[i].hidden = t.hidden?.() ?? false;
+      const title = t.title?.();
+      if (title) tagButtons[i].title = title;
+      else tagButtons[i].removeAttribute('title');
     });
     if (menuFor) renderList();
 
@@ -897,6 +907,13 @@ export function createCrate(options: CrateOptions): Crate {
   // ---- Public ----
   function setSources(list: CrateSource[]): void {
     for (const u of unsubscribes) u();
+    // A different set of crates starts at the front of the stack.
+    if (list.map((s) => s.id).join('\u0000') !== sources.map((s) => s.id).join('\u0000')) {
+      thumb = 0;
+      pulled = null;
+      pulledId = null;
+      out = false;
+    }
     sources = [...list];
     unsubscribes = sources.map((s) => s.subscribe(render));
     albumsBuilt = '\u0000stale'; // differs from any real key, so the cards rebuild

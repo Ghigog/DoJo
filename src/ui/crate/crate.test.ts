@@ -360,6 +360,16 @@ describe('createCrate', () => {
     expect(q('.dojo-crate-tags').classList.contains('is-away')).toBe(true);
   });
 
+  it('hides a tag while its hidden() is true', () => {
+    let away = true;
+    const { crate, q } = setup({ tags: [{ label: 'Library', onPress: vi.fn(), hidden: () => away }] });
+    crate.open();
+    expect(q('.dojo-crate-tag').hidden).toBe(true);
+    away = false;
+    crate.refresh();
+    expect(q('.dojo-crate-tag').hidden).toBe(false);
+  });
+
   describe('albums, artist by artist', () => {
     const tabs = (c: Crate) =>
       [...c.el.querySelectorAll('.dojo-crate-albums [role="option"]')]
