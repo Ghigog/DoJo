@@ -11,11 +11,25 @@ import { createButton } from '../controls';
 import { playBlip } from '../ui-sounds';
 import './source-sheet.css';
 
-/** One provider in the picker. Without `create` (or with `comingSoon`) it is shown disabled. */
+/** A source opened by pasting a link (YouTube) instead of signing in. */
+export interface LinkEntry {
+  /** Builds the source; its `connect()` checks it can be reached. */
+  open: () => MusicSource;
+  /** The pasted text as a port path; `direct` loads its only file instead of browsing. Null when it isn't a link. */
+  parse: (text: string) => { path: string; direct: boolean } | null;
+  label: string;
+  hint: string;
+  invalid: string;
+  /** "Use this folder" wording for a link's listing, e.g. "Use this playlist". */
+  useLabel?: string;
+}
+
+/** One provider in the picker. Without `create` or `link` (or with `comingSoon`) it is shown disabled. */
 export interface SourceEntry {
   descriptor: SourceDescriptor;
   comingSoon?: boolean;
   create?: (credentials: Credentials) => MusicSource;
+  link?: LinkEntry;
 }
 
 /** Same shape as the exports of src/cloud/credentials.ts, so `import * as store` fits. */
@@ -57,7 +71,8 @@ export interface SourceSheetOptions {
 
 export interface SourceSheet {
   el: HTMLElement;
-  open(deckId: 'A' | 'B'): void;
+  /** Opens the picker, or straight into one source when `sourceId` names a live one. */
+  open(deckId: 'A' | 'B', sourceId?: string): void;
   close(): void;
 }
 
@@ -154,7 +169,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     setView('picker', 'Choose a source', [barButton('Close', close).el]);
     const list = h('ul', 'dojo-source-list');
     for (const s of sources) {
-      const live = !!s.create && !s.comingSoon;
+      const live = !!(s.create || s.link) && !s.comingSoon;
       const row = makeRow(
         live ? s.descriptor.displayName : `${s.descriptor.displayName}, coming soon`,
         'dojo-source-pick',
@@ -177,6 +192,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
   async function chooseSource(s: SourceEntry): Promise<void> {
     playBlip('press');
     entry = s;
+    if (s.link) return showLink(s.link);
     const saved = store.loadCredentials(s.descriptor.id);
     if (!saved) return showConnect();
     // Stored credentials: connect silently, fall back to the form on a wrong password.
@@ -283,6 +299,85 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     email.focus();
   }
 
+  // ---- Link (no sign-in: paste a link) ----
+  /**
+   * The paste-a-link form. Without a source yet it checks one in place: the field stays
+   * usable meanwhile, and a link sent during the check opens once the check passes.
+   */
+  function showLink(link: LinkEntry): void {
+    const s = entry!;
+    setView('link', `${s.descriptor.displayName} -> ${deckName()}`, [barButton('Back', showPicker).el]);
+    const view = token;
+    const form = h('form', 'dojo-source-form');
+    form.noValidate = true;
+    const wrap = h('label', 'dojo-source-field');
+    wrap.append(h('span', 'label', link.label));
+    const input = h('input', 'dojo-source-input');
+    input.type = 'url';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    wrap.append(input);
+    form.append(wrap, h('p', 'dojo-source-hint', link.hint));
+    const message = h('p', 'dojo-source-message');
+    message.setAttribute('role', 'alert');
+    const openBtn = createButton({ label: 'Open', tool: 'cue', onPress: () => submit() });
+    const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void check() });
+    retry.el.hidden = true;
+    let checking = false;
+    let pending = false;
+
+    async function check(): Promise<void> {
+      checking = true;
+      retry.el.hidden = true;
+      openBtn.setDisabled(false);
+      message.textContent = 'Checking…';
+      const next = link.open();
+      try {
+        await next.connect();
+        if (view !== token) return;
+        source = next;
+        checking = false;
+        message.textContent = '';
+        if (pending) submit();
+      } catch (err) {
+        if (view !== token) return;
+        checking = false;
+        pending = false;
+        message.textContent = err instanceof Error ? err.message : `Can't reach ${s.descriptor.displayName}`;
+        openBtn.setDisabled(true);
+        retry.el.hidden = false;
+      }
+    }
+
+    function submit(): void {
+      const target = link.parse(input.value);
+      if (!target) {
+        message.textContent = link.invalid;
+        return;
+      }
+      if (checking || !source) {
+        pending = true;
+        message.textContent = 'Checking…';
+        return;
+      }
+      void browseTo(target.path, true, false, target.direct);
+    }
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      submit();
+    });
+    const actions = h('div', 'dojo-source-formactions');
+    actions.append(openBtn.el, retry.el);
+    body.append(form, message, actions);
+    input.focus();
+    if (!source) void check();
+  }
+
   // ---- Browse ----
   const mountNames = new Map<string, string>();
 
@@ -297,30 +392,33 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
   /** `root` is the shallowest path Up may reach: '/' or the only mount. */
   let rootPath = '/';
 
-  async function browseTo(path: string, first = false, fromFolder = false): Promise<void> {
+  async function browseTo(path: string, first = false, fromFolder = false, direct = false): Promise<void> {
     const s = entry!;
     const src = source!;
     const name = s.descriptor.displayName;
-    if (first) rootPath = '/';
+    const link = s.link;
+    if (first) rootPath = link ? path : '/';
     setView('browse', `${name} -> ${deckName()}`);
     const mine = token;
 
     const up = barButton('Up', () => void browseTo(parentOf(path), false, true));
     up.setDisabled(path === rootPath || path === '/');
-    const disconnect = barButton('Disconnect', () => {
-      store.clearCredentials(s.descriptor.id);
-      store.saveLastBrowsed(s.descriptor.id, { mountId: '', path: '/' });
-      source = null;
-      showConnect();
-    });
-    barActions.replaceChildren(up.el, disconnect.el);
+    const disconnect = link
+      ? barButton('New link', () => showLink(link))
+      : barButton('Disconnect', () => {
+          store.clearCredentials(s.descriptor.id);
+          store.saveLastBrowsed(s.descriptor.id, { mountId: '', path: '/' });
+          source = null;
+          showConnect();
+        });
+    barActions.replaceChildren(...(link ? [] : [up.el]), disconnect.el);
     const segsForName = path.split('/').filter(Boolean);
-    const folderName =
+    let folderName =
       segsForName.length > 1 ? segsForName[segsForName.length - 1] : (mountNames.get(segsForName[0] ?? '') ?? name);
     let useEl: HTMLElement | null = null;
     if (onPickFolder) {
       const use = createButton({
-        label: 'Use this folder',
+        label: link?.useLabel ?? 'Use this folder',
         tool: 'cue',
         onPress: () => {
           const pick: FolderPick = { sourceId: s.descriptor.id, path, name: folderName, deckId };
@@ -330,13 +428,14 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
       });
       use.el.classList.add('dojo-source-use');
       use.setDisabled(path === '/');
+      use.el.hidden = direct;
       useEl = use.el;
     }
 
     const crumbs = h('nav', 'dojo-source-crumbs');
     crumbs.setAttribute('aria-label', 'Folder path');
     const segs = path.split('/').filter(Boolean);
-    crumbs.textContent = '/' + segs.map((seg, i) => (i === 0 ? (mountNames.get(seg) ?? seg) : seg)).join('/');
+    crumbs.textContent = link ? '' : '/' + segs.map((seg, i) => (i === 0 ? (mountNames.get(seg) ?? seg) : seg)).join('/');
     const status = h('p', 'dojo-source-status', 'Loading…');
     body.append(crumbs, ...(useEl ? [useEl] : []), status);
     body.setAttribute('aria-busy', 'true');
@@ -348,10 +447,14 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     } catch (err) {
       if (mine !== token) return;
       body.removeAttribute('aria-busy');
-      if (first && path !== '/') return browseTo('/', true); // last folder is gone: start over
+      if (first && path !== '/' && !link) return browseTo('/', true); // last folder is gone: start over
       status.textContent = err instanceof Error ? err.message : `Can't reach ${name}`;
       status.setAttribute('role', 'alert');
-      const retry = createButton({ label: 'Retry', tool: 'tempo', onPress: () => void browseTo(path, first) });
+      const retry = createButton({
+        label: 'Retry',
+        tool: 'tempo',
+        onPress: () => void browseTo(path, first, false, direct),
+      });
       body.append(retry.el);
       return;
     }
@@ -366,7 +469,17 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
       }
     }
 
-    store.saveLastBrowsed(s.descriptor.id, { mountId: mountOf(path), path });
+    if (listing.title) {
+      folderName = listing.title;
+      crumbs.textContent = listing.title;
+    }
+    if (direct && listing.files.length === 1) {
+      const f = listing.files[0];
+      close();
+      onPick({ sourceId: s.descriptor.id, name: f.name, size: f.size, mountId: mountOf(f.path), path: f.path, deckId });
+      return;
+    }
+    if (!link) store.saveLastBrowsed(s.descriptor.id, { mountId: mountOf(path), path });
     status.remove();
     const list = h('ul', 'dojo-source-list');
     for (const f of listing.folders) {
@@ -377,7 +490,9 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
       list.append(li);
     }
     for (const f of listing.files) {
-      const row = makeRow(`${f.name}, ${formatSize(f.size)}`, 'dojo-source-file', () => {
+      const detail = f.detail ?? formatSize(f.size);
+      const shown = link ? f.name.replace(/\.[a-z0-9]{2,4}$/i, '') : f.name;
+      const row = makeRow(detail ? `${shown}, ${detail}` : shown, 'dojo-source-file', () => {
         playBlip('press');
         const pick: SourcePick = {
           sourceId: s.descriptor.id,
@@ -390,7 +505,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
         close();
         onPick(pick);
       });
-      row.append(h('span', 'dojo-source-name', f.name), h('span', 'dojo-source-size', formatSize(f.size)));
+      row.append(h('span', 'dojo-source-name', shown), h('span', 'dojo-source-size', detail));
       const li = h('li');
       li.append(row);
       list.append(li);
@@ -440,7 +555,7 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     if (e.target === el) close();
   });
 
-  function open(id: 'A' | 'B'): void {
+  function open(id: 'A' | 'B', sourceId?: string): void {
     if (opened) return;
     opened = true;
     deckId = id;
@@ -448,6 +563,8 @@ export function createSourceSheet({ sources, store, onPick, onPickFolder }: Sour
     el.hidden = false;
     playBlip('press');
     showPicker();
+    const direct = sources.find((s) => s.descriptor.id === sourceId && !s.comingSoon && (s.create || s.link));
+    if (direct) void chooseSource(direct);
   }
 
   function close(): void {

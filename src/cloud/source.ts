@@ -4,7 +4,8 @@ export interface SourceDescriptor {
   id: string;
   displayName: string;
   icon: string;
-  auth: 'app-password';
+  /** 'none': no sign-in, the sheet asks for a link instead (YouTube). */
+  auth: 'app-password' | 'none';
 }
 
 export interface Credentials {
@@ -21,9 +22,13 @@ export interface SourceFile {
   name: string;
   path: string;
   size: number;
+  /** Shown instead of the size when set (a video's length). */
+  detail?: string;
 }
 
 export interface Listing {
+  /** The folder's own title when its path doesn't say it (a playlist's name). */
+  title?: string;
   folders: SourceFolder[];
   files: SourceFile[];
 }
