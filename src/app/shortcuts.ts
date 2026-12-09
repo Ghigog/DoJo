@@ -1,4 +1,4 @@
-import { crossfadeSpeed, crossfadeStep } from './crossfade';
+import { crossfadeSpeed, crossfadeStep, tapLevel } from './crossfade';
 import type { ShortcutRow, ShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
 import type { ChannelHandle, CrossfaderHandle } from '../ui/mixer/mixer-panel';
 import type { EqBand } from '../audio/mixer/mixer';
@@ -41,9 +41,8 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
   { keys: ['T'], action: 'Sync tempo to the other deck' },
-  { keys: ['A'], action: 'Tap to fade to Deck A (hold to speed up)' },
-  { keys: ['D'], action: 'Tap to fade to Deck B (hold to speed up)' },
-  { keys: ['A', 'D'], action: 'The opposite key stops a fade' },
+  { keys: ['A'], action: 'Fade toward Deck A (tap again: faster; D slows, then reverses)' },
+  { keys: ['D'], action: 'Fade toward Deck B (tap again: faster; A slows, then reverses)' },
   { keys: ['C'], action: 'Centre the crossfader' },
   { keys: [',', '.'], action: 'Hold to nudge slower / faster' },
   { keys: ['U', 'I'], action: 'High down / up on the selected deck' },
@@ -132,14 +131,8 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
-  /** The running crossfade: it keeps going after the key is let go. */
-  let fade: {
-    direction: -1 | 1;
-    speed: number;
-    heldKey: string | null;
-    holdStart: number;
-    lastSet: number;
-  } | null = null;
+  /** The running crossfade: `level` taps strong, signed by direction (-1 toward A, 1 toward B). */
+  let fade: { level: number; lastSet: number } | null = null;
   let lastFrame = 0;
   let raf = 0;
 
@@ -169,36 +162,31 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
       stopFade();
       return;
     }
-    if (fade.heldKey) fade.speed = Math.max(fade.speed, crossfadeSpeed(now - fade.holdStart));
-    crossfader.setValue(crossfadeStep(fade.lastSet, fade.direction, fade.speed, now - lastFrame));
+    const direction = Math.sign(fade.level);
+    crossfader.setValue(crossfadeStep(fade.lastSet, direction, crossfadeSpeed(fade.level), now - lastFrame));
     fade.lastSet = crossfader.getValue();
     lastFrame = now;
-    if (fade.lastSet === fade.direction) {
+    if (fade.lastSet === direction) {
       stopFade();
       return;
     }
     raf = requestAnimationFrame(frame);
   }
 
-  function crossfadeKey(key: string, direction: -1 | 1) {
-    const now = performance.now();
+  /** Each tap toward a side speeds the fade up; a tap the other way slows it, stops it, then reverses it. */
+  function crossfadeTap(direction: -1 | 1) {
     if (!fade) {
       if (crossfader.getValue() === direction) return;
-      fade = { direction, speed: crossfadeSpeed(0), heldKey: key, holdStart: now, lastSet: crossfader.getValue() };
-      lastFrame = now;
+      fade = { level: direction, lastSet: crossfader.getValue() };
+      lastFrame = performance.now();
       crossfader.setHeld(true);
       playBlip('press');
       raf = requestAnimationFrame(frame);
-    } else if (fade.direction !== direction) {
-      stopFade(true);
-    } else {
-      fade.heldKey = key;
-      fade.holdStart = now;
+      return;
     }
-  }
-
-  function endHold(key?: string) {
-    if (fade && (key === undefined || fade.heldKey === key)) fade.heldKey = null;
+    fade.level = tapLevel(fade.level, direction);
+    if (fade.level === 0) stopFade(true);
+    else playBlip('press');
   }
 
   function releaseAll() {
@@ -206,7 +194,6 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
     cueHeld = null;
     nudgeHeld?.deck.nudge(0);
     nudgeHeld = null;
-    endHold();
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -226,7 +213,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
       case 'togglePlay': deck.togglePlay(); break;
       case 'sync': deck.sync(); break;
       case 'crossfade':
-        if (!e.repeat) crossfadeKey(e.key.toLowerCase(), action.direction);
+        if (!e.repeat) crossfadeTap(action.direction);
         break;
       case 'centre':
         stopFade();
@@ -264,8 +251,6 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres }: S
     } else if (action.type === 'nudge' && nudgeHeld?.key === e.key) {
       nudgeHeld.deck.nudge(0);
       nudgeHeld = null;
-    } else if (action.type === 'crossfade') {
-      endHold(e.key.toLowerCase());
     }
   }
 
