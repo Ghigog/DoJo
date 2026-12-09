@@ -1,5 +1,6 @@
 import { SourceError, type DownloadOptions, type Listing, type MusicSource, type SourceDescriptor } from '../source';
 import { formatDuration, HELPER_HEADER, linkPath, parseYouTubeLink, videoIdOf } from './links';
+import { videoTrackInfo } from './titles';
 
 export const YOUTUBE_DESCRIPTOR: SourceDescriptor = {
   id: 'youtube',
@@ -16,7 +17,7 @@ export interface YouTubeSourceOptions {
 
 interface HelperListing {
   title: string;
-  entries: { id: string; title: string; duration: number | null }[];
+  entries: { id: string; title: string; duration: number | null; artist?: string; channel?: string }[];
 }
 
 const HELPER_DOWN = "Can't reach the YouTube helper. Restart npm run dev.";
@@ -74,6 +75,7 @@ export function createYouTubeSource({ fetch: doFetch, baseUrl = '/__yt' }: YouTu
           path: `${root}/${e.id}`,
           size: 0,
           detail: formatDuration(e.duration),
+          tags: videoTrackInfo(e.title, e),
         })),
       };
       if (!listing.files.length) throw new SourceError('unreachable', 'Nothing playable there (private, deleted or live).');

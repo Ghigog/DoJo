@@ -1,5 +1,5 @@
 import { groupAlbums, type Album, type ScannedTrack } from './albums';
-import { blobReader, readTags as defaultReadTags, type RangeReader } from './tags/tags';
+import { blobReader, readTags as defaultReadTags, type RangeReader, type TrackTags } from './tags/tags';
 import { TAGS_VERSION, type TrackCache } from './track-cache';
 
 /** One audio file a crate provider found. */
@@ -12,6 +12,8 @@ export interface CrateFile {
   size: number;
   /** Cache identity, see `trackIdentity`. */
   identity: string;
+  /** What the source knows without reading the file (a video's artist and title); real tags win. */
+  hint?: TrackTags;
   /** Cheap partial reads, when the provider has them (local files); tags are read up front then. */
   reader?: RangeReader;
   /** The whole file, for analysis and for loading into a deck. */
@@ -171,7 +173,7 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
       const found = await provider.scan(abort.signal);
       for (const f of found) {
         files.set(f.key, f);
-        tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder });
+        tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder, ...(f.hint ? { hint: f.hint } : {}) });
       }
     } catch {
       if (abort.signal.aborted) return;

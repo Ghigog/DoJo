@@ -18,6 +18,8 @@ import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
 import { createCrate, type Crate, type CratePick } from '../ui/crate/crate';
 import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
+import { createArtistGenres } from '../library/genre-lookup/artist-genres';
+import { createMusicBrainzLookup } from '../library/genre-lookup/musicbrainz';
 import { unlockOnFirstGesture } from './unlock';
 
 const SOUND_ON_ICON =
@@ -169,6 +171,17 @@ export function createApp(root: HTMLElement): void {
     getPeerBpm: (side) => playingBpm(side === 'A' ? deckB : deckA),
     getPeerKey: (side) => (side === 'A' ? deckB : deckA).getKey(),
     onLoad: (side, pick) => loadPick(side, { source: { id: pick.sourceId }, track: pick.track }),
+    // Only on the DJ's tap: artist names go to MusicBrainz (allowed in the CSP in index.html).
+    artistGenres: createArtistGenres({
+      lookup: createMusicBrainzLookup({ fetch: (...args) => fetch(...args) }),
+      storage: (() => {
+        try {
+          return localStorage;
+        } catch {
+          return undefined;
+        }
+      })(),
+    }),
   });
   const openGenres = (side: 'A' | 'B') => {
     registry.start();

@@ -3,11 +3,14 @@ import { harmonicMatch } from '../../audio/key/key';
 import { trackChip } from '../../library/bpm-chip';
 import { NO_GENRE_KEY } from '../../library/genre';
 import type { LibraryCrate } from '../../library/library';
+import type { ArtistGenres } from '../../library/genre-lookup/artist-genres';
 import {
+  artistsWithoutGenre,
   buildTrackIndex,
   listGenres,
   queryTracks,
   sameArtist,
+  sameCrate,
   type IndexedTrack,
   type TrackSort,
 } from '../../library/track-index';
@@ -34,6 +37,8 @@ export interface GenreBrowserOptions {
   /** The other deck's key (Camelot code), for the key chips and 'Key fits'. */
   getPeerKey?: (side: DeckSide) => string | null;
   onLoad: (side: DeckSide, pick: GenrePick) => void;
+  /** Online genres by artist for untagged tracks; offers 'Find genres online' when set. */
+  artistGenres?: ArtistGenres;
   /** Remembers the last genre and sort between visits. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
 }
@@ -85,7 +90,7 @@ function safeStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
  * everything by its artist. Folder layouts don't matter here.
  */
 export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
-  const { getSources, getPeerBpm, getPeerKey = () => null, onLoad, storage = safeStorage() } = options;
+  const { getSources, getPeerBpm, getPeerKey = () => null, onLoad, artistGenres, storage = safeStorage() } = options;
   const uid = `dojo-genres-${browserCount++}`;
 
   let side: DeckSide = 'A';
@@ -99,6 +104,8 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   let editing: string | null = null;
   let unsubscribes: (() => void)[] = [];
   let pending = false;
+  let lookupAbort: AbortController | null = null;
+  let lookupNote = '';
 
   try {
     const saved = JSON.parse(storage?.getItem(PREFS_KEY) ?? '{}') as { genre?: unknown; sort?: unknown };
@@ -179,6 +186,18 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   chips.setAttribute('role', 'toolbar');
   chips.setAttribute('aria-label', 'Genres');
 
+  const lookupBar = h('div', 'dojo-genres-lookup');
+  lookupBar.hidden = true;
+  const lookupText = h('p', 'dojo-genres-lookup-text');
+  lookupText.setAttribute('role', 'status');
+  const lookupButton = h('button', 'dojo-genres-action dojo-genres-lookup-go');
+  lookupButton.type = 'button';
+  lookupButton.addEventListener('click', () => {
+    if (lookupAbort) lookupAbort.abort();
+    else void findOnline();
+  });
+  lookupBar.append(lookupText, lookupButton);
+
   const status = h('p', 'dojo-genres-status');
   status.setAttribute('role', 'status');
 
@@ -189,12 +208,40 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   const datalist = h('datalist');
   datalist.id = `${uid}-names`;
 
-  card.append(bar, tools, chips, status, list, more, datalist);
+  card.append(bar, tools, chips, lookupBar, status, list, more, datalist);
   el.append(card);
 
   // ---- Data ----
   function rebuild(): void {
-    index = buildTrackIndex(getSources());
+    index = buildTrackIndex(getSources(), artistGenres ? { artistGenres: (a) => artistGenres.genresFor(a) } : {});
+  }
+
+  /** Artists with untagged tracks that haven't been looked up yet. */
+  const lookupTodo = () => (artistGenres ? artistsWithoutGenre(index).filter((a) => !artistGenres.known(a)) : []);
+
+  async function findOnline(): Promise<void> {
+    if (!artistGenres || lookupAbort) return;
+    const todo = lookupTodo();
+    if (!todo.length) return;
+    lookupAbort = new AbortController();
+    lookupNote = `Looking up ${todo.length} artist${todo.length === 1 ? '' : 's'} on MusicBrainz…`;
+    renderLookup();
+    const result = await artistGenres.run(todo, {
+      signal: lookupAbort.signal,
+      onProgress: (p) => {
+        lookupNote = `Looking up artists on MusicBrainz: ${p.done} of ${p.total}, ${p.found} with a genre…`;
+        rebuild();
+        if (opened) render();
+      },
+    });
+    const stopped = lookupAbort.signal.aborted;
+    lookupAbort = null;
+    lookupNote =
+      result.done < result.total && !stopped
+        ? `Couldn't reach MusicBrainz after ${result.done} of ${result.total}. Try again later.`
+        : `Found genres for ${result.found} of ${result.done} artist${result.done === 1 ? '' : 's'}.`;
+    rebuild();
+    if (opened) render();
   }
 
   function subscribeAll(): void {
@@ -215,7 +262,25 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   }
 
   // ---- Rendering ----
+  function renderLookup(): void {
+    const todo = lookupTodo().length;
+    lookupBar.hidden = !artistGenres || (!todo && !lookupAbort && !lookupNote);
+    if (lookupAbort) {
+      lookupText.textContent = lookupNote;
+      lookupButton.textContent = 'Stop';
+      lookupButton.hidden = false;
+    } else {
+      const ask = todo
+        ? `${todo} artist${todo === 1 ? ' has' : 's have'} tracks with no genre. Only artist names are sent to MusicBrainz.`
+        : '';
+      lookupText.textContent = [lookupNote, ask].filter(Boolean).join(' ');
+      lookupButton.textContent = 'Find genres online';
+      lookupButton.hidden = !todo;
+    }
+  }
+
   function render(): void {
+    renderLookup();
     renderChips();
     renderTools();
     renderList();
@@ -336,6 +401,7 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     const tag = h('button', 'dojo-genres-tag', t.genres.length ? t.genres.join(' · ') : 'Set genre');
     tag.type = 'button';
     tag.dataset.from = t.genreFrom;
+    if (t.genreFrom === 'online') tag.title = `Found on MusicBrainz for ${t.artist}. Tap to change it`;
     tag.setAttribute('aria-expanded', String(editing === t.id));
     tag.setAttribute('aria-label', t.genres.length ? `Genre ${t.genres.join(', ')}. Change it` : `Set a genre for ${t.title}`);
     tag.addEventListener('click', () => {
@@ -385,6 +451,14 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
       const all = h('button', 'dojo-genres-action', `All ${peers.length} by ${t.artist}`);
       all.type = 'button';
       all.addEventListener('click', () => void save(peers, input.value.trim() || null));
+      form.append(all);
+    }
+    const crate = sameCrate(index, t);
+    if (crate.length > 1 && crate.length !== peers.length) {
+      const all = h('button', 'dojo-genres-action', `All ${crate.length} in ${t.sourceName}`);
+      all.type = 'button';
+      all.title = 'A playlist or folder that is all one genre';
+      all.addEventListener('click', () => void save(crate, input.value.trim() || null));
       form.append(all);
     }
     if (t.genreFrom === 'mine') {
@@ -448,6 +522,8 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     el.hidden = true;
     unsubscribes.forEach((u) => u());
     unsubscribes = [];
+    lookupAbort?.abort();
+    lookupNote = '';
     const target = returnTo;
     returnTo = null;
     if (target?.isConnected) target.focus();

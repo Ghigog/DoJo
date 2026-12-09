@@ -124,6 +124,17 @@ describe('createLibraryCrate', () => {
     expect(await cache.get('id:old.mp3')).toMatchObject({ bpm: 128, musicKey: '8A' });
   });
 
+  it("passes a source's hint through to the tracks, without counting it as read tags", async () => {
+    const file = { ...fakeFile('v.m4a', { bpm: 120 }), hint: { title: 'Night Shift', artist: 'Lola Ferro' } };
+    const { crate, readTags } = setup([file]);
+    expect(crate.state().albums).toEqual([]);
+    await crate.idle();
+    expect(readTags).toHaveBeenCalledTimes(1); // still read from the download
+    const [track] = crate.state().albums[0].tracks;
+    expect([track.artist, track.title]).toEqual(['Lola Ferro', 'Night Shift']);
+    expect(track.source.hint).toEqual(file.hint);
+  });
+
   it('remembers the DJ\'s own genre per track, and clears it', async () => {
     const cache = createMemoryCache();
     const files = [fakeFile('a.mp3', { bpm: 120 }), fakeFile('b.mp3', { bpm: 120 })];
@@ -212,6 +223,17 @@ describe('providers', () => {
     ]);
     expect(found[1].identity).toBe(trackIdentity('koofr', '/Music/House/Loop 124.flac', 18_500_000));
     expect(found[1].reader).toBeUndefined();
+  });
+
+  it("cloud: carries a listing's tags as the file's hint", async () => {
+    const source = createFakeSource({ email: 'a', password: 'right' });
+    const list = source.list.bind(source);
+    source.list = async (path) => {
+      const listing = await list(path);
+      return { ...listing, files: listing.files.map((f) => ({ ...f, tags: { artist: 'Lola Ferro' } })) };
+    };
+    const found = await createSourceProvider(source, '/Music', 'Music').scan(new AbortController().signal);
+    expect(found.every((f) => f.hint?.artist === 'Lola Ferro')).toBe(true);
   });
 });
 

@@ -12,8 +12,8 @@ describe('createYouTubeSource', () => {
       json({
         title: 'Warm-up',
         entries: [
-          { id: 'bbbbbbbbbbb', title: 'Mr. Brightside', duration: 222 },
-          { id: 'aaaaaaaaaaa', title: 'Another One', duration: null },
+          { id: 'bbbbbbbbbbb', title: 'Mr. Brightside', duration: 222, channel: 'The Killers - Topic' },
+          { id: 'aaaaaaaaaaa', title: 'Kiko Brandt - Another One (Official Video)', duration: null },
         ],
       }),
     );
@@ -24,8 +24,20 @@ describe('createYouTubeSource', () => {
     expect((init.headers as Record<string, string>)[HELPER_HEADER]).toBe('1');
     expect(listing.title).toBe('Warm-up');
     expect(listing.files).toEqual([
-      { name: 'Mr. Brightside.m4a', path: '/playlist/PLwarm/bbbbbbbbbbb', size: 0, detail: '3:42' },
-      { name: 'Another One.m4a', path: '/playlist/PLwarm/aaaaaaaaaaa', size: 0, detail: '' },
+      {
+        name: 'Mr. Brightside.m4a',
+        path: '/playlist/PLwarm/bbbbbbbbbbb',
+        size: 0,
+        detail: '3:42',
+        tags: { title: 'Mr. Brightside', artist: 'The Killers' },
+      },
+      {
+        name: 'Kiko Brandt - Another One (Official Video).m4a',
+        path: '/playlist/PLwarm/aaaaaaaaaaa',
+        size: 0,
+        detail: '',
+        tags: { title: 'Another One', artist: 'Kiko Brandt' },
+      },
     ]);
   });
 

@@ -1,4 +1,4 @@
-import { FOLDER_ARTIST, UNKNOWN_ARTIST, VARIOUS_ARTISTS, type Album, type AlbumTrack } from './albums';
+import { FOLDER_ARTIST, UNKNOWN_ARTIST, VARIOUS_ARTISTS, shownTags, type Album, type AlbumTrack } from './albums';
 import { harmonicMatch } from '../audio/key/key';
 import { inReach, tempoChangeTo, type KnownBpm } from './bpm-chip';
 import { genreKey, NO_GENRE, NO_GENRE_KEY, splitGenres } from './genre';
@@ -32,7 +32,8 @@ export interface IndexedTrack {
   /** `genreKey` of each genre; [NO_GENRE_KEY] when there is none. */
   genreKeys: string[];
   /** Where the genre came from. */
-  genreFrom: 'mine' | 'tags' | 'none';
+  /** Where the genre came from: the DJ, the file's tags, an online lookup by artist, or nowhere. */
+  genreFrom: 'mine' | 'tags' | 'online' | 'none';
   bpm: KnownBpm;
   duration?: number;
   /** Camelot key ("8A"), null when none was found, undefined until analysed. */
@@ -79,24 +80,32 @@ export function fold(s: string): string {
 }
 
 /** Every track of every crate, with its genres resolved (the DJ's own wins over the tags'). */
-export function buildTrackIndex(sources: IndexSource[]): IndexedTrack[] {
+export interface IndexOptions {
+  /** Genres found online for an artist, used when a track has neither the DJ's genre nor a tagged one. */
+  artistGenres?: (artist: string) => string[] | undefined;
+}
+
+export function buildTrackIndex(sources: IndexSource[], options: IndexOptions = {}): IndexedTrack[] {
   const out: IndexedTrack[] = [];
   for (const source of sources) {
     for (const album of source.state().albums) {
       for (const track of album.tracks) {
         const mine = track.source.genre;
-        const genres = splitGenres(mine ?? track.source.tags?.genre ?? undefined);
+        const artist = track.artist || (PLACEHOLDER_ARTISTS.has(album.artist) ? '' : album.artist);
+        const tagged = splitGenres(mine ?? shownTags(track.source)?.genre ?? undefined);
+        const online = !tagged.length && artist ? (options.artistGenres?.(artist) ?? []) : [];
+        const genres = tagged.length ? tagged : online;
         out.push({
           id: `${source.id}\u0000${track.key}`,
           sourceId: source.id,
           sourceName: source.name,
           key: track.key,
           title: track.title,
-          artist: track.artist || (PLACEHOLDER_ARTISTS.has(album.artist) ? '' : album.artist),
+          artist,
           album: album.title,
           genres,
           genreKeys: genres.length ? genres.map(genreKey) : [NO_GENRE_KEY],
-          genreFrom: mine ? 'mine' : genres.length ? 'tags' : 'none',
+          genreFrom: mine ? 'mine' : tagged.length ? 'tags' : online.length ? 'online' : 'none',
           bpm: track.bpm,
           ...(track.musicKey !== undefined ? { musicKey: track.musicKey } : {}),
           tagsRead: track.source.tags !== undefined,
@@ -187,4 +196,16 @@ export function sameArtist(tracks: IndexedTrack[], track: IndexedTrack): Indexed
   const name = fold(track.artist.trim());
   if (!name) return [track];
   return tracks.filter((t) => fold(t.artist.trim()) === name);
+}
+
+/** Artists with tracks that have no genre at all, A–Z: what an online lookup could fill in. */
+export function artistsWithoutGenre(tracks: IndexedTrack[]): string[] {
+  const out = new Map<string, string>();
+  for (const t of tracks) if (t.genreFrom === 'none' && t.artist) out.set(fold(t.artist.trim()), t.artist.trim());
+  return [...out.values()].sort((a, b) => collator.compare(a, b));
+}
+
+/** Every track of `track`'s crate (a playlist or a genre folder), for one genre on all of it. */
+export function sameCrate(tracks: IndexedTrack[], track: IndexedTrack): IndexedTrack[] {
+  return tracks.filter((t) => t.sourceId === track.sourceId);
 }

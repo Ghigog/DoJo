@@ -19,6 +19,14 @@ export interface ScannedTrack {
   musicKey?: string | null;
   /** The DJ's own genre, which wins over the tags'. */
   genre?: string;
+  /** What the source knew before the file was read (a video's artist and title); the file's tags win. */
+  hint?: TrackTags;
+}
+
+/** The tags to show: the source's hint, overlaid by the file's own tags. */
+export function shownTags(t: ScannedTrack): TrackTags | null | undefined {
+  if (!t.hint) return t.tags;
+  return { ...t.hint, ...(t.tags ?? {}) };
 }
 
 export interface AlbumTrack {
@@ -90,8 +98,10 @@ const norm = (s: string) => s.trim().toLowerCase();
  * folder for compilations without one), or by sub-folder when a track has no
  * album tag. Albums sort by artist then title; tracks by disc, number, title.
  */
-export function groupAlbums(tracks: ScannedTrack[], crateName: string): Album[] {
-  const groups = new Map<string, { kind: Album['kind']; title: string; folder: string; items: ScannedTrack[] }>();
+export function groupAlbums(scanned: ScannedTrack[], crateName: string): Album[] {
+  // Hints count as tags here; `source` keeps the track as scanned.
+  const tracks = scanned.map((s) => (s.hint ? { ...s, tags: shownTags(s), scanned: s } : { ...s, scanned: s }));
+  const groups = new Map<string, { kind: Album['kind']; title: string; folder: string; items: typeof tracks }>();
   for (const t of tracks) {
     const album = t.tags?.album;
     const key = album
@@ -120,7 +130,7 @@ export function groupAlbums(tracks: ScannedTrack[], crateName: string): Album[] 
         bpm: t.bpm,
         duration: t.duration,
         ...(t.musicKey !== undefined ? { musicKey: t.musicKey } : {}),
-        source: t,
+        source: t.scanned,
       };
     });
     albumTracks.sort(

@@ -5,6 +5,16 @@ import '../controls';
 import { createButton } from '../controls';
 import { createFakeGenreSource } from './fake-genres';
 import { createGenreBrowser } from './genre-browser';
+import { createArtistGenres } from '../../library/genre-lookup/artist-genres';
+
+// A pretend MusicBrainz: no network in the demo.
+const artistGenres = createArtistGenres({
+  lookup: async (artist) => {
+    await new Promise((r) => setTimeout(r, 300));
+    return artist.length % 2 ? ['Afro House', 'Deep House'] : null;
+  },
+  sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 200))),
+});
 
 // Two crates (a "Koofr" one and a local one) browsed as one list. The slider stands in for the other deck.
 const root = document.getElementById('demo')!;
@@ -33,6 +43,7 @@ const browser = createGenreBrowser({
   getSources: () => [koofr, local],
   getPeerBpm: () => Number(peer.value) || null,
   getPeerKey: () => '8A',
+  artistGenres,
   onLoad: (side, { track }) => {
     log.textContent = `Deck ${side} ← ${track.title}`;
   },

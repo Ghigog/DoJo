@@ -21,6 +21,10 @@ export interface HelperEntry {
   id: string;
   title: string;
   duration: number | null;
+  /** yt-dlp's artist (YouTube Music), when it has one. */
+  artist?: string;
+  /** The uploading channel, for an artist when the title doesn't name one. */
+  channel?: string;
 }
 
 export interface HelperListing {
@@ -47,7 +51,22 @@ export function isAllowedRequest(method: string | undefined, headers: IncomingHt
   return site === undefined || site === 'same-origin';
 }
 
-type RawEntry = { id?: unknown; title?: unknown; duration?: unknown; is_live?: unknown; live_status?: unknown };
+type RawEntry = {
+  id?: unknown;
+  title?: unknown;
+  duration?: unknown;
+  is_live?: unknown;
+  live_status?: unknown;
+  artist?: unknown;
+  creator?: unknown;
+  channel?: unknown;
+  uploader?: unknown;
+};
+
+const text = (...values: unknown[]): string | undefined => {
+  for (const v of values) if (typeof v === 'string' && v.trim()) return v.trim();
+  return undefined;
+};
 const UNAVAILABLE = /^\[(private|deleted|unavailable)/i;
 
 /** yt-dlp's `-J` output (a video, or a `--flat-playlist` playlist) as a listing. */
@@ -58,7 +77,9 @@ export function listingFromInfo(info: RawEntry & { entries?: unknown }): HelperL
     if (UNAVAILABLE.test(title)) return null;
     if (e.is_live === true || e.live_status === 'is_live' || e.live_status === 'is_upcoming') return null;
     const duration = typeof e.duration === 'number' && e.duration > 0 ? e.duration : null;
-    return { id: e.id, title, duration };
+    const artist = text(e.artist, e.creator);
+    const channel = text(e.channel, e.uploader);
+    return { id: e.id, title, duration, ...(artist ? { artist } : {}), ...(channel ? { channel } : {}) };
   };
   const title = typeof info.title === 'string' && info.title.trim() ? info.title.trim() : 'YouTube';
   if (Array.isArray(info.entries)) {

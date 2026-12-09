@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupAlbums, type ScannedTrack } from './albums';
 import { NO_GENRE, NO_GENRE_KEY, genreKey } from './genre';
-import { buildTrackIndex, listGenres, queryTracks, sameArtist, type IndexSource } from './track-index';
+import { artistsWithoutGenre, buildTrackIndex, listGenres, queryTracks, sameArtist, sameCrate, type IndexSource } from './track-index';
 
 const t = (key: string, extra: Partial<ScannedTrack> = {}): ScannedTrack => {
   const parts = key.split('/');
@@ -87,5 +87,39 @@ describe('track index: keys', () => {
     expect(queryTracks(index, { genre: null, text: '', sort: 'bpm', keyFitsOnly: true })).toHaveLength(5); // no peer key: no filter
     expect(queryTracks(index, { genre: null, text: '3b', sort: 'bpm' }).map((x) => x.title)).toEqual(['Clash']);
     expect(index.find((x) => x.title === 'Unknown')!.musicKey).toBeUndefined();
+  });
+});
+
+describe('track index: online genres by artist', () => {
+  it('fills in only tracks with neither a tagged nor a chosen genre', () => {
+    const before = buildTrackIndex([koofr, local]);
+    expect(artistsWithoutGenre(before)).toEqual(['Kiko Brandt']); // Lola's tracks are all tagged
+    const index = buildTrackIndex([koofr, local], {
+      artistGenres: (a) => (a === 'Kiko Brandt' ? ['Drum and Bass'] : a === 'Lola Ferro' ? ['Disco'] : undefined),
+    });
+    expect(index.find((x) => x.title === 'Rinse')).toMatchObject({ genres: ['Drum and Bass'], genreFrom: 'online' });
+    expect(index.find((x) => x.title === 'Halfway')).toMatchObject({ genres: ['Drum and Bass'], genreFrom: 'tags' });
+    expect(index.find((x) => x.title === 'Paper')).toMatchObject({ genres: ['Disco'], genreFrom: 'mine' });
+    expect(artistsWithoutGenre(index)).toEqual([]);
+  });
+});
+
+describe('track index: source hints (YouTube)', () => {
+  const yt = source('youtube:/playlist/PL1', 'Warm-up', [
+    t('/playlist/PL1/aaaaaaaaaaa', { hint: { title: 'Night Shift', artist: 'Lola Ferro' } }),
+    t('/playlist/PL1/bbbbbbbbbbb', { hint: { title: 'Halfway', artist: 'Kiko Brandt' }, tags: { title: 'Halfway (Edit)', genre: 'Garage' } }),
+  ]);
+  const index = buildTrackIndex([yt]);
+
+  it("shows a video's artist and title before the file is read; real tags win once read", () => {
+    expect(index.map((x) => [x.artist, x.title, x.genres])).toEqual([
+      ['Kiko Brandt', 'Halfway (Edit)', ['Garage']],
+      ['Lola Ferro', 'Night Shift', []],
+    ]);
+    expect(index[1].trackRef.source.tags).toBeUndefined(); // the scanned track, not the merged view
+  });
+
+  it('finds the rest of a crate, for a playlist that is all one genre', () => {
+    expect(sameCrate(index, index[0])).toHaveLength(2);
   });
 });

@@ -76,6 +76,7 @@ export function createSourceProvider(source: MusicSource, rootPath: string, name
             size: f.size,
             identity: trackIdentity(sourceId, f.path, f.size),
             open: (options) => source.download(f.path, options),
+            ...(f.tags ? { hint: f.tags } : {}),
             ...(source.readRange ? { reader: rangeReader(source, f.path, f.size, signal) } : {}),
           });
         }
