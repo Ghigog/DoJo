@@ -1,7 +1,7 @@
 import { isAudioFile } from '../cloud/listing';
 import type { MusicSource } from '../cloud/source';
 import type { CrateFile, CrateProvider } from './library';
-import { blobReader } from './tags/tags';
+import { blobReader, type RangeReader } from './tags/tags';
 import { trackIdentity } from './track-cache';
 
 /** A File from a folder picker; `webkitRelativePath` is "<picked folder>/<sub>/<name>". */
@@ -42,6 +42,16 @@ export function createLocalProvider(files: ArrayLike<PickedFile>, name = pickedF
   };
 }
 
+/** Partial reads over a source's Range requests, clamped to the file so the server never sees a bad range. */
+function rangeReader(source: MusicSource, path: string, size: number, signal: AbortSignal): RangeReader {
+  return async (offset, length) => {
+    const start = Math.max(0, offset);
+    const n = Math.min(length, size - start);
+    if (n <= 0) return new Uint8Array(0);
+    return source.readRange!(path, start, n, signal);
+  };
+}
+
 /** Folders deeper than this are not walked (guards against loops and huge trees). */
 export const MAX_DEPTH = 6;
 
@@ -66,6 +76,7 @@ export function createSourceProvider(source: MusicSource, rootPath: string, name
             size: f.size,
             identity: trackIdentity(sourceId, f.path, f.size),
             open: (options) => source.download(f.path, options),
+            ...(source.readRange ? { reader: rangeReader(source, f.path, f.size, signal) } : {}),
           });
         }
         if (depth >= MAX_DEPTH) return;

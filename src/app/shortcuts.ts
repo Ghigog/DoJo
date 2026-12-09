@@ -14,6 +14,7 @@ export type ShortcutAction =
   | { type: 'crossfade'; direction: -1 | 1 }
   | { type: 'centre' }
   | { type: 'nudge'; direction: -1 | 1 }
+  | { type: 'genres' }
   | { type: 'sheet' }
   | { type: 'closeSheet' };
 
@@ -39,11 +40,12 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['A', 'D'], action: 'The opposite key stops a fade' },
   { keys: ['C'], action: 'Centre the crossfader' },
   { keys: [',', '.'], action: 'Hold to nudge slower / faster' },
+  { keys: ['G'], action: 'Browse by genre for the selected deck' },
   { keys: ['?'], action: 'Show / hide this sheet' },
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
 
-const NO_REPEAT = new Set([' ', 's', 'p', 't', '1', '2', 'c', '?']);
+const NO_REPEAT = new Set([' ', 's', 'p', 't', '1', '2', 'c', 'g', '?']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight']);
 
 /** Key → action, ignoring where the event came from. */
@@ -60,6 +62,7 @@ function actionForKey(key: string): ShortcutAction | null {
     case 'c': return { type: 'centre' };
     case ',': return { type: 'nudge', direction: -1 };
     case '.': return { type: 'nudge', direction: 1 };
+    case 'g': return { type: 'genres' };
     case '?': return { type: 'sheet' };
     case 'Escape': return { type: 'closeSheet' };
     default: return null;
@@ -73,8 +76,8 @@ export function resolveShortcut(e: KeyEventLike): ShortcutAction | null {
   if (target?.closest('input:not([type=range]), textarea, select, [contenteditable]:not([contenteditable=false])')) {
     return null;
   }
-  // The shortcut sheet and the crate handle their own keys.
-  if (target?.closest('.dojo-shortcuts, .dojo-crate')) return null;
+  // The shortcut sheet, the crate and the genre browser handle their own keys.
+  if (target?.closest('.dojo-shortcuts, .dojo-crate, .dojo-genres')) return null;
   if (ARROWS.has(e.key) && target?.closest('[role=slider], input[type=range]')) return null;
   const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.repeat && NO_REPEAT.has(lower)) return null;
@@ -95,9 +98,11 @@ export interface ShortcutsOptions {
   decks: Record<DeckId, ShortcutDeck>;
   crossfader: CrossfaderHandle;
   sheet: Pick<ShortcutSheet, 'toggle' | 'close' | 'isOpen'>;
+  /** Opens the genre browser for the selected deck. */
+  onGenres?: (deck: DeckId) => void;
 }
 
-export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) {
+export function createShortcuts({ decks, crossfader, sheet, onGenres }: ShortcutsOptions) {
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
@@ -207,6 +212,7 @@ export function createShortcuts({ decks, crossfader, sheet }: ShortcutsOptions) 
           deck.nudge(action.direction);
         }
         break;
+      case 'genres': onGenres?.(active); break;
       case 'sheet': sheet.toggle(); break;
       case 'closeSheet': sheet.close(); break;
     }

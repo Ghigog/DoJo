@@ -65,9 +65,46 @@ describe('readTags: ID3v2', () => {
     v1.set(latin('Kiko Brandt'), 33);
     v1.set(latin('Ink Drop'), 63);
     v1[126] = 7;
+    v1[127] = 255; // no genre
     const file = concat(new Uint8Array(500), v1);
     expect(await read(file)).toEqual({ title: 'Halfway', artist: 'Kiko Brandt', album: 'Ink Drop', track: 7 });
+    v1[127] = 127; // Drum & Bass
+    expect((await read(concat(new Uint8Array(500), v1)))?.genre).toBe('Drum & Bass');
     expect(parseId3v1(new Uint8Array(10))).toEqual({});
+  });
+});
+
+describe('readTags: genre', () => {
+  it('reads ID3v2.3 numeric references and refinements', async () => {
+    const genre = async (value: string) =>
+      (await read(id3Tag(3, [id3Frame(3, 'TCON', text(0, latin(value)))])))?.genre;
+    expect(await genre('(35)')).toBe('House');
+    expect(await genre('18')).toBe('Techno');
+    expect(await genre('(4)Eurodisco')).toBe('Eurodisco');
+    expect(await genre('(35)(18)')).toBe('House; Techno');
+    expect(await genre('Deep House')).toBe('Deep House');
+  });
+
+  it('reads every NUL-separated ID3v2.4 value, in UTF-8 and UTF-16', async () => {
+    const utf8 = id3Tag(4, [id3Frame(4, 'TCON', text(3, concat(enc('House'), [0], enc('Techno'), [0])))]);
+    expect((await read(utf8))?.genre).toBe('House; Techno');
+    const wide = id3Tag(4, [id3Frame(4, 'TCON', text(1, concat(utf16bom('Garage'), [0, 0], utf16bom('Dubstep'))))]);
+    expect((await read(wide))?.genre).toBe('Garage; Dubstep');
+  });
+
+  it('reads Vorbis GENRE entries and MP4 ©gen / gnre', async () => {
+    const flac = flacFile([
+      [0, new Uint8Array(34)],
+      [4, vorbisComment(['TITLE=A', 'GENRE=Disco', 'genre=Funk'])],
+    ]);
+    expect((await read(flac))?.genre).toBe('Disco; Funk');
+    const mp4 = (item: Uint8Array) =>
+      concat(
+        atom('ftyp', latin('M4A '), new Uint8Array(8)),
+        atom('moov', atom('udta', atom('meta', new Uint8Array(4), atom('hdlr', new Uint8Array(25)), atom('ilst', item)))),
+      );
+    expect((await read(mp4(ilstItem('©gen', 1, enc('Afro House')))))?.genre).toBe('Afro House');
+    expect((await read(mp4(ilstItem('gnre', 0, Uint8Array.from([0, 36])))))?.genre).toBe('House');
   });
 });
 

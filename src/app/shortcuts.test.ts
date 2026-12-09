@@ -19,6 +19,8 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key(','))).toEqual({ type: 'nudge', direction: -1 });
     expect(resolveShortcut(key('.'))).toEqual({ type: 'nudge', direction: 1 });
     expect(resolveShortcut(key('?'))).toEqual({ type: 'sheet' });
+    expect(resolveShortcut(key('g'))).toEqual({ type: 'genres' });
+    expect(resolveShortcut(key('G'))).toEqual({ type: 'genres' });
     expect(resolveShortcut(key('Escape'))).toEqual({ type: 'closeSheet' });
     expect(resolveShortcut(key('x'))).toBeNull();
   });

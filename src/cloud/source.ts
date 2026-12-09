@@ -45,6 +45,12 @@ export interface MusicSource {
   /** Lists one folder; `files` are audio only. */
   list(path: string): Promise<Listing>;
   download(path: string, options?: DownloadOptions): Promise<Blob>;
+  /**
+   * Reads `length` bytes at `offset` (an HTTP Range request), when the source can.
+   * Lets the library read tags without downloading whole files. Rejects when the
+   * server ignores the range, rather than downloading everything.
+   */
+  readRange?(path: string, offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>;
 }
 
 export type SourceErrorKind = 'auth' | 'unreachable';

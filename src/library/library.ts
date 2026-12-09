@@ -1,6 +1,6 @@
 import { groupAlbums, type Album, type ScannedTrack } from './albums';
 import { blobReader, readTags as defaultReadTags, type RangeReader } from './tags/tags';
-import type { TrackCache } from './track-cache';
+import { TAGS_VERSION, type TrackCache } from './track-cache';
 
 /** One audio file a crate provider found. */
 export interface CrateFile {
@@ -57,6 +57,8 @@ export interface LibraryCrate {
   open(key: string, options?: Parameters<CrateFile['open']>[0]): Promise<Blob>;
   /** Analyse these tracks next (the album that was just pulled out). */
   focus(keys: string[]): void;
+  /** Sets the DJ's own genre on these tracks (remembered locally); null goes back to the tags'. */
+  setGenre(keys: string[], genre: string | null): Promise<void>;
   /** Resolves when the background work is done (tests, demos). */
   idle(): Promise<void>;
   dispose(): void;
@@ -81,6 +83,8 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
   let dirty = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let priority: string[] = [];
+  /** Tracks whose cached tags came from an older reader: shown, but read again. */
+  const stale = new Set<string>();
 
   function changed(): void {
     dirty = true;
@@ -127,10 +131,11 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
       update(file.key, { bpm: null });
       return;
     }
-    if (tracks.get(file.key)?.tags === undefined) {
+    if (tracks.get(file.key)?.tags === undefined || stale.has(file.key)) {
       const tags = await readTags(blobReader(blob), blob.size);
+      stale.delete(file.key);
       update(file.key, { tags });
-      await cache.put(file.identity, { tags });
+      await cache.put(file.identity, { tags, tagsVersion: TAGS_VERSION });
     }
     let bpm: number | null = null;
     let duration: number | undefined;
@@ -168,7 +173,11 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
         const hit = await cache.get(f.identity).catch(() => undefined);
         if (!hit) return;
         const patch: Partial<ScannedTrack> = {};
-        if (hit.tags !== undefined) patch.tags = hit.tags;
+        if (hit.tags !== undefined) {
+          patch.tags = hit.tags;
+          if (hit.tagsVersion !== TAGS_VERSION) stale.add(f.key);
+        }
+        if (typeof hit.genre === 'string' && hit.genre) patch.genre = hit.genre;
         if (hit.bpm !== undefined) patch.bpm = hit.bpm;
         if (hit.duration !== undefined) patch.duration = hit.duration;
         update(f.key, patch);
@@ -176,12 +185,23 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     );
 
     // Tags up front where partial reads are cheap, a few files at a time.
-    const needTags = [...files.values()].filter((f) => f.reader && tracks.get(f.key)?.tags === undefined);
+    const needTags = [...files.values()].filter(
+      (f) => f.reader && (tracks.get(f.key)?.tags === undefined || stale.has(f.key)),
+    );
     await pool(needTags, 4, async (f) => {
       if (abort.signal.aborted) return;
-      const tags = await readTags(f.reader!, f.size);
+      // A read that fails (network, no range support) says nothing about the tags: leave them for the full download.
+      let failed = false;
+      const reader: RangeReader = (offset, length) =>
+        f.reader!(offset, length).catch((err: unknown) => {
+          failed = true;
+          throw err;
+        });
+      const tags = await readTags(reader, f.size);
+      if (failed || abort.signal.aborted) return;
+      stale.delete(f.key);
       update(f.key, { tags });
-      await cache.put(f.identity, { tags });
+      await cache.put(f.identity, { tags, tagsVersion: TAGS_VERSION });
     });
     if (abort.signal.aborted) return;
     status = 'ready';
@@ -210,6 +230,21 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     },
     focus(keys) {
       priority = [...keys];
+    },
+    async setGenre(keys, genre) {
+      const value = genre?.trim() || null;
+      await Promise.all(
+        keys.map(async (key) => {
+          const f = files.get(key);
+          if (!f) return;
+          const t = tracks.get(key)!;
+          const { genre: _old, ...rest } = t;
+          void _old;
+          tracks.set(key, value ? { ...rest, genre: value } : rest);
+          changed();
+          await cache.put(f.identity, { genre: value });
+        }),
+      );
     },
     async idle() {
       await done;

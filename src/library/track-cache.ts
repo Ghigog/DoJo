@@ -8,7 +8,14 @@ export interface CachedTrack {
   tags?: TrackTags | null;
   /** Length in seconds. */
   duration?: number;
+  /** Which tag reader wrote `tags` (see TAGS_VERSION); older tags are read again. */
+  tagsVersion?: number;
+  /** The DJ's own genre for this track; null clears it back to the tags'. */
+  genre?: string | null;
 }
+
+/** Bump when the tag reader learns a new field, so cached tags are read again (2: genre). */
+export const TAGS_VERSION = 2;
 
 export interface TrackCache {
   get(identity: string): Promise<CachedTrack | undefined>;

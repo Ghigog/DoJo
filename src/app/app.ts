@@ -17,6 +17,7 @@ import { createCrateRegistry } from './crates';
 import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
 import { createCrate, type Crate, type CratePick } from '../ui/crate/crate';
+import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
 import { unlockOnFirstGesture } from './unlock';
 
 const SOUND_ON_ICON =
@@ -149,7 +150,7 @@ export function createApp(root: HTMLElement): void {
     const bpm = deck.getBpm();
     return bpm ? bpm * (1 + deck.getTempoPercent() / 100) : null;
   };
-  const loadPick = (side: 'A' | 'B', { source, track }: CratePick) => {
+  const loadPick = (side: 'A' | 'B', { source, track }: Pick<CratePick, 'track'> & { source: { id: string } }) => {
     const entry = registry.get(source.id);
     if (!entry) return;
     if (entry.kind === 'local') {
@@ -162,6 +163,18 @@ export function createApp(root: HTMLElement): void {
       );
     }
   };
+  // One index over every crate, browsed by genre whatever the folder layout.
+  const genres = createGenreBrowser({
+    getSources: () => registry.list().map((e) => e.crate),
+    getPeerBpm: (side) => playingBpm(side === 'A' ? deckB : deckA),
+    onLoad: (side, pick) => loadPick(side, { source: { id: pick.sourceId }, track: pick.track }),
+  });
+  const openGenres = (side: 'A' | 'B') => {
+    registry.start();
+    crates.A.close();
+    crates.B.close();
+    genres.open(side);
+  };
   const makeCrate = (side: 'A' | 'B') =>
     createCrate({
       side,
@@ -171,6 +184,7 @@ export function createApp(root: HTMLElement): void {
       closeOnLoad: true,
       onRemove: (source) => registry.remove(source.id),
       actions: [
+        { label: 'Genres', onPress: () => openGenres(side) },
         {
           label: 'Add',
           onPress: () => {
@@ -205,6 +219,7 @@ export function createApp(root: HTMLElement): void {
     crates.B.setSources(list);
   };
   registry.subscribe(syncCrates);
+  registry.subscribe(() => genres.refresh());
   // The chips compare with the other deck, so refresh when it changes BPM or tempo.
   deckB.onChange(() => crates.A.refresh());
   deckA.onChange(() => crates.B.refresh());
@@ -215,6 +230,7 @@ export function createApp(root: HTMLElement): void {
     decks: { A: deckA, B: deckB },
     crossfader: mixerPanel.crossfader,
     sheet,
+    onGenres: (side) => (genres.isOpen() ? genres.close() : openGenres(side)),
   });
   shortcuts.install();
 
@@ -262,5 +278,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el, genres.el);
 }

@@ -1,0 +1,248 @@
+/* Genre browser: a printed card over the stage, like the source sheet. */
+.dojo-genres {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-ink-faint);
+}
+.dojo-genres[hidden],
+.dojo-genres-chips[hidden] { display: none; }
+
+.dojo-genres-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 760px);
+  height: min(100%, 720px);
+  min-height: 0;
+  background: var(--color-ground);
+  box-shadow: var(--shadow-lg);
+  animation: dojo-genres-pop var(--motion-base) var(--ease-bounce);
+}
+
+.dojo-genres-bar {
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+.dojo-genres-title {
+  margin: 0;
+  font-size: var(--text-5);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
+.dojo-genres-deck {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dojo-genres-tools {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) 0;
+}
+.dojo-genres-search,
+.dojo-genres-input {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-thin) solid var(--color-ink);
+  border-radius: 0;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-3);
+}
+.dojo-genres-search { flex: 1 1 220px; min-width: 0; }
+.dojo-genres-sort { display: flex; flex: 0 0 auto; }
+.dojo-genres-sort .dojo-genres-toggle + .dojo-genres-toggle { margin-left: calc(-1 * var(--line-thin)); }
+
+.dojo-genres-toggle,
+.dojo-genres-chip,
+.dojo-genres-tag,
+.dojo-genres-action {
+  border: var(--line-thin) solid var(--color-ink);
+  border-radius: 0;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.dojo-genres-toggle {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-2);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
+.dojo-genres-toggle[aria-pressed='true'] { background: var(--color-ink); color: var(--color-on-ink); }
+.dojo-genres-reach[aria-pressed='true'] { background: var(--color-tool-tempo); color: var(--color-on-tempo); }
+.dojo-genres-toggle:disabled { cursor: not-allowed; border-style: dashed; color: var(--color-ink-soft); }
+.dojo-genres-toggle[hidden] { display: none; }
+
+/* One row of chips that scrolls sideways: switching genre is one tap. */
+.dojo-genres-chips {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.dojo-genres-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-3);
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+.dojo-genres-chip:hover { transform: translate(-2px, -2px); box-shadow: var(--shadow-sm); }
+.dojo-genres-chip[aria-pressed='true'] { background: var(--color-tool-volume); color: var(--color-on-volume); box-shadow: var(--shadow-sm); }
+.dojo-genres-chip[data-none='true'] { border-style: dashed; }
+.dojo-genres-chip-count { font-family: var(--font-mono); font-size: var(--text-1); font-weight: 700; }
+
+.dojo-genres-status,
+.dojo-genres-more {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2);
+  color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-2);
+}
+.dojo-genres-more[hidden] { display: none; }
+.dojo-genres-more { padding-top: var(--space-2); }
+
+.dojo-genres-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dojo-genres-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+.dojo-genres-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+.dojo-genres-row:hover { transform: translate(-2px, -2px); box-shadow: var(--shadow-sm); }
+.dojo-genres-row:active { transform: translate(2px, 2px); box-shadow: none; }
+.dojo-genres-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.dojo-genres-name,
+.dojo-genres-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dojo-genres-name { font-size: var(--text-3); font-weight: 800; }
+.dojo-genres-by { color: var(--color-ink-soft); font-size: var(--text-2); }
+
+.dojo-genres-bpm {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.dojo-genres-bpm[data-kind='match'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
+.dojo-genres-bpm[data-kind='fit'] { background: var(--color-tool-tempo); color: var(--color-on-tempo); }
+.dojo-genres-bpm[data-kind='reading'] { color: var(--color-ink-soft); }
+
+.dojo-genres-tag {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  font-size: var(--text-2);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dojo-genres-tag[data-from='none'] { border-style: dashed; color: var(--color-ink-soft); }
+.dojo-genres-tag[data-from='mine'] { background: var(--color-tool-eq); color: var(--color-on-eq); }
+.dojo-genres-tag[aria-expanded='true'] { box-shadow: var(--shadow-sm); }
+
+.dojo-genres-edit {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-1) var(--space-4);
+}
+.dojo-genres-input { flex: 1 1 160px; min-width: 0; }
+.dojo-genres-action {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-2);
+  font-weight: 800;
+}
+.dojo-genres-action[type='submit'] { background: var(--color-tool-volume); color: var(--color-on-volume); }
+
+.dojo-genres :is(button, input):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+@keyframes dojo-genres-pop {
+  from { opacity: 0; transform: scale(0.94) translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-genres-card { animation: none; }
+  .dojo-genres-row,
+  .dojo-genres-chip { transition: none; }
+}
+
+/* Phones: the card fills the screen. */
+@media (max-width: 759px) {
+  .dojo-genres { padding: 0; place-items: stretch; }
+  .dojo-genres-card {
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    box-shadow: none;
+    padding-top: env(safe-area-inset-top);
+  }
+  .dojo-genres-title { font-size: var(--text-4); }
+  .dojo-genres-item { grid-template-columns: minmax(0, 1fr) 96px; }
+  .dojo-genres-search { flex-basis: 100%; }
+}
+/* Short screens: tighter rows so more tracks fit. */
+@media (max-height: 560px) {
+  .dojo-genres-row,
+  .dojo-genres-tag { min-height: 40px; }
+  .dojo-genres-chips { padding-block: var(--space-2); }
+}

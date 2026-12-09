@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFakeSource } from '../ui/source/fake-source';
 import { createLibraryCrate, scanErrorText, type CrateFile, type CrateProvider } from './library';
 import { createLocalProvider, createSourceProvider, pickedFolderName, relativeFolder, type PickedFile } from './providers';
-import { createIdbCache, createMemoryCache, trackIdentity } from './track-cache';
+import { TAGS_VERSION, createIdbCache, createMemoryCache, trackIdentity } from './track-cache';
 import type { TrackTags } from './tags/tags';
 
 const buffer = (bpm: number) => ({ bpm, duration: 200 }) as unknown as AudioBuffer;
@@ -49,9 +49,9 @@ describe('createLibraryCrate', () => {
     expect(state.reading).toBe(0);
     expect(state.albums.map((a) => a.title)).toEqual(['A', 'B']);
     expect(state.albums[0].tracks.map((t) => t.bpm)).toEqual([124, null]);
-    expect(await cache.get('id:A/one.mp3')).toEqual({ tags: null, bpm: 124, duration: 200 });
+    expect(await cache.get('id:A/one.mp3')).toEqual({ tags: null, tagsVersion: TAGS_VERSION, bpm: 124, duration: 200 });
     expect(state.albums[0].tracks[0].duration).toBe(200);
-    expect(await cache.get('id:B/x.mp3')).toEqual({ tags: null, bpm: null }); // undecodable
+    expect(await cache.get('id:B/x.mp3')).toEqual({ tags: null, tagsVersion: TAGS_VERSION, bpm: null }); // undecodable
   });
 
   it('uses the cache instead of analysing again', async () => {
@@ -71,7 +71,53 @@ describe('createLibraryCrate', () => {
     const { crate, readTags } = setup(files);
     await crate.idle();
     expect(readTags).toHaveBeenCalledTimes(2);
-    expect(readTags.mock.calls[0][0]).toBe(files[0].reader);
+    // The first call reads through the provider's partial reader (wrapped to notice failures).
+    await (readTags.mock.calls[0][0] as (o: number, l: number) => Promise<Uint8Array>)(0, 1);
+    expect(files[1].open).toHaveBeenCalled();
+    expect(files[0].open).toHaveBeenCalledTimes(1); // BPM only
+  });
+
+  it('reads cached tags from an older reader again, keeping them on show meanwhile', async () => {
+    const cache = createMemoryCache();
+    await cache.put('id:a.mp3', { bpm: 128, tags: { album: 'Old', title: 'One' } });
+    const files = [fakeFile('a.mp3', { bpm: 128, partial: true })];
+    const { crate, readTags } = setup(files, cache);
+    readTags.mockResolvedValueOnce({ album: 'Old', title: 'One', genre: 'House' });
+    await crate.idle();
+    expect(readTags).toHaveBeenCalledTimes(1);
+    expect(crate.state().albums[0].tracks[0].source.tags?.genre).toBe('House');
+    expect(await cache.get('id:a.mp3')).toMatchObject({ tagsVersion: TAGS_VERSION, tags: { genre: 'House' } });
+  });
+
+  it('leaves tags unread when a partial read fails, so the full download reads them', async () => {
+    const file = fakeFile('a.mp3', { bpm: 120 });
+    file.reader = async () => {
+      throw new Error('no range');
+    };
+    const { crate, readTags } = setup([file]);
+    readTags.mockImplementationOnce(async (read) => {
+      await (read as (o: number, l: number) => Promise<Uint8Array>)(0, 10).catch(() => undefined);
+      return null;
+    });
+    readTags.mockResolvedValueOnce({ genre: 'Disco' });
+    await crate.idle();
+    expect(readTags).toHaveBeenCalledTimes(2);
+    expect(crate.state().albums[0].tracks[0].source.tags).toEqual({ genre: 'Disco' });
+  });
+
+  it('remembers the DJ\'s own genre per track, and clears it', async () => {
+    const cache = createMemoryCache();
+    const files = [fakeFile('a.mp3', { bpm: 120 }), fakeFile('b.mp3', { bpm: 120 })];
+    const { crate } = setup(files, cache);
+    await crate.idle();
+    await crate.setGenre(['a.mp3', 'b.mp3', 'missing.mp3'], ' Disco ');
+    expect(crate.state().albums[0].tracks.map((t) => t.source.genre)).toEqual(['Disco', 'Disco']);
+    expect(await cache.get('id:a.mp3')).toMatchObject({ genre: 'Disco' });
+    await crate.setGenre(['a.mp3'], null);
+    expect(crate.state().albums[0].tracks[0].source.genre).toBeUndefined();
+    const again = setup(files, cache).crate;
+    await again.idle();
+    expect(again.state().albums[0].tracks.map((t) => t.source.genre)).toEqual([undefined, 'Disco']);
   });
 
   it('analyses focused tracks first', async () => {

@@ -1,4 +1,5 @@
 import { base64ToBytes, clean, latin1, leadingNumber, u32be, u32le, utf8, type RangeReader } from './bytes';
+import { joinGenres } from '../genre';
 import type { CoverImage, TrackTags } from './types';
 
 /** Parses a FLAC PICTURE block body; also the decoded METADATA_BLOCK_PICTURE of Ogg files. */
@@ -25,6 +26,7 @@ export function parseVorbisComment(b: Uint8Array): TrackTags {
   const count = u32le(b, i);
   i += 4;
   let picture: { type: number; image: CoverImage } | null = null;
+  const genres: string[] = [];
   for (let n = 0; n < count && i + 4 <= b.length; n++) {
     const len = u32le(b, i);
     i += 4;
@@ -64,8 +66,13 @@ export function parseVorbisComment(b: Uint8Array): TrackTags {
       case 'DISCNUMBER':
         out.disc ??= leadingNumber(value);
         break;
+      case 'GENRE':
+        if (value) genres.push(value);
+        break;
     }
   }
+  const genre = joinGenres(genres);
+  if (genre) out.genre = genre;
   if (picture) out.cover = picture.image;
   return out;
 }

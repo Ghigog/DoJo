@@ -1,4 +1,5 @@
 import { ascii, clean, u16be, u32be, utf8, type RangeReader } from './bytes';
+import { id3v1Genre, joinGenres } from '../genre';
 import type { TrackTags } from './types';
 
 interface Atom {
@@ -61,6 +62,13 @@ export function parseMoov(moov: Uint8Array): TrackTags {
         break;
       case '©alb':
         out.album ??= text();
+        break;
+      case '©gen':
+        out.genre ??= joinGenres([text() ?? '']);
+        break;
+      case 'gnre':
+        // ID3v1 index plus one.
+        if (payload.length >= 2) out.genre ??= id3v1Genre(u16be(payload, 0) - 1);
         break;
       case 'trkn':
         if (payload.length >= 4) out.track ??= u16be(payload, 2);
