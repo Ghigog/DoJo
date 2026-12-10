@@ -183,7 +183,21 @@ describe('a missed Kat! says why', () => {
       },
     });
     expect(v.card?.term).toBe('No Kat!');
-    expect(v.text).toMatch(/Quick enough, but about a quarter of a beat late/);
+    expect(v.text).toMatch(/Quick enough, but 1\d\d ms late \(a Kat! has 80 ms either side\)/);
+  });
+});
+
+describe('Kat! on the beat as a hand hits it', () => {
+  it('lands a snap 65 ms late: the window is ±80 ms, not ±1/8 beat (62 ms at 120 BPM)', () => {
+    const v = playThrough('kat', {
+      'do-kat': ({ st, waitBeat, run }) => {
+        waitBeat();
+        run(0.03); // the swap is measured about 65 ms after the beat (the 30 Hz samples)
+        st.crossfader = 1;
+      },
+    });
+    expect(v.tone).toBe('done');
+    expect(v.stars[0]).toBeGreaterThan(0);
   });
 });
 

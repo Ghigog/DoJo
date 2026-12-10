@@ -146,6 +146,8 @@ describe('tutor lesson', () => {
     r.until((v) => v.tone === 'praise');
     r.until((v) => /swap the basses/.test(v.text));
     expect(r.view().countdown).not.toBeNull();
+    // The beat squares: A sits on a beat here, so its beat of the bar is lit.
+    expect(r.view().pulse).toBe(Math.floor((r.state.A.position / 0.5) + 0.05) % 4);
 
     r.state.A.eq.low = -1;
     r.state.B.eq.low = 0;

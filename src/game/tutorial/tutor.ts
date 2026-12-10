@@ -56,6 +56,8 @@ export interface TutorView {
   tone: Tone;
   /** Beats to the outgoing deck's next phrase, when the step is timed to it. */
   countdown: number | null;
+  /** On a timed step, the beat of the bar the outgoing deck is on (0..3) as it is heard, for the beat squares. */
+  pulse: number | null;
   /** The open step's id ("align", "do-swop:low"), or null outside a try. */
   stepId: string | null;
   /** The deck playing alone when the try started (the incoming one is the other), or null outside a try. */
@@ -297,6 +299,7 @@ export function createTutor({
       bandGapBeats: bandDown !== null && bandUp !== null ? Math.abs(bandDown - bandUp) / beat : null,
       cutSeconds: cut?.seconds ?? null,
       cutBeats: cut?.beats ?? null,
+      beatSeconds: beat,
     };
   }
 
@@ -489,13 +492,19 @@ export function createTutor({
     const s = last;
     let hint: string | null = null;
     let countdown: number | null = null;
+    let pulse: number | null = null;
     if (phase === 'intro' && s) hint = gateText(s, lineOpen);
     if (phase === 'intro' && !s) hint = gateText(null, false);
     if (phase === 'step' && s && l) {
       const step = l.steps[stepIndex];
       const c = ctx(s);
       hint = step.hint?.(c) ?? null;
-      if (step.countdown && c.o.playing) countdown = beatsToPhrase(c.o);
+      if (step.countdown && c.o.playing) {
+        countdown = beatsToPhrase(c.o);
+        const b = beatAt(c.o);
+        // Lit from just before each beat, so the square and the beat land together.
+        if (b !== null) pulse = ((Math.floor(b + 0.05) % 4) + 4) % 4;
+      }
     }
     return {
       on: phase !== 'off',
@@ -507,6 +516,7 @@ export function createTutor({
       hint,
       tone,
       countdown,
+      pulse,
       stepId: phase === 'step' && l ? l.steps[stepIndex].id : null,
       out: phase === 'step' && l ? out : null,
       step: phase === 'intro' ? 0 : stepIndex + 1,

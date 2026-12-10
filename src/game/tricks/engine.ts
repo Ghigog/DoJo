@@ -2,7 +2,7 @@ import { harmonicMatch } from '../../audio/key/key';
 import { BANDS, type Band, type BailId, type ComboId, type ModId, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, tierFor, type LineEntry, type Tier } from './scoring';
 import {
-  audible, beatAt, beatSeconds, faderGain, KILLED, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
+  audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 
@@ -312,7 +312,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       // Timed at the swap: the first moment in the move when the incoming deck is louder than the outgoing one.
       const swap = history.find((h) => h.t >= before.t && faderGain(h, L.in) > faderGain(h, L.out)) ?? s;
       const beats = beatAt(swap.decks[L.out]);
-      if ((xf || vol) && beats !== null && offBeat(beats) <= ON_BEAT) {
+      const window = katWindowBeats(beatSeconds(swap.decks[L.out]) ?? DEFAULT_BEAT);
+      if ((xf || vol) && beats !== null && offBeat(beats) <= window) {
         L.lastKat = s.t;
         award(s, 'kat', undefined, modsFor(s, 'kat', L.out));
       }

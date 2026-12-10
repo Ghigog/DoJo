@@ -81,6 +81,13 @@ export const beatSeconds = (d: DeckSnap) => {
 /** Beats since the track's first beat (fractional), or null with no BPM. */
 export const beatAt = (d: DeckSnap) => (d.bpm ? ((d.position - d.beatOffset) * d.bpm) / 60 : null);
 
+/**
+ * Kat!'s on-beat window: ±80 ms, the "good" window of a rhythm game, or ±1/8 beat on slow tracks. A hand
+ * hitting a key or a button on a heard beat lands within about this; 1/8 beat alone is only ±45 ms at 168 BPM.
+ */
+export const KAT_WINDOW_SECONDS = 0.08;
+export const katWindowBeats = (beatSecs: number) => Math.max(1 / 8, KAT_WINDOW_SECONDS / beatSecs);
+
 /** How far a beat position is from the nearest beat, 0..0.5 beats. */
 export const offBeat = (beats: number) => Math.abs(beats - Math.round(beats));
 

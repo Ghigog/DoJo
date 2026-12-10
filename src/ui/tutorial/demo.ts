@@ -10,7 +10,7 @@ root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);jus
 
 const base: TutorView = {
   on: true, lesson: 2, total: 11, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
-  countdown: null, stepId: null, out: null, step: 1, steps: 8, card: null, stars: [3, 2, null, null, null, null, null, null, null, null, null], skipped: [false, false, false, true, false, false, false, false, false, false, false],
+  countdown: null, pulse: null, stepId: null, out: null, step: 1, steps: 8, card: null, stars: [3, 2, null, null, null, null, null, null, null, null, null], skipped: [false, false, false, true, false, false, false, false, false, false, false],
 };
 const views: Partial<TutorView>[] = [
   { lesson: 0, title: 'Raida!', trick: 'raida', stars: Array(11).fill(null), step: 0,
@@ -18,8 +18,8 @@ const views: Partial<TutorView>[] = [
     hint: 'Load a track on deck B.' },
   { text: 'Now line the beats up. Hold , or . to nudge deck B until I say locked.', hint: 'Deck B is a touch ahead: hold , to slow it.' },
   { text: 'Locked in. Have a listen.', tone: 'praise' },
-  { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 11 },
-  { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 3 },
+  { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 11, pulse: 1 },
+  { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 3, pulse: 1 },
   { text: 'Rank! Two bass lines at once. Swop them. Let\'s set it up again.', tone: 'fix' },
   { text: '★★★ Swop! (Lows) landed. First try. With Peng!', tone: 'result', stars: [3, 2, 3, null, null, null, null, null, null, null, null] },
   { text: "That's every trick. 29 of 33 stars. The decks are all yours.", tone: 'done', trick: null, stars: [3, 2, 3, 3, 2, 3, 3, 2, 3, 2, 3] },
