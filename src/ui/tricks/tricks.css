@@ -12,7 +12,23 @@
 .dojo-tricks-board[data-tier='hot'] { --tier-color: var(--color-heat-hot); }
 .dojo-tricks-board[data-tier='on-fire'] { --tier-color: var(--color-heat-fire); }
 
+/* Score and heat are buttons that open the trick list: no button chrome, a lift on hover. */
+.dojo-tricks-open {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.dojo-tricks-open:hover { transform: translateY(-2px); }
+.dojo-tricks-open:active { transform: translateY(1px); }
+.dojo-tricks-heat-box { display: flex; align-items: center; gap: var(--space-3); }
 .dojo-tricks-score { display: grid; gap: 2px; }
+.dojo-tricks-score:hover .dojo-tricks-label { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 2px; }
 .dojo-tricks-label {
   font-size: var(--text-1);
   font-weight: 800;
@@ -322,6 +338,9 @@
   .dojo-tricks-stamp { animation: dojo-trick-fade var(--motion-fast) linear both; }
   .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame { animation: none; }
   .dojo-tricks-fill { transition: none; }
+  .dojo-tricks-open,
+  .dojo-tricks-open:hover,
+  .dojo-tricks-open:active { transition: none; transform: none; }
 }
 @keyframes dojo-trick-fade { from { opacity: 0; } to { opacity: 1; } }
 
@@ -354,6 +373,7 @@
   .dojo-tricks-stamp-tip { font-size: var(--text-1); max-width: 260px; }
 }
 @media (max-width: 380px) {
-  .dojo-tricks-board { gap: var(--space-2); }
+  .dojo-tricks-board,
+  .dojo-tricks-heat-box { gap: var(--space-2); }
   .dojo-tricks-heat { width: 64px; }
 }

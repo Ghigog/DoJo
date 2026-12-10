@@ -115,3 +115,14 @@ describe('trick icons', () => {
     expect(trickIcon('the-blend')).toEqual([...trickIcon('raida'), ...trickIcon('swop', 'high')]);
   });
 });
+
+describe('trick HUD buttons', () => {
+  it('opens the trick list from the score and the heat', () => {
+    const opened: string[] = [];
+    const t = createTricks({ onOpenList: (part) => opened.push(part) });
+    t.board.querySelector<HTMLButtonElement>('button.dojo-tricks-score')!.click();
+    t.board.querySelector<HTMLButtonElement>('button.dojo-tricks-heat-box')!.click();
+    expect(opened).toEqual(['tricks', 'heat']);
+    expect(t.board.querySelector('.dojo-tricks-heat-box')!.getAttribute('aria-label')).toContain('Cold');
+  });
+});

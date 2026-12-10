@@ -19,6 +19,8 @@ export interface TrickDef {
   /** What DJs call it. */
   term: string;
   points: number;
+  /** How to land it, for the trick list: what the engine looks for, in plain words. */
+  how: string;
   /** Works on one EQ band; each band counts as its own trick. */
   banded?: boolean;
   /** Has one key moment, so On the phrase (Peng!) and Perfect (Banging!) can apply. */
@@ -26,17 +28,17 @@ export interface TrickDef {
 }
 
 export const TRICKS: Record<TrickId, TrickDef> = {
-  raida: { name: 'Raida!', term: 'Fader ride', points: 250 },
-  blenda: { name: 'Blenda!', term: 'Long blend', points: 200 },
-  swop: { name: 'Swop!', term: 'EQ swap', points: 400, banded: true, timed: true },
-  drop: { name: 'Drop!', term: 'Drop-in from the cue', points: 300, timed: true },
-  kat: { name: 'Kat!', term: 'Quick cut', points: 250, timed: true },
-  wosha: { name: 'Wosha!', term: 'Wash out', points: 300, banded: true },
-  marsta: { name: 'Marsta!', term: 'Beatmatch by ear', points: 600 },
-  backwud: { name: 'Backwud!', term: 'Rewind', points: 350, timed: true },
-  chop: { name: 'Chop!', term: 'Chop', points: 400, banded: true, timed: true },
-  scratcha: { name: 'Scratcha!', term: 'Scratch-in', points: 500, timed: true },
-  dabbul: { name: 'Dabbul Drop!', term: 'Double drop', points: 900, timed: true },
+  raida: { name: 'Raida!', term: 'Fader ride', points: 250, how: 'Hand over with the channel faders: the new one up, the old one down, over 8 beats or more, never pulling back more than 10%.' },
+  blenda: { name: 'Blenda!', term: 'Long blend', points: 200, how: 'Keep both tracks heard and beatmatched together for 32 beats (8 bars).' },
+  swop: { name: 'Swop!', term: 'EQ swap', points: 400, how: 'Take a band down on the old track and bring the same band up on the new one within a beat, both heard as it starts. Lows, Mids and Highs each count.', banded: true, timed: true },
+  drop: { name: 'Drop!', term: 'Drop-in from the cue', points: 300, how: 'Start the new track from its cue with its fader already open, right on a beat of the playing track.', timed: true },
+  kat: { name: 'Kat!', term: 'Quick cut', points: 250, how: 'Slam the crossfader (or a fader) from the old track to the new one in under 150 ms, on the beat.', timed: true },
+  wosha: { name: 'Wosha!', term: 'Wash out', points: 300, how: 'Roll one band of the old track from up to down, steadily, over 8 beats or more. Each band counts.', banded: true },
+  marsta: { name: 'Marsta!', term: 'Beatmatch by ear', points: 600, how: 'Match the new track\'s tempo with the tempo slider by ear. No Sync since it loaded or since you moved it off.' },
+  backwud: { name: 'Backwud!', term: 'Rewind', points: 350, how: 'Spin the old track backwards, then let it go quiet within two beats.', timed: true },
+  chop: { name: 'Chop!', term: 'Chop', points: 400, how: 'Kill one band of the old track and bring it back four times in two bars, each cut on a beat.', banded: true, timed: true },
+  scratcha: { name: 'Scratcha!', term: 'Scratch-in', points: 500, how: 'Scratch the new track in with its fader open, let go, and two beats later it sits on the old track\'s beat.', timed: true },
+  dabbul: { name: 'Dabbul Drop!', term: 'Double drop', points: 900, how: 'Both tracks start a phrase together (within an eighth of a beat), then play a bar with both basses up.', timed: true },
 };
 
 /** A line entry's identity: the trick, plus its band for banded tricks ("swop:high"). */
@@ -50,12 +52,14 @@ export interface ComboDef {
   points: number;
   /** Line entry keys that must all be in one line. */
   needs: string[];
+  /** An extra rule the engine checks, for the trick list. */
+  note?: string;
 }
 
 /** Checked in order, so a combo can need an earlier one (Weeva! needs Trippul Swop!). */
 export const COMBOS: readonly ComboDef[] = [
   { id: 'the-blend', name: 'The Blend', term: 'EQ blend', points: 400, needs: ['raida', 'swop:high'] },
-  { id: 'trippul', name: 'Trippul Swop!', term: 'Three-band swap', points: 750, needs: ['swop:low', 'swop:mid', 'swop:high'] },
+  { id: 'trippul', name: 'Trippul Swop!', term: 'Three-band swap', points: 750, needs: ['swop:low', 'swop:mid', 'swop:high'], note: 'Each swap at least 4 beats apart.' },
   { id: 'pull-up', name: 'Pull Up!', term: 'Rewind and drop', points: 500, needs: ['backwud', 'drop'] },
   { id: 'tea', name: 'Tea!', term: 'Bass tease', points: 400, needs: ['chop:low', 'swop:low'] },
   { id: 'old-skool', name: 'Proper Old Skool!', term: 'Blend by ear', points: 500, needs: ['marsta', 'blenda'] },
@@ -64,15 +68,15 @@ export const COMBOS: readonly ComboDef[] = [
   { id: 'kat-froat', name: 'Kat Froat!', term: 'Scratch-in cut', points: 500, needs: ['scratcha', 'kat'] },
 ];
 
-export const MODS: Record<ModId, { name: string; term: string; bonus: number }> = {
-  peng: { name: 'Peng!', term: 'On the phrase', bonus: 0.5 },
-  mint: { name: 'Mint!', term: 'Keys match', bonus: 0.25 },
-  banging: { name: 'Banging!', term: 'Perfect timing', bonus: 0.25 },
+export const MODS: Record<ModId, { name: string; term: string; bonus: number; how: string }> = {
+  peng: { name: 'Peng!', term: 'On the phrase', bonus: 0.5, how: 'The trick\'s key moment lands within a beat of a phrase start (every 32 beats).' },
+  mint: { name: 'Mint!', term: 'Keys match', bonus: 0.25, how: 'The two tracks\' keys are the same or next to each other on the Camelot wheel.' },
+  banging: { name: 'Banging!', term: 'Perfect timing', bonus: 0.25, how: 'The trick\'s key moment lands within 1/32 of a beat.' },
 };
 
-export const BAILS: Record<BailId, { name: string; term: string; tip: string }> = {
-  minging: { name: 'Minging!', term: 'Trainwreck', tip: 'Beats drifted apart. Try Sync or nudge.' },
-  rank: { name: 'Rank!', term: 'Mud', tip: 'Two bass lines at once. Swop them.' },
-  naff: { name: 'Naff!', term: 'Dead air', tip: 'The room went quiet. Keep one deck up.' },
-  narsty: { name: 'Narsty!', term: 'Redline', tip: 'Too loud. Ease a fader down.' },
+export const BAILS: Record<BailId, { name: string; term: string; tip: string; cause: string }> = {
+  minging: { name: 'Minging!', term: 'Trainwreck', cause: 'Both tracks heard with tempos over 1% apart, or beats over an eighth of a beat apart, for two beats.', tip: 'Beats drifted apart. Try Sync or nudge.' },
+  rank: { name: 'Rank!', term: 'Mud', cause: 'Both bass lines up and heard together for more than two bars.', tip: 'Two bass lines at once. Swop them.' },
+  naff: { name: 'Naff!', term: 'Dead air', cause: 'The room goes quiet for over a second mid-mix.', tip: 'The room went quiet. Keep one deck up.' },
+  narsty: { name: 'Narsty!', term: 'Redline', cause: 'The master stays too loud for a whole bar.', tip: 'Too loud. Ease a fader down.' },
 };
