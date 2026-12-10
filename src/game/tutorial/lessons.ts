@@ -46,6 +46,18 @@ export interface Step {
   hint?: (c: Ctx) => string | null;
   /** Show a count to the outgoing deck's next phrase start. */
   countdown?: boolean;
+  /**
+   * What must stay true once the step is met (default: `done`). If the DJ undoes it before the mix starts
+   * (stops a track, moves a control back), the coach goes back to this step.
+   */
+  keep?: (c: Ctx) => boolean;
+  /** What the coach says when it goes back here ("Deck B stopped."). */
+  undone?: (c: Ctx) => string;
+  /**
+   * Earlier steps this one undoes on purpose (opening a fader that a step pulled down), so they no longer
+   * have to hold from here on; 'all' for the trick itself and the landing, where the DJ moves everything.
+   */
+  frees?: readonly string[] | 'all';
 }
 
 export interface Lesson {
@@ -128,18 +140,21 @@ const faderDown: Step = {
   id: 'fader-down',
   say: (c) => `Pull deck ${c.in}'s fader all the way down.`,
   done: inSilent,
+  undone: (c) => `Deck ${c.in}'s fader came up.`,
 };
 
 const playIn: Step = {
   id: 'play-in',
   say: (c) => `Press play on deck ${c.in}. The room still only hears deck ${c.out}.`,
   done: (c) => c.i.playing,
+  undone: (c) => `Deck ${c.in} stopped.`,
 };
 
 const sync: Step = {
   id: 'sync',
   say: (c) => `Press Sync on deck ${c.in} (T) to match its tempo to deck ${c.out}.`,
   done: (c) => matched(c.o, c.i),
+  undone: (c) => `Deck ${c.in}'s tempo moved.`,
   hint: matchHint,
 };
 
@@ -147,6 +162,12 @@ const align: Step = {
   id: 'align',
   say: (c) => `Now line the beats up. Hold , or . to nudge deck ${c.in} until I say locked.`,
   done: locked,
+  // Looser than locked, so the coach only goes back when the beats have really drifted apart.
+  keep: (c) => {
+    const g = phaseGap(c.o, c.i);
+    return c.i.playing && matched(c.o, c.i) && g !== null && g <= 1 / 8;
+  },
+  undone: (c) => (c.i.playing ? 'The beats drifted apart.' : `Deck ${c.in} stopped.`),
   holdBeats: 2,
   breathe: 1,
   praise: 'Locked in. Have a listen.',
@@ -157,12 +178,14 @@ const killInLow: Step = {
   id: 'kill-in-low',
   say: (c) => `Turn deck ${c.in}'s Low all the way down (Shift+N on deck ${c.in}) so the basses won't clash.`,
   done: (c) => c.i.eq.low <= DOWN,
+  undone: (c) => `Deck ${c.in}'s Low came back up.`,
 };
 
 const bringInUp: Step = {
   id: 'bring-in-up',
   say: (c) => `Bring deck ${c.in}'s fader up. Both decks play now.`,
   done: (c) => audible(c.s, c.in) && faderGain(c.s, c.in) >= 0.5,
+  frees: ['fader-down'],
   breathe: 1,
   praise: 'Hear them together.',
   hint: phaseHint,
@@ -179,6 +202,7 @@ const cueIn = (onPhrase = false): Step => ({
     if (b === null) return true;
     return onPhrase ? offPhrase(b) <= 1 / 8 : offBeat(b) <= 1 / 8;
   },
+  undone: (c) => (c.i.playing ? `Deck ${c.in} is playing.` : `Deck ${c.in} moved off its cue.`),
   hint: (c) => {
     if (c.i.playing) return `Pause deck ${c.in} first.`;
     const b = beatAt(c.i);
@@ -192,21 +216,27 @@ const openPausedFader: Step = {
   id: 'open-paused',
   say: (c) => `Open deck ${c.in}'s fader. It's paused, so nothing changes yet.`,
   done: (c) => !c.i.playing && faderGain(c.s, c.in) >= 0.5,
+  undone: (c) => (c.i.playing ? `Deck ${c.in} is playing.` : `Deck ${c.in}'s fader came down.`),
+  frees: ['fader-down'],
 };
 
 const xfadeOut: Step = {
   id: 'xfade-out',
   say: (c) => `Put the crossfader all the way over to deck ${c.out}'s side.`,
   done: (c) => (c.out === 'A' ? -c.s.crossfader : c.s.crossfader) >= 0.95,
+  undone: () => 'The crossfader moved.',
 };
 
 const inFaderUp: Step = {
   id: 'in-volume-up',
   say: (c) => `Bring deck ${c.in}'s fader up. The crossfader keeps it out of the room.`,
   done: (c) => c.i.volume >= 0.8,
+  undone: (c) => `Deck ${c.in}'s fader came down.`,
 };
 
-const landIt = (text: (c: Ctx) => string): Step => ({ id: 'land', say: text, done: (c) => c.got.has('landed') });
+const landIt = (text: (c: Ctx) => string): Step => ({
+  id: 'land', say: text, done: (c) => c.got.has('landed'), frees: 'all',
+});
 
 const finishBlend = landIt(
   (c) => `Now finish: bring deck ${c.in}'s Low up as deck ${c.out}'s goes down, then fade deck ${c.out} out.`,
@@ -216,6 +246,7 @@ const awaits = (key: string, say: (c: Ctx) => string, extra: Partial<Step> = {})
   id: `do-${key}`,
   say,
   done: (c) => c.got.has(key),
+  frees: 'all',
   breathe: 1,
   ...extra,
 });
@@ -324,12 +355,15 @@ export const LESSONS: readonly Lesson[] = [
         id: 'tempo-off',
         say: (c) => `Move deck ${c.in}'s tempo slider away from where it is. You'll find the match yourself.`,
         done: (c) => !matched(c.o, c.i),
+        undone: (c) => `Deck ${c.in}'s tempo matches again.`,
       },
       playIn,
       {
         id: 'match-ear',
         say: (c) => `Move deck ${c.in}'s tempo slider until it matches deck ${c.out}. Don't press Sync.`,
         done: (c) => matched(c.o, c.i),
+        undone: (c) => `Deck ${c.in}'s tempo moved.`,
+        frees: ['tempo-off'],
         holdBeats: 2,
         breathe: 1,
         praise: 'Matched by ear. Lovely.',
@@ -391,6 +425,7 @@ export const LESSONS: readonly Lesson[] = [
         id: 'in-low-up',
         say: (c) => `Keep deck ${c.in}'s Low up for this one. Both basses hit together.`,
         done: (c) => c.i.eq.low >= UP,
+        undone: (c) => `Deck ${c.in}'s Low went down.`,
       },
       awaits('dabbul', (c) => `Press play on deck ${c.in} exactly as deck ${c.out} hits its next phrase. I'll count you in.`, {
         countdown: true,
