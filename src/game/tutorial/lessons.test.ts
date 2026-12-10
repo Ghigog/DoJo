@@ -18,7 +18,10 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-function playThrough(key: string) {
+type Kit = { st: { crossfader: number }; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+
+/** Plays a lesson through. With `scripts`, those steps are played that way, and the first miss is returned. */
+function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
   const tutor = createTutor({ lessons: LESSONS.filter((l) => l.key === key) });
   const engine = createTrickEngine((e) => tutor.trick(e));
   let t = 0;
@@ -57,7 +60,10 @@ function playThrough(key: string) {
   tutor.start();
   for (let n = 0; n < 4000 && tutor.view().tone !== 'done'; n++) {
     const v = tutor.view();
-    if (v.tone === 'fix') throw new Error(`${key}: ${v.text}`);
+    if (v.tone === 'fix') {
+      if (Object.keys(scripts).length) return v;
+      throw new Error(`${key}: ${v.text}`);
+    }
     if (v.card) {
       run(2 * 4 * BEAT); // a couple of bars to read the coach's card, then OK
       tutor.dismiss();
@@ -69,6 +75,11 @@ function playThrough(key: string) {
       continue;
     }
     done.add(id);
+    if (scripts[id]) {
+      scripts[id]({ st, run, waitBeat, tick });
+      tick();
+      continue;
+    }
     switch (id) {
       case 'fader-down': i.volume = 0; break;
       case 'play-in': i.playing = true; i.position = o.position; break;
@@ -141,4 +152,29 @@ describe('every lesson can be finished', () => {
       expect(v.stars[0]).toBeGreaterThanOrEqual(1);
     });
   }
+});
+
+describe('a missed Kat! says why', () => {
+  it('a drag that takes too long', () => {
+    const v = playThrough('kat', {
+      'do-kat': ({ st, run }) => {
+        run(0.4, (p) => { st.crossfader = 2 * p - 1; });
+        st.crossfader = 1;
+      },
+    });
+    expect(v.card?.term).toBe('No Kat!');
+    expect(v.text).toMatch(/took 0\.4 s.*click the far end/);
+  });
+
+  it('a snap off the beat', () => {
+    const v = playThrough('kat', {
+      'do-kat': ({ st, waitBeat, run }) => {
+        waitBeat();
+        run(0.12); // about a quarter of a beat at 120 BPM
+        st.crossfader = 1;
+      },
+    });
+    expect(v.card?.term).toBe('No Kat!');
+    expect(v.text).toMatch(/Quick enough, but about a quarter of a beat late/);
+  });
 });

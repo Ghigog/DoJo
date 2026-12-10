@@ -278,7 +278,7 @@ export function createApp(root: HTMLElement): void {
         tutor.sample(snap);
       },
     },
-    { players: sampled, decks, mixer },
+    { players: sampled, decks, mixer, latency: () => (ctx.baseLatency || 0) + (ctx.outputLatency || 0) },
     clock,
   );
 

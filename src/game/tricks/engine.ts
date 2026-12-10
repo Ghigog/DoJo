@@ -11,7 +11,8 @@ export type TrickEvent =
   | { type: 'trick'; entries: LineEntry[]; line: LineEntry[]; pending: number }
   | { type: 'land'; line: LineEntry[]; total: number; heatGain: number; heat: number; tier: Tier; score: number }
   | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier }
-  | { type: 'cancel' }
+  /** The line ended with no trick: `empty` when the old track left (it landed bare), else the new one went away again. */
+  | { type: 'cancel'; empty?: boolean }
   | { type: 'heat'; heat: number; tier: Tier };
 
 export interface TrickState {
@@ -199,7 +200,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (!line) return;
     if (!line.entries.length) {
       close();
-      onEvent({ type: 'cancel' });
+      onEvent({ type: 'cancel', empty: true });
       return;
     }
     const entries = line.entries;

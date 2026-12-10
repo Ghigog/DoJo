@@ -18,6 +18,11 @@ export interface SamplerSources {
   players: Record<DeckId, SampledPlayer>;
   decks: Record<DeckId, SampledDeck>;
   mixer: { getState(): MixerState; getLevel(): number };
+  /**
+   * Seconds from the audio clock to the speakers (the context's base and output latency). A playing deck's
+   * position is read back by this much, so beats are judged where the DJ hears them, not where they're made.
+   */
+  latency?: () => number;
 }
 
 /** One snapshot of the decks and the mixer at time `t`, as the trick engine reads them. */
@@ -27,13 +32,16 @@ export function snapshotOf(src: SamplerSources, t: number): Snapshot {
     const p = src.players[id];
     const d = src.decks[id];
     const ch = mix.channels[id];
+    const playing = p.state === 'playing';
+    const tempo = d.getTempoPercent() + p.getNudge();
+    const behind = playing ? (src.latency?.() ?? 0) * (1 + tempo / 100) : 0;
     return {
-      playing: p.state === 'playing',
-      position: p.getPosition(),
+      playing,
+      position: Math.max(0, p.getPosition() - behind),
       cue: p.getCuePoint(),
       bpm: d.getBpm(),
       beatOffset: d.getBeatOffset(),
-      tempo: d.getTempoPercent() + p.getNudge(),
+      tempo,
       key: d.getKey(),
       volume: ch.volume,
       eq: { ...ch.eq },
