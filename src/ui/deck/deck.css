@@ -80,23 +80,12 @@
   font-size: 14px;
   font-weight: 700;
 }
-.dojo-deck-cue-time {
-  padding: 0 var(--space-1);
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--color-tool-cue);
-  cursor: pointer;
-}
-.dojo-deck-cue-time:hover, .dojo-deck-cue-time.is-pressed { text-decoration: underline; }
-
 /* Key hints (see key-hints.css) */
 .dojo-deck-title { position: relative; }
 .dojo-deck-title .dojo-key { position: absolute; right: 3px; bottom: 3px; }
-.dojo-deck-cue-spot { display: inline-flex; align-items: center; gap: var(--space-1); }
 .dojo-deck-nudge-keys { display: inline-flex; gap: var(--space-1); }
 [data-key-hints='off'] .dojo-deck-nudge-keys { display: none; }
-.dojo-deck-play, .dojo-deck-cue, .dojo-deck-sync .dojo-button { position: relative; }
+.dojo-deck-play, .dojo-deck-cue, .dojo-deck-jump, .dojo-deck-sync .dojo-button { position: relative; }
 
 /* Empty, error and change-track zone */
 .dojo-deck-zone {
@@ -155,6 +144,7 @@
 
 /* Transport: round play and square cue */
 .dojo-deck-transport {
+  --cue-size: clamp(44px, min(6.5dvh, 4.9vw), 72px);
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -167,12 +157,37 @@
 }
 .dojo-deck-play .dojo-button-icon { font-size: calc(var(--play-size) * 0.4); }
 .dojo-deck-cue {
-  --cue-size: clamp(44px, min(6.5dvh, 4.9vw), 72px);
   width: var(--cue-size);
   height: var(--cue-size);
   padding: 0;
   font-size: calc(var(--cue-size) * 0.34);
   font-stretch: var(--stretch-display);
+}
+/* Jump to cue: a card-paper block the height of Cue, its icon in the cue green, the spot it goes back to in mono. */
+.dojo-deck-jump {
+  height: var(--cue-size);
+  gap: var(--space-2);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.dojo-deck-jump-icon {
+  display: grid;
+  place-items: center;
+  width: calc(var(--cue-size) * 0.62);
+  height: calc(var(--cue-size) * 0.62);
+  background: var(--color-tool-cue);
+  border: var(--line-thin) solid var(--color-ink);
+}
+.dojo-deck-jump-icon svg { width: 70%; height: 70%; }
+.dojo-deck-jump-text { display: grid; justify-items: start; gap: 2px; line-height: 1; text-align: start; }
+.dojo-deck-jump-label { font-size: var(--text-1); white-space: nowrap; }
+.dojo-deck-cue-time {
+  font-family: var(--font-mono);
+  font-size: var(--text-3);
+  font-weight: 700;
+  font-stretch: 100%;
+  letter-spacing: 0;
 }
 .dojo-deck-sync { display: flex; }
 .dojo-deck-sync .dojo-button {
@@ -246,8 +261,7 @@
   .dojo-deck-bpm { padding: 0 var(--space-3); }
   .dojo-deck-body { padding: var(--space-2) var(--space-3); gap: var(--space-1); }
   .dojo-deck-play { width: 56px; height: 56px; }
-  .dojo-deck-cue { width: 56px; height: 56px; }
-  .dojo-deck-transport { gap: var(--space-3); }
+  .dojo-deck-transport { --cue-size: 56px; gap: var(--space-3); }
   .dojo-deck-tempo-scale,
   .dojo-deck-time,
   .dojo-deck-tempo-chip { display: none; }
@@ -287,6 +301,8 @@
   .dojo-deck-play { grid-column: 1; grid-row: 1; width: 48px; height: 48px; }
   .dojo-deck-play .dojo-button-icon { font-size: 30px; }
   .dojo-deck-cue { grid-column: 2; grid-row: 1; width: 48px; height: 48px; font-size: var(--text-4); }
+  /* No room in the phone grid (and no X key): jump to cue stays a desktop and tablet control. */
+  .dojo-deck-jump { display: none; }
   .dojo-deck-zone > .dojo-disc { display: none; }
   .dojo-deck-platter,
   .dojo-deck-zone { grid-column: 3; grid-row: 1; align-self: stretch; min-height: 0; }
