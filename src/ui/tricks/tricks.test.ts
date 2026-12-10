@@ -40,7 +40,7 @@ describe('trick HUD', () => {
     expect(pops[0]).toBe('HighsSwop!+600Peng! +50%');
     expect(pops).toContain('Named comboThe Blend+400');
     const blend = [...t.pops.querySelectorAll<HTMLElement>('.dojo-trick-pop')].find((p) => p.textContent!.includes('The Blend'))!;
-    expect(blend.querySelectorAll('svg').length).toBe(2); // skateboard and cymbals
+    expect(blend.querySelectorAll('img.dojo-trick-icon').length).toBe(2); // skateboard and cymbals
     expect(blend.style.getPropertyValue('--stripe')).toBe('var(--color-star)');
     expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('1,250××3Combo××1HeatNot banked yet');
   });
@@ -98,20 +98,15 @@ describe('trick HUD', () => {
 });
 
 describe('trick icons', () => {
-  it('draws every trick and bail with tokens only, never raw hex', () => {
+  it('has Dylan\'s art for every trick, combo and bail', () => {
     for (const id of ICON_IDS) {
-      for (const svg of trickIcon(id)) {
-        expect(svg).toMatch(/^<svg[^>]+aria-hidden="true"/);
-        expect(svg).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+      for (const html of trickIcon(id)) {
+        expect(html).toMatch(/^<img class="dojo-trick-icon" src="[^"]+\.png" alt="" aria-hidden="true"/);
       }
     }
-    // Swop! draws its band; The Blend wears Raida! and the high Swop!.
+    // Swop! shows its band; The Blend wears Raida! and the high Swop!.
     expect(trickIcon('swop', 'high')).not.toEqual(trickIcon('swop', 'low'));
-    const plain = (list: string[]) => list.map((x) => x.replace(/dojo-sticker-\d+/g, 'id'));
-    expect(plain(trickIcon('the-blend'))).toEqual(plain([...trickIcon('raida'), ...trickIcon('swop', 'high')]));
-    // Every icon is cut out as a sticker, each with its own filter id.
-    const [a, b] = [trickIcon('kat')[0], trickIcon('kat')[0]];
-    expect(a).toContain('filter="url(#dojo-sticker-');
-    expect(a.match(/dojo-sticker-\d+/)![0]).not.toBe(b.match(/dojo-sticker-\d+/)![0]);
+    expect(trickIcon('swop')).toEqual(trickIcon('swop', 'low'));
+    expect(trickIcon('the-blend')).toEqual([...trickIcon('raida'), ...trickIcon('swop', 'high')]);
   });
 });

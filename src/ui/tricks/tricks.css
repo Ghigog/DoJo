@@ -165,7 +165,7 @@
   border-bottom: var(--line-thin) solid var(--color-ink);
 }
 .dojo-trick-icons { display: flex; padding: var(--space-2) 0 var(--space-2) var(--space-1); }
-.dojo-trick-icon { flex: none; width: 48px; height: 48px; color: var(--color-ink); }
+.dojo-trick-icon { flex: none; width: 48px; height: 48px; object-fit: contain; user-select: none; }
 .dojo-trick-icons .dojo-trick-icon + .dojo-trick-icon { margin-left: -14px; }
 .dojo-trick-body { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); }
 .dojo-trick-kind {
