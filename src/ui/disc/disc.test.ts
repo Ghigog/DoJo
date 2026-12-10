@@ -51,6 +51,18 @@ describe('disc', () => {
     expect(onScratch.mock.calls[1][0]).toBeCloseTo(0.0045);
   });
 
+  it('lets go as soon as the trackpad starts coasting, and ignores the coast', () => {
+    const { disc, onScratch, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    for (const d of [10, 14, 18, 16, 13, 10, 8, 6, 4, 2, 1]) {
+      wheel(d);
+      vi.advanceTimersByTime(16);
+    }
+    expect(onScratchEnd).toHaveBeenCalledTimes(1);
+    expect(onScratch).toHaveBeenCalledTimes(5); // up to the peak and the first slowdowns
+    expect(disc.el.classList.contains('is-dragging')).toBe(false);
+  });
+
   it('lets go a few trackpad frames after the scrolling stops', () => {
     const { disc, onScratchEnd, wheel } = setup();
     disc.setDisabled(false);

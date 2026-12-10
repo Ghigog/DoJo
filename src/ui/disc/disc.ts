@@ -1,5 +1,6 @@
 import './disc.css';
 import { wheelNotches } from '../controls';
+import { createMomentumFilter } from './momentum';
 import { angleDelta, angleFor, pointerAngle, secondsForDegrees, secondsForNotches } from './angle';
 
 /**
@@ -7,8 +8,8 @@ import { angleDelta, angleFor, pointerAngle, secondsForDegrees, secondsForNotche
  * has been sending at (a trackpad ~16 ms, a mouse wheel more), so the record is let go,
  * and plays on, as soon as the scrolling stops.
  */
-const IDLE_GAPS = 2.5;
-const MIN_IDLE_MS = 40;
+const IDLE_GAPS = 2;
+const MIN_IDLE_MS = 30;
 const MAX_IDLE_MS = 120;
 /** Before the gap is known. */
 const FIRST_IDLE_MS = 60;
@@ -53,6 +54,7 @@ export function createDisc(options: DiscOptions): Disc {
 
   let disabled = true;
   let idle: ReturnType<typeof setTimeout> | undefined;
+  const momentum = createMomentumFilter();
   let lastWheel = Number.NaN;
   let gap = Number.NaN; // smoothed time between wheel events in this scratch
 
@@ -71,6 +73,14 @@ export function createDisc(options: DiscOptions): Disc {
       if (disabled) return;
       // Scroll down or right turns the record forward. Every pixel counts: no notch steps.
       const notches = -wheelNotches({ deltaY: e.deltaY || e.deltaX, deltaMode: e.deltaMode });
+      if (momentum.isMomentum(notches, Date.now())) {
+        // The fingers have lifted: let go now, and let the coasting events pass.
+        if (idle !== undefined) {
+          clearTimeout(idle);
+          endScratch();
+        }
+        return;
+      }
       if (notches !== 0) {
         el.classList.add('is-dragging');
         options.onScratch(secondsForNotches(notches));
