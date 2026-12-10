@@ -22,6 +22,10 @@ const views: Partial<TutorView>[] = [
   { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 3, pulse: 1 },
   { text: 'Rank! Two bass lines at once. Swop them. Let\'s set it up again.', tone: 'fix' },
   { text: '★★★ Swop! (Lows) landed. First try. With Peng!', tone: 'result', stars: [3, 2, 3, null, null, null, null, null, null, null, null] },
+  // Replaying with every lesson passed: Reset and Start over share the foot with the squares, and wrap.
+  { lesson: 10, title: 'Dabbul Drop!', trick: 'dabbul', stars: [3, 2, 3, 3, 2, 3, 3, 2, 3, 2, 3],
+    text: "Two basses now. Turn deck A's Low all the way down (Alt+N on deck A) so deck B's bass carries on alone.",
+    hint: 'Deck B is a touch behind: hold . to push it.' },
   { text: "That's every trick. 29 of 33 stars. The decks are all yours.", tone: 'done', trick: null, stars: [3, 2, 3, 3, 2, 3, 3, 2, 3, 2, 3] },
 ];
 for (const v of views) {

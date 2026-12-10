@@ -476,7 +476,7 @@ export const LESSONS: readonly Lesson[] = [
       faderDown, cueIn(true), sync, openPausedFader,
       {
         id: 'in-low-up',
-        say: (c) => `Keep deck ${c.in}'s Low up for this one. Both basses hit together.`,
+        say: (c) => `Keep deck ${c.in}'s Low up for this one. Both basses hit together on the drop, then you take deck ${c.out}'s out.`,
         done: (c) => c.i.eq.low >= UP,
         undone: (c) => `Deck ${c.in}'s Low went down.`,
       },
@@ -484,7 +484,15 @@ export const LESSONS: readonly Lesson[] = [
         countdown: true,
         praise: `${name('dabbul')} Big.`,
       }),
-      finishBlend,
+      {
+        // Two bass lines can only share the room for a moment: hand it to the new track before it turns to mud.
+        id: 'out-low-down',
+        say: (c) => `Two basses now. Turn deck ${c.out}'s Low all the way down (${altKey('N')} on deck ${c.out}) so deck ${c.in}'s bass carries on alone.`,
+        done: (c) => c.o.eq.low <= DOWN,
+        frees: 'all',
+        hint: phaseHint,
+      },
+      landIt((c) => `Now fade deck ${c.out} out to land it.`),
     ],
     miss: () => 'Start the new track on its phrase start right as the old one reaches a phrase, and keep both basses up for a bar.',
   },

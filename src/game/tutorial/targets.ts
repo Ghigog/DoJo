@@ -55,6 +55,8 @@ const STEPS: Record<string, Spec> = {
   'do-chop:low': [OUT('low')],
   'do-scratcha': [IN('fader'), IN('disc')],
   'do-dabbul': [IN('play')],
+  // After the double drop: the old track's bass goes, the nudge keys sit on the new deck's tempo row.
+  'out-low-down': [OUT('low'), IN('tempo')],
 };
 
 /** "Land it" reads differently per lesson, so it's keyed by trick. */
@@ -70,7 +72,7 @@ const LAND: Record<TrickId, Spec> = {
   backwud: [],
   chop: BLEND_OUT,
   scratcha: BLEND_OUT,
-  dabbul: BLEND_OUT,
+  dabbul: [OUT('fader')],
 };
 
 /** The spec for a step, or undefined when no entry exists (a test keeps every lesson step covered). */
