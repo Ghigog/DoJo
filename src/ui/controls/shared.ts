@@ -1,5 +1,5 @@
 import { playBlip } from '../ui-sounds';
-import { createWheelAccumulator, wheelDirection } from './wheel';
+import { createWheelAccumulator, wheelDelta, wheelDirection } from './wheel';
 
 export type Tool = 'cue' | 'tempo' | 'volume' | 'eq-low' | 'eq-mid' | 'eq-high' | 'crossfader' | 'fx';
 
@@ -101,10 +101,13 @@ const isMac =
   (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform === 'macOS' ||
   /Mac/.test(navigator.platform);
 
-/** Wheel over a control: turns by whole notches, Shift for fine `step`. Page never scrolls over it. */
+/**
+ * Wheel over a control: turns by whole notches, Shift for fine `step`. Page never scrolls over it.
+ * A `horizontal` control also turns on sideways swipes (see `wheelDelta`).
+ */
 export function onWheelNotches(
   el: HTMLElement,
-  options: { step: number; wheelStep?: number },
+  options: { step: number; wheelStep?: number; horizontal?: boolean },
   isDisabled: () => boolean,
   turn: (delta: number) => void,
 ): void {
@@ -115,10 +118,15 @@ export function onWheelNotches(
     (e) => {
       if (isDisabled()) return;
       e.preventDefault();
-      // Browsers turn Shift+wheel into a horizontal scroll (deltaX), so read that too.
       const inverted = 'webkitDirectionInvertedFromDevice' in e ? Boolean(e.webkitDirectionInvertedFromDevice) : undefined;
       const direction = wheelDirection({ invertedFromDevice: inverted, isMac });
-      const deltaY = (e.deltaY || (e.shiftKey ? e.deltaX : 0)) * direction;
+      const deltaY = wheelDelta({
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        shiftKey: e.shiftKey,
+        direction,
+        horizontal: options.horizontal ?? false,
+      });
       const notches = wheel.add({ deltaY, deltaMode: e.deltaMode });
       if (!notches) return;
       turn(notches * (e.shiftKey ? options.step : (options.wheelStep ?? options.step)));

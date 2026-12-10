@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWheelAccumulator, wheelDirection } from './wheel';
+import { createWheelAccumulator, wheelDelta, wheelDirection } from './wheel';
 
 describe('wheel accumulator', () => {
   it('counts 100 pixels as one notch, up positive', () => {
@@ -44,5 +44,31 @@ describe('wheelDirection', () => {
   });
   it('assumes a classic wheel elsewhere', () => {
     expect(wheelDirection({ isMac: false })).toBe(1);
+  });
+});
+
+describe('wheelDelta', () => {
+  const base = { deltaX: 0, deltaY: 0, shiftKey: false, direction: 1 as const, horizontal: true };
+
+  it('reads up/down on any control', () => {
+    expect(wheelDelta({ ...base, deltaY: 40 })).toBe(40);
+    expect(wheelDelta({ ...base, deltaY: 40, horizontal: false })).toBe(40);
+    expect(wheelDelta({ ...base, deltaY: 40, direction: -1 })).toBe(-40);
+  });
+
+  it('turns a sideways swipe right into a raise on a horizontal control', () => {
+    // Classic scrolling: fingers right give a positive deltaX.
+    expect(wheelDelta({ ...base, deltaX: 30, deltaY: 2 })).toBe(-30);
+    // Natural scrolling: fingers right give a negative deltaX.
+    expect(wheelDelta({ ...base, deltaX: -30, deltaY: 2, direction: -1 })).toBe(-30);
+  });
+
+  it('ignores sideways swipes on a vertical control', () => {
+    expect(wheelDelta({ ...base, deltaX: 30, horizontal: false })).toBe(0);
+  });
+
+  it('keeps Shift+wheel (sent as deltaX) reading as up/down', () => {
+    expect(wheelDelta({ ...base, deltaX: 40, shiftKey: true })).toBe(40);
+    expect(wheelDelta({ ...base, deltaX: 40, shiftKey: true, horizontal: false })).toBe(40);
   });
 });
