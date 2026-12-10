@@ -58,6 +58,8 @@ export interface TutorView {
   countdown: number | null;
   /** The open step's id ("align", "do-swop:low"), or null outside a try. */
   stepId: string | null;
+  /** The deck playing alone when the try started (the incoming one is the other), or null outside a try. */
+  out: DeckId | null;
   /** Step within the lesson, 0-based, and how many. */
   step: number;
   steps: number;
@@ -506,6 +508,7 @@ export function createTutor({
       tone,
       countdown,
       stepId: phase === 'step' && l ? l.steps[stepIndex].id : null,
+      out: phase === 'step' && l ? out : null,
       step: phase === 'intro' ? 0 : stepIndex + 1,
       steps: l ? l.steps.length : 0,
       stars: lessons.map((x) => results[x.key]?.stars ?? null),

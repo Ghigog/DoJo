@@ -271,6 +271,7 @@ export function createDeck({
       sync();
     },
   });
+  disc.el.dataset.coach = `${id}:disc`;
   const platter = document.createElement('div');
   platter.className = 'dojo-deck-platter';
   platter.append(stage, disc.el);
@@ -288,6 +289,7 @@ export function createDeck({
     onPress: () => (player.state === 'playing' ? player.pause() : player.play()),
   });
   play.el.classList.add('dojo-deck-play', 'is-round');
+  play.el.dataset.coach = `${id}:play`;
   play.el.title = 'Play / pause (Space)';
   play.el.append(keyCap('Space', { corner: true }));
   const cue = createButton({
@@ -300,6 +302,7 @@ export function createDeck({
     },
   });
   cue.el.classList.add('dojo-deck-cue');
+  cue.el.dataset.coach = `${id}:cue`;
 
   // Jump to cue: a paper block beside Cue that shows where it goes back to.
   const jump = document.createElement('button');
@@ -368,6 +371,7 @@ export function createDeck({
   for (const mark of [`−${MAX_TEMPO_PERCENT}`, '0', `+${MAX_TEMPO_PERCENT}`]) scale.append(text('span', '', mark));
   const tempoRow = document.createElement('div');
   tempoRow.className = 'dojo-deck-tempo';
+  tempoRow.dataset.coach = `${id}:tempo`;
   tempoRow.append(tempoHead, tempo.el, scale);
 
   // Beat sync
@@ -393,6 +397,7 @@ export function createDeck({
   }
   syncButton.el.setAttribute('aria-label', `Sync deck ${id} to the other deck`);
   syncButton.el.classList.add('is-ghost');
+  syncButton.el.dataset.coach = `${id}:sync`;
   const target = text('span', 'dojo-deck-sync-target', `→ ${id === 'A' ? 'B' : 'A'}`);
   target.setAttribute('aria-hidden', 'true');
   syncButton.el.append(target, keyCap('-', { corner: true }));
