@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { TutorView } from '../../game/tutorial/tutor';
+import { createTutorial } from './tutorial';
+
+const view = (v: Partial<TutorView> = {}): TutorView => ({
+  on: true, lesson: 0, total: 2, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
+  countdown: null, stepId: null, step: 1, steps: 4, stars: [null, null], card: null, ...v,
+});
+
+const setup = () => {
+  const onDismiss = vi.fn();
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss });
+  document.body.append(t.bubble, t.card);
+  return { t, onDismiss };
+};
+
+describe('tutorial card', () => {
+  it('is hidden until a try fails', () => {
+    const { t } = setup();
+    t.render(view());
+    expect(t.card.hidden).toBe(true);
+  });
+
+  it('shows the nasty, what went wrong and an OK that has focus', () => {
+    const { t, onDismiss } = setup();
+    t.render(view({ tone: 'fix', card: { kind: 'fail', nasty: 'rank', title: 'Rank!', term: 'Mud', text: 'Two bass lines at once. Swop them.' } }));
+    expect(t.card.hidden).toBe(false);
+    expect(t.card.querySelector('[role="alertdialog"]')?.getAttribute('aria-modal')).toBe('true');
+    expect(t.card.querySelector('img[data-icon="rank"]')).not.toBeNull();
+    expect(t.card.textContent).toContain('Rank!');
+    expect(t.card.textContent).toContain('Two bass lines at once.');
+    const ok = t.card.querySelector('button')!;
+    expect(document.activeElement).toBe(ok);
+    ok.click();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses on Enter or Escape and hides once the coach moves on', () => {
+    const { t, onDismiss } = setup();
+    t.render(view({ card: { kind: 'fail', nasty: 'naff', title: 'Naff!', term: 'Pulled out', text: 'Went quiet.' } }));
+    t.card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    t.render(view());
+    expect(t.card.hidden).toBe(true);
+  });
+
+  it('shows the lesson\'s own sticker on an intro, without the restart note', () => {
+    const { t } = setup();
+    t.render(view({ card: { kind: 'intro', title: 'Swop! (Lows)', term: 'Lesson 1 of 2', text: 'The bass swap.' } }));
+    expect(t.card.querySelector('img[data-icon="swop-low"]')).not.toBeNull();
+    expect(t.card.textContent).toContain('The bass swap.');
+    expect((t.card.querySelector('.dojo-tutorial-card-note') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('hides when the lessons stop', () => {
+    const { t } = setup();
+    t.render(view({ card: { kind: 'fail', nasty: 'naff', title: 'Naff!', term: 'Pulled out', text: 'Went quiet.' } }));
+    t.render(view({ on: false, card: { kind: 'fail', nasty: 'naff', title: 'Naff!', term: 'Pulled out', text: 'Went quiet.' } }));
+    expect(t.card.hidden).toBe(true);
+  });
+});

@@ -10,7 +10,7 @@ root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);jus
 
 const base: TutorView = {
   on: true, lesson: 2, total: 11, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
-  countdown: null, stepId: null, step: 1, steps: 8, stars: [3, 2, null, null, null, null, null, null, null, null, null],
+  countdown: null, stepId: null, step: 1, steps: 8, card: null, stars: [3, 2, null, null, null, null, null, null, null, null, null],
 };
 const views: Partial<TutorView>[] = [
   { lesson: 0, title: 'Raida!', trick: 'raida', stars: Array(11).fill(null), step: 0,
@@ -27,8 +27,21 @@ const views: Partial<TutorView>[] = [
 for (const v of views) {
   const slot = document.createElement('div');
   slot.style.cssText = 'position:relative;width:80px;height:96px;margin-bottom:120px;background:var(--color-ink-faint)';
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {} });
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {} });
   t.render({ ...base, ...v });
   slot.append(t.bubble);
   root.append(slot);
 }
+
+// The coach's card, over everything: OK steps through a fail, an intro, praise and a result.
+const cards: TutorView['card'][] = [
+  { kind: 'fail', nasty: 'rank', title: 'Rank!', term: 'Mud', text: 'Two bass lines at once. Swop them.' },
+  { kind: 'intro', title: 'Swop! (Lows)', term: 'Lesson 3 of 11', text: 'The bass swap. Hand the bass line from one track to the other in one move.' },
+  { kind: 'praise', title: 'Nice!', term: 'Swop! (Lows)', text: 'Locked in. Have a listen.' },
+  { kind: 'result', title: '★★☆', term: 'Swop! (Lows) landed', text: 'First try.' },
+];
+let shown = 0;
+const showCard = () => failing.render({ ...base, card: cards[shown % cards.length] });
+const failing = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss: () => { shown += 1; showCard(); } });
+showCard();
+document.body.append(failing.card);

@@ -58,6 +58,11 @@ function playThrough(key: string) {
   for (let n = 0; n < 4000 && tutor.view().tone !== 'done'; n++) {
     const v = tutor.view();
     if (v.tone === 'fix') throw new Error(`${key}: ${v.text}`);
+    if (v.card) {
+      run(2 * 4 * BEAT); // a couple of bars to read the coach's card, then OK
+      tutor.dismiss();
+      continue;
+    }
     const id = v.stepId;
     if (!id || done.has(id)) {
       tick();
@@ -132,7 +137,7 @@ describe('every lesson can be finished', () => {
   for (const lesson of LESSONS) {
     it(`lands ${lesson.key}`, () => {
       const v = playThrough(lesson.key);
-      expect(v.tone).toBe('done');
+      expect(v.tone, v.text).toBe('done');
       expect(v.stars[0]).toBeGreaterThanOrEqual(1);
     });
   }
