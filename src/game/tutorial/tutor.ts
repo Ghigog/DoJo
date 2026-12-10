@@ -127,6 +127,8 @@ export function createTutor({
   let bandDown: number | null = null;
   let bandUp: number | null = null;
   let lastView = '';
+  /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
+  let backNote: string | null = null;
 
   function load(): { lesson: number; results: Record<string, LessonResult> } {
     try {
@@ -190,11 +192,13 @@ export function createTutor({
     outGoneAt = null;
     bandDown = null;
     bandUp = null;
+    backNote = null;
     enterStep();
   }
 
   function enterStep() {
     phase = 'step';
+    card = null; // a rewind during the praise takes its card away
     metSinceEntry = true;
     holdSince = null;
     const step = lesson()!.steps[stepIndex];
@@ -308,8 +312,43 @@ export function createTutor({
 
     // The intro, the praise and the result wait on their card's OK.
     if (phase === 'intro' && !card && !gateText(s, lineOpen)) beginTry(s);
+    if (running() && rewind(s)) return emit();
     if (phase === 'step') check(s);
     emit();
+  }
+
+  /**
+   * Before the mix starts, the setup has to stay done: if the DJ stops the playing deck, the coach waits for it,
+   * and if they undo a step they already met (stop a track, move a control back), the coach goes back to that
+   * step. Steps met from there on pass at once again. True while the coach is holding on the outgoing deck.
+   */
+  function rewind(s: Snapshot): boolean {
+    if (lineOpen) return false;
+    const l = lesson()!;
+    const reached = l.steps.slice(0, stepIndex + 1);
+    if (reached.some((st) => st.frees === 'all')) return false;
+    const c = ctx(s);
+    if (!c.o.playing) {
+      phase = 'step';
+      card = null;
+      metSinceEntry = true;
+      holdSince = null;
+      text = `Deck ${out} stopped. Press play on deck ${out} to carry on.`;
+      tone = 'fix';
+      return true;
+    }
+    const freed = new Set(reached.flatMap((st) => (Array.isArray(st.frees) ? st.frees : [])));
+    // The open step's own condition is checked as usual; once it's met and the music breathes, it must hold too.
+    const upTo = phase === 'breathe' ? stepIndex : stepIndex - 1;
+    for (let k = 0; k <= upTo; k++) {
+      const st = l.steps[k];
+      if (freed.has(st.id) || (st.keep ?? st.done)(c)) continue;
+      stepIndex = k;
+      enterStep();
+      backNote = st.undone?.(c) ?? 'That came undone.';
+      break;
+    }
+    return false;
   }
 
   /** What the coach measures during a try: blend beats, the ride, the band swap. */
@@ -329,6 +368,7 @@ export function createTutor({
 
   function advance(s: Snapshot) {
     const l = lesson()!;
+    backNote = null;
     stepIndex = Math.min(stepIndex + 1, l.steps.length - 1);
     enterStep();
     text = l.steps[stepIndex].say(ctx(s));
@@ -340,7 +380,8 @@ export function createTutor({
     for (let guard = 0; guard < l.steps.length && phase === 'step'; guard++) {
       const step: Step = l.steps[stepIndex];
       const c = ctx(s);
-      text = step.say(c);
+      text = backNote ? `${backNote} ${step.say(c)}` : step.say(c);
+      tone = backNote ? 'fix' : 'say';
       if (!step.done(c)) {
         metSinceEntry = false;
         holdSince = null;
@@ -438,6 +479,12 @@ export function createTutor({
         index += 1;
         save();
       }
+      startLesson(false);
+      emit();
+    },
+    /** Starts the current lesson again from its intro, as new (the app puts the decks back at the top). */
+    reset() {
+      if (phase === 'off') return;
       startLesson(false);
       emit();
     },

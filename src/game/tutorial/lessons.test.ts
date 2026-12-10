@@ -83,7 +83,7 @@ function playThrough(key: string) {
       case 'in-low-up': i.eq.low = 0; break;
       case 'tempo-off': i.tempo = 3; note({ deck: 'B', type: 'tempo' }); break;
       case 'match-ear': i.tempo = 0; note({ deck: 'B', type: 'tempo' }); break;
-      case 'do-raida': run(6, (p) => { i.volume = p; o.volume = 1 - p; }); break;
+      case 'do-raida': run(6, (p) => { st.crossfader = 2 * p - 1; }); break;
       case 'do-blenda': break;
       case 'do-swop:low': waitBeat(); o.eq.low = -1; i.eq.low = 0; break;
       case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;

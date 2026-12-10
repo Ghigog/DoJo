@@ -37,7 +37,7 @@ describe('mixer panel', () => {
     expect(channels.B.setEq).toHaveBeenLastCalledWith('high', 0);
     panel.channels.A.nudgeVolume(-1);
     expect(channels.A.setVolume).toHaveBeenLastCalledWith(0.75);
-    expect((find('Deck A Volume') as HTMLInputElement).value).toBe('0.75');
+    expect((find('Deck A Fader') as HTMLInputElement).value).toBe('0.75');
     expect(channels.B.setVolume).not.toHaveBeenCalledWith(0.75);
   });
 
@@ -46,7 +46,7 @@ describe('mixer panel', () => {
     const { find } = setup(onActivate);
     find('Deck B High').dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(onActivate).toHaveBeenLastCalledWith('B');
-    find('Deck A Volume').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    find('Deck A Fader').dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(onActivate).toHaveBeenLastCalledWith('A');
   });
 
@@ -70,7 +70,7 @@ describe('mixer panel', () => {
 
   it('sets volume per deck, starting at 0.8', () => {
     const { channels, find } = setup();
-    const input = find('Deck B Volume') as HTMLInputElement;
+    const input = find('Deck B Fader') as HTMLInputElement;
     expect(input.value).toBe('0.8');
     input.value = '0.5';
     input.dispatchEvent(new Event('input'));
@@ -98,7 +98,7 @@ describe('mixer panel', () => {
     expect(tools('crossfader')).toBe(1);
     expect(tools('eq-low') + tools('eq-mid') + tools('eq-high')).toBe(6);
     const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck')].map((n) => n.textContent);
-    expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Low', 'Mid', 'High', 'Volume', 'Crossfader']));
+    expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Low', 'Mid', 'High', 'Fader', 'Crossfader']));
   });
 
   const notch = (el: HTMLElement, n = 1) => {
@@ -126,7 +126,7 @@ describe('mixer panel', () => {
 
   it('moves a volume fader by 1% per wheel notch', () => {
     const { channels, find } = setup();
-    const fader = find('Deck A Volume');
+    const fader = find('Deck A Fader');
     notch(fader);
     expect(fader.getAttribute('aria-valuetext')).toBe('81%');
     expect(channels.A.setVolume).toHaveBeenLastCalledWith(0.81);

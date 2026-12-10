@@ -37,7 +37,7 @@ export interface KeyEventLike {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
-  { keys: ['←', '→'], action: 'Select Deck A / B (EQ, volume, play, cue, sync and nudge keys follow)' },
+  { keys: ['←', '→'], action: 'Select Deck A / B (EQ, fader, play, cue, sync and nudge keys follow)' },
   { keys: ['Space', 'P'], action: 'Play / pause' },
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
@@ -51,7 +51,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['N', 'M'], action: 'Low down / up' },
   { keys: ['⇧U', '⇧J', '⇧N'], action: 'Kill High / Mid / Low (Shift)' },
   { keys: ['⇧I', '⇧K', '⇧M'], action: 'Put High / Mid / Low back to the middle' },
-  { keys: ['↑', '↓'], action: 'Volume up / down on the selected deck' },
+  { keys: ['↑', '↓'], action: 'Fader up / down on the selected deck' },
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
   { keys: ['H'], action: 'Show / hide the key hints on the controls' },
   { keys: ['?'], action: 'Show / hide this sheet' },

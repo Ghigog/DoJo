@@ -27,7 +27,7 @@ const views: Partial<TutorView>[] = [
 for (const v of views) {
   const slot = document.createElement('div');
   slot.style.cssText = 'position:relative;width:80px;height:96px;margin-bottom:120px;background:var(--color-ink-faint)';
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {} });
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {}, onReset() {} });
   t.render({ ...base, ...v });
   slot.append(t.bubble);
   root.append(slot);
@@ -42,6 +42,6 @@ const cards: TutorView['card'][] = [
 ];
 let shown = 0;
 const showCard = () => failing.render({ ...base, card: cards[shown % cards.length] });
-const failing = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss: () => { shown += 1; showCard(); } });
+const failing = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss: () => { shown += 1; showCard(); } });
 showCard();
 document.body.append(failing.card);

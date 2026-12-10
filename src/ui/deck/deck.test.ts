@@ -108,6 +108,28 @@ describe("deck", () => {
     expect(onBrowse).toHaveBeenCalledTimes(2);
   });
 
+  it("opens the crate from a click anywhere in the empty drop zone, not once loaded", async () => {
+    const { player } = fakePlayer();
+    const onBrowse = vi.fn();
+    const deck = createDeck({ id: "A", player, onBrowse });
+    const zone = deck.el.querySelector<HTMLElement>(".dojo-deck-zone")!;
+    zone.querySelector<HTMLElement>(".dojo-deck-message")!.click();
+    expect(onBrowse).toHaveBeenCalledTimes(1);
+    await deck.load(file("a.mp3"));
+    await vi.waitFor(() => expect(deck.el.dataset.state).toBe("ready"));
+    zone.click();
+    expect(onBrowse).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the file picker from the empty drop zone when there is no crate", () => {
+    const { player } = fakePlayer();
+    const deck = createDeck({ id: "A", player });
+    const input = deck.el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picked = vi.spyOn(input, "click");
+    deck.el.querySelector<HTMLElement>(".dojo-deck-zone")!.click();
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
   it("puts the FX pad under the tempo slider when given an effects unit", () => {
     const { player } = fakePlayer();
     const fx = {
@@ -213,6 +235,36 @@ describe("deck", () => {
     cue.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
     expect(player.play).toHaveBeenCalledOnce();
     expect(player.pause).toHaveBeenCalledOnce();
+  });
+
+  it("reset pauses at the top, cues 0:00, zeroes the tempo and clears the FX pad", () => {
+    const { player, set } = fakePlayer();
+    Object.assign(player, { setNudge: vi.fn() });
+    const fx = {
+      input: {} as AudioNode,
+      select: vi.fn(),
+      setXY: vi.fn(),
+      setWet: vi.fn(),
+      setBypass: vi.fn(),
+      setBpm: vi.fn(),
+      getState: () => ({ effect: null, x: 0.5, y: 0.5, wet: 1, bypass: false }),
+    };
+    const deck = createDeck({ id: "A", player, fx });
+    set("playing");
+    const slider = deck.el.querySelector<HTMLInputElement>("input[type=range]")!;
+    slider.value = "6";
+    slider.dispatchEvent(new Event("input"));
+    deck.reset();
+    expect(player.pause).toHaveBeenCalled();
+    expect(player.seek).toHaveBeenLastCalledWith(0);
+    expect(player.setCue).toHaveBeenCalled();
+    expect(player.setTempo).toHaveBeenLastCalledWith(0);
+    expect(deck.getTempoPercent()).toBe(0);
+    expect(slider.value).toBe("0");
+    expect(fx.select).toHaveBeenLastCalledWith(null);
+    expect(fx.setBypass).toHaveBeenLastCalledWith(false);
+    expect(fx.setWet).toHaveBeenLastCalledWith(1);
+    expect(fx.setXY).toHaveBeenLastCalledWith(0.5, 0.5);
   });
 
   it("sets tempo from the slider and Reset springs it back to 0.0%", () => {

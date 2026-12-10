@@ -224,6 +224,15 @@ export function createDeck({
   actions.append(pick, cloud);
   actions.hidden = !!onBrowse;
   zone.append(arrow, message, actions, input);
+  // Empty (or failed): a click anywhere in the drop zone browses, like the deck bar's Browse button.
+  zone.addEventListener('click', (e) => {
+    if (player.state !== 'empty' && player.state !== 'error') return;
+    if (e.target instanceof Element && e.target.closest('button, input')) return;
+    if (onBrowse) {
+      playBlip('press');
+      onBrowse();
+    } else input.click();
+  });
 
   // Remote download status: the current track keeps playing while this shows.
   const remoteText = text('p', 'dojo-deck-remote-text', '');
@@ -630,6 +639,16 @@ export function createDeck({
     if (file) void loadFile(file);
   });
 
+  function nudge(direction: -1 | 0 | 1) {
+    player.setNudge(direction * NUDGE_PERCENT);
+    tempo.setHeld(direction !== 0);
+    // Show the bend while it is held: the readout gives the tempo heard, the key looks pressed.
+    tempoReadout.textContent = formatTempo(nudgedTempo(tempoPercent, direction));
+    tempoReadout.classList.toggle('is-nudged', direction !== 0);
+    nudgeSlower.classList.toggle('is-pressed', direction < 0);
+    nudgeFaster.classList.toggle('is-pressed', direction > 0);
+  }
+
   const unsubscribe = player.onChange(render);
   render();
 
@@ -686,14 +705,17 @@ export function createDeck({
       syncButton.release();
     },
     /** Holds the tempo nudge while direction is -1 or 1; 0 lets go. */
-    nudge(direction: -1 | 0 | 1) {
-      player.setNudge(direction * NUDGE_PERCENT);
-      tempo.setHeld(direction !== 0);
-      // Show the bend while it is held: the readout gives the tempo heard, the key looks pressed.
-      tempoReadout.textContent = formatTempo(nudgedTempo(tempoPercent, direction));
-      tempoReadout.classList.toggle('is-nudged', direction !== 0);
-      nudgeSlower.classList.toggle('is-pressed', direction < 0);
-      nudgeFaster.classList.toggle('is-pressed', direction > 0);
+    nudge,
+    /** Back to how a fresh load starts: paused at the top, cue at 0:00, tempo 0, no nudge, effects off. */
+    reset() {
+      nudge(0);
+      player.pause();
+      player.seek(0);
+      player.setCue();
+      autoSyncPending = false;
+      tempo.setValue(0);
+      applyTempo(0);
+      fxPad?.reset();
     },
     destroy() {
       unsubscribePeer();

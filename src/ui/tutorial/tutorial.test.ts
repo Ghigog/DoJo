@@ -9,7 +9,7 @@ const view = (v: Partial<TutorView> = {}): TutorView => ({
 
 const setup = () => {
   const onDismiss = vi.fn();
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss });
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss });
   document.body.append(t.bubble, t.card);
   return { t, onDismiss };
 };

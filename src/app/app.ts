@@ -70,6 +70,11 @@ export function createApp(root: HTMLElement): void {
     onSkip: () => tutor.skip(),
     onRestart: () => tutor.restart(),
     onDismiss: () => tutor.dismiss(),
+    onReset: () => {
+      // The coach first, so the quiet decks read as a fresh start, not a bail.
+      tutor.reset();
+      resetDecks();
+    },
   });
   const tutor = createTutor({
     onChange: (view) => tutorial.render(view),
@@ -487,6 +492,14 @@ export function createApp(root: HTMLElement): void {
     if (players[out].state !== 'playing') players[out].play();
     mixerPanel.channels[out].reset(0.8);
     mixerPanel.channels[incoming].reset(0);
+    mixerPanel.crossfader.setValue(0);
+  }
+  /** The tutorial's Reset: both tracks paused at the top, every deck, FX and mixer control back to its start. */
+  function resetDecks() {
+    for (const side of ['A', 'B'] as const) {
+      (side === 'A' ? deckA : deckB).reset();
+      mixerPanel.channels[side].reset(0.8);
+    }
     mixerPanel.crossfader.setValue(0);
   }
   const mixerPanel = createMixerPanel({ mixer, onActivate: (id) => shortcuts.activate(id) });

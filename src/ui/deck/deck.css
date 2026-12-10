@@ -154,6 +154,10 @@
   background: none;
 }
 .dojo-deck.is-dragover .dojo-deck-zone { border-color: var(--color-tool-cue); }
+/* Empty or failed: the whole zone is a Browse button. */
+.dojo-deck[data-state='empty'] .dojo-deck-zone,
+.dojo-deck[data-state='error'] .dojo-deck-zone { cursor: pointer; }
+.dojo-deck[data-state='empty'] .dojo-deck-zone:hover { border-color: var(--color-tool-cue); }
 .dojo-deck-zone.is-error { border-color: var(--color-bad); }
 .dojo-deck-message {
   margin: 0;
