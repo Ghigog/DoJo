@@ -9,6 +9,8 @@ import { playBlip } from '../ui-sounds';
 import { createDisc } from '../disc/disc';
 import { computePeaksSliced } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
+import type { DeckFx } from '../../audio/fx/fx';
+import { createFxPad, type FxPad } from '../fx/fx-pad';
 import './deck.css';
 
 export interface DeckOptions {
@@ -19,8 +21,9 @@ export interface DeckOptions {
   /** When set, the zone shows a 'From cloud' button that calls this (the app opens the source sheet). */
   onFromCloud?: () => void;
   /**
-   * When set, the zone shows one 'Browse' button that calls this (the app opens the crate),
-   * replacing 'Choose a track' and 'From cloud'. Dropping a file still loads it directly.
+   * When set, the deck bar (track name and a small browse arrow, beside the BPM) is the
+   * Browse button and calls this (the app opens the crate), replacing 'Choose a track' and
+   * 'From cloud'. Dropping a file still loads it directly.
    */
   onBrowse?: () => void;
   /** Finds a track's BPM (or BPM and first beat); defaults to web-audio-beat-detector. */
@@ -31,6 +34,8 @@ export interface DeckOptions {
   onTempo?: () => void;
   /** Finds a track's key as a Camelot code ("8A"); defaults to the chroma key finder. */
   analyseKey?: (buffer: AudioBuffer) => Promise<string | null>;
+  /** When set, the FX pad (XY pad, effect buttons, Wet, Bypass) sits under the tempo slider. */
+  fx?: DeckFx;
 }
 
 /** What a deck needs to know about the other deck to sync to it. */
@@ -73,6 +78,9 @@ const PLAY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
 const PAUSE_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" fill="currentColor"/><rect x="14" y="4" width="5" height="16" fill="currentColor"/></svg>';
+/** The deck bar's small browse arrow. */
+const BROWSE_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square"/></svg>';
 const DROP_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v14M5 11l7 7 7-7M4 21h16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></svg>';
 
@@ -102,6 +110,7 @@ export function createDeck({
   onTempo,
   analyse = analyseBeat,
   analyseKey = defaultAnalyseKey,
+  fx,
 }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
@@ -140,7 +149,25 @@ export function createDeck({
   bpmReadout.append(bpmValue, bpmUnit);
   const header = document.createElement('div');
   header.className = 'panel-bar dojo-deck-header';
-  header.append(title, meta, bpmReadout);
+  // With a crate, the bar's name area is the Browse button, its arrow beside the BPM.
+  const browse = onBrowse ? document.createElement('button') : null;
+  if (browse && onBrowse) {
+    browse.type = 'button';
+    browse.className = 'dojo-deck-meta dojo-deck-browse dojo-deck-pick';
+    browse.setAttribute('aria-label', `Browse tracks for deck ${id}`);
+    browse.title = 'Browse tracks';
+    const browseArrow = document.createElement('span');
+    browseArrow.className = 'dojo-deck-browse-arrow';
+    browseArrow.setAttribute('aria-hidden', 'true');
+    browseArrow.innerHTML = BROWSE_ICON;
+    browse.append(track, browseArrow);
+    browse.addEventListener('click', () => {
+      playBlip('press');
+      onBrowse();
+    });
+    el.classList.add('has-browse');
+  }
+  header.append(title, browse ?? meta, bpmReadout);
   // ← selects deck A, → deck B: shown on both badges, selected or not.
   title.append(keyCap(id === 'A' ? '←' : '→', { always: true }));
 
@@ -152,11 +179,10 @@ export function createDeck({
   input.setAttribute('aria-label', `Choose a track for deck ${id}`);
   const pick = document.createElement('button');
   pick.type = 'button';
-  pick.className = 'dojo-control dojo-button is-ghost dojo-deck-pick';
+  pick.className = `dojo-control dojo-button is-ghost${onBrowse ? '' : ' dojo-deck-pick'}`;
   pick.dataset.tool = 'cue';
   pick.append(text('span', 'dojo-button-label', 'Choose a track'));
-  pick.addEventListener('click', () => (onBrowse ? onBrowse() : input.click()));
-  if (onBrowse) pick.setAttribute('aria-label', `Browse tracks for deck ${id}`);
+  pick.addEventListener('click', () => input.click());
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     input.value = ''; // allow choosing the same file again
@@ -196,6 +222,7 @@ export function createDeck({
   const actions = document.createElement('div');
   actions.className = 'dojo-deck-actions';
   actions.append(pick, cloud);
+  actions.hidden = !!onBrowse;
   zone.append(arrow, message, actions, input);
 
   // Remote download status: the current track keeps playing while this shows.
@@ -374,9 +401,18 @@ export function createDeck({
   body.className = 'dojo-deck-body';
   body.append(platter, remote, zone, time, transport, syncNote, tempoRow);
 
+  // FX pad under the tempo slider. Echo follows the tempo the deck plays at.
+  const playingBpm = () => (bpm ? bpm * (1 + tempoPercent / 100) : null);
+  const fxPad: FxPad | null = fx ? createFxPad({ deck: id, fx, getBpm: playingBpm }) : null;
+  if (fxPad) body.append(fxPad.el);
+
   el.append(header, body);
 
   function renderSync() {
+    if (fx) {
+      fx.setBpm(playingBpm());
+      fxPad?.refresh();
+    }
     bpmValue.textContent = bpm ? String(Math.round(bpm * (1 + tempoPercent / 100))) : '–';
     bpmUnit.textContent = musicKey ? ` BPM · ${musicKey}` : ' BPM';
     bpmReadout.title = musicKey ? `Key ${musicKey} (Camelot)` : '';
@@ -543,7 +579,7 @@ export function createDeck({
     }
 
     detectBpm(loaded ? player.getBuffer() : null);
-    track.textContent = loaded ? fileName : 'No track';
+    track.textContent = loaded ? fileName : onBrowse ? BROWSE_TEXT : 'No track';
     track.classList.toggle('is-empty', !loaded);
     time.hidden = !loaded;
     loadingText.hidden = state !== 'loading';
@@ -553,11 +589,7 @@ export function createDeck({
     arrow.hidden = loaded || state === 'error';
     message.textContent =
       state === 'error' ? ERROR_TEXT : loaded ? '' : 'Drop a track here';
-    pick.querySelector('.dojo-button-label')!.textContent = onBrowse
-      ? BROWSE_TEXT
-      : loaded
-        ? 'Change track'
-        : 'Choose a track';
+    pick.querySelector('.dojo-button-label')!.textContent = loaded ? 'Change track' : 'Choose a track';
 
     // Empty or failed: the (disabled) disc sits behind the drop message as the zone's background.
     const discBehind = state === 'empty' || state === 'error';

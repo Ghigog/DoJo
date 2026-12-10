@@ -85,21 +85,45 @@ describe("deck", () => {
     ).toBe(true);
   });
 
-  it("shows one Browse button instead of the pickers when the app has a crate", async () => {
+  it("makes the deck bar the Browse button, with a small arrow, when the app has a crate", async () => {
     const { player } = fakePlayer();
     const onBrowse = vi.fn();
     const deck = createDeck({ id: "B", player, onBrowse, onFromCloud: vi.fn() });
     const pick = deck.el.querySelector<HTMLButtonElement>(".dojo-deck-pick")!;
+    expect(pick.closest(".dojo-deck-header")).not.toBeNull();
+    expect(pick.querySelector(".dojo-deck-browse-arrow svg")).not.toBeNull();
     expect(pick.textContent).toBe(BROWSE_TEXT);
     expect(pick.getAttribute("aria-label")).toBe("Browse tracks for deck B");
-    expect(deck.el.querySelector<HTMLButtonElement>(".dojo-deck-cloud")!.hidden).toBe(true);
+    expect(deck.el.querySelectorAll(".dojo-deck-pick")).toHaveLength(1);
+    expect(deck.el.querySelector<HTMLElement>(".dojo-deck-actions")!.hidden).toBe(true);
     expect(deck.el.textContent).toContain("Drop a track here");
     pick.click();
     expect(onBrowse).toHaveBeenCalledTimes(1);
     await deck.load(file("crate.mp3"));
     expect(player.load).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(deck.el.dataset.state).toBe("ready"));
-    expect(pick.textContent).toBe(BROWSE_TEXT);
+    // Loaded: the bar names the track and still opens the crate.
+    expect(pick.textContent).toBe("crate.mp3");
+    pick.click();
+    expect(onBrowse).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts the FX pad under the tempo slider when given an effects unit", () => {
+    const { player } = fakePlayer();
+    const fx = {
+      input: {} as AudioNode,
+      select: vi.fn(),
+      setXY: vi.fn(),
+      setWet: vi.fn(),
+      setBypass: vi.fn(),
+      setBpm: vi.fn(),
+      getState: () => ({ effect: null, x: 0.5, y: 0.5, wet: 1, bypass: false }),
+    };
+    const deck = createDeck({ id: "A", player, fx });
+    const pad = deck.el.querySelector(".dojo-fx")!;
+    expect(pad.previousElementSibling!.classList.contains("dojo-deck-tempo")).toBe(true);
+    expect(fx.setBpm).toHaveBeenCalledWith(null);
+    expect(createDeck({ id: "B", player }).el.querySelector(".dojo-fx")).toBeNull();
   });
 
   it("highlights on drag-over and loads a dropped file: loading, then ready with name", async () => {

@@ -1,6 +1,7 @@
 import { getAudioContext, unlockAudio } from '../audio/context';
 import { createDeckPlayer } from '../audio/deck/deck';
 import { createMixer } from '../audio/mixer/mixer';
+import { createDeckFx } from '../audio/fx/fx';
 import * as store from '../cloud/credentials';
 import { createKoofrSource, KOOFR_DESCRIPTOR } from '../cloud/koofr/koofr';
 import type { MusicSource } from '../cloud/source';
@@ -47,9 +48,14 @@ export function createApp(root: HTMLElement): void {
   unlockOnFirstGesture(document, () => void unlockAudio());
 
   const mixer = createMixer(ctx);
+  // Each deck plays through its FX pad into its mixer channel.
+  const fx = {
+    A: createDeckFx(ctx, mixer.channel('A').input),
+    B: createDeckFx(ctx, mixer.channel('B').input),
+  };
   const players = {
-    A: createDeckPlayer(ctx, mixer.channel('A').input),
-    B: createDeckPlayer(ctx, mixer.channel('B').input),
+    A: createDeckPlayer(ctx, fx.A.input),
+    B: createDeckPlayer(ctx, fx.B.input),
   };
   // Trick scoring: the engine watches control values (never key presses) and the HUD shows what it scores.
   // The coach is made further down; the closure reaches it once it exists.
@@ -241,6 +247,7 @@ export function createApp(root: HTMLElement): void {
     player: players.A,
     onActivate: () => shortcuts.activate('A'),
     onBrowse: () => browse('A'),
+    fx: fx.A,
     onSync: () => note({ t: clock(), deck: 'A', type: 'sync' }),
     onTempo: () => note({ t: clock(), deck: 'A', type: 'tempo' }),
   });
@@ -249,6 +256,7 @@ export function createApp(root: HTMLElement): void {
     player: players.B,
     onActivate: () => shortcuts.activate('B'),
     onBrowse: () => browse('B'),
+    fx: fx.B,
     onSync: () => note({ t: clock(), deck: 'B', type: 'sync' }),
     onTempo: () => note({ t: clock(), deck: 'B', type: 'tempo' }),
   });

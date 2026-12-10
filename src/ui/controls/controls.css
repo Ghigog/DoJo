@@ -17,6 +17,7 @@
 .dojo-control[data-tool='eq-mid'] { --tool: var(--color-tool-eq-mid); --on-tool: var(--color-on-eq); }
 .dojo-control[data-tool='eq-high'] { --tool: var(--color-tool-eq-high); --on-tool: var(--color-on-eq); }
 .dojo-control[data-tool='crossfader'] { --tool: var(--color-tool-crossfader); --on-tool: var(--color-on-crossfader); }
+.dojo-control[data-tool='fx'] { --tool: var(--color-tool-fx); --on-tool: var(--color-on-fx); }
 
 /* Button: a paper block. Press pushes it down into its shadow. */
 .dojo-button {

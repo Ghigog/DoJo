@@ -12,7 +12,7 @@ DoJo feels like a game, not pro DJ software, and not a toy: colourful, urban, a 
    Everything you touch sits on square paper cards with a 3 px ink border and a hard offset shadow (no blur, no gloss, no gradient washes). Characters, stickers and halftone are the only playful layer, and they never carry a control.
    *Example:* the coach stands beside the tip bubble under the decks, never inside a panel.
 2. **One colour, one tool.**
-   Crossfader red, volume yellow, tempo blue, EQ pink, cue/transport green. Each tool owns its colour everywhere it appears; decks and chrome stay ink and paper. Brand red (the crossfader hue) also marks identity only: the wordmark, the deck letters and the playhead. Hit targets are at least 44 px.
+   Crossfader red, volume yellow, tempo blue, EQ pink, cue/transport green, FX violet. Each tool owns its colour everywhere it appears; decks and chrome stay ink and paper. Brand red (the crossfader hue) also marks identity only: the wordmark, the deck letters and the playhead. Hit targets are at least 44 px.
 3. **Controls never tilt.**
    Faders, knobs and buttons are straight and calm. Stickers, grades and the coach may rotate a few degrees.
 4. **Numbers are mono.**
@@ -47,7 +47,8 @@ Names are the contract; hex values are the starting palette. Use tokens only, ne
 | `--color-tool-tempo` | `#2340FF` | Tempo slider and chip; focus ring |
 | `--color-tool-eq` | `#FF5CA8` | All three EQ knobs (`-low`, `-mid`, `-high` alias it; the label says which) |
 | `--color-tool-cue` | `#00B86B` | Play, pause, cue, cue marker |
-| `--color-on-*` | ink, or card on tempo blue | Text and stripes on a tool colour; each pair passes 4.5:1 |
+| `--color-tool-fx` | `#7A3CFF` | The deck FX pad: XY pad, effect buttons, Wet, Bypass |
+| `--color-on-*` | ink, or card on tempo blue and FX violet | Text and stripes on a tool colour; each pair passes 4.5:1 |
 | `--color-good` / `--color-warn` / `--color-bad` / `--color-star` | `#00B86B` / `#FFD000` / `#C21807` / `#FFD000` | Status; `--color-bad` is dark enough for error text on paper |
 | `--halftone` | | Decoration only |
 
