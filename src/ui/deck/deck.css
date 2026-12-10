@@ -38,6 +38,35 @@
   letter-spacing: var(--tracking-label);
 }
 .dojo-deck-track.is-empty { color: var(--color-on-ink-soft); }
+/* With a crate the name area is the Browse button: the whole bar opens it, a small arrow beside the BPM says so. */
+.dojo-deck-browse {
+  gap: var(--space-2);
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dojo-deck-browse .dojo-deck-track { flex: 1 1 auto; min-width: 0; }
+.dojo-deck-browse-arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: var(--line-thin) solid var(--color-on-ink-soft);
+  color: var(--color-on-ink);
+  transition: transform var(--motion-fast) var(--ease-bounce), border-color var(--motion-fast) var(--ease-out);
+}
+.dojo-deck-browse-arrow svg { width: 18px; height: 18px; }
+@media (hover: hover) {
+  .dojo-deck-browse:hover .dojo-deck-browse-arrow { transform: translateY(2px); border-color: var(--color-on-ink); }
+  .dojo-deck-browse:hover .dojo-deck-track { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+}
+.dojo-deck-browse:active .dojo-deck-browse-arrow { transform: translateY(3px); }
+.dojo-deck-browse:focus-visible { outline-offset: -3px; }
 .dojo-deck-bpm {
   display: flex;
   flex-direction: column;
@@ -371,6 +400,11 @@
   }
   .dojo-deck-header { padding-right: 96px; }
   .dojo-deck.has-cloud .dojo-deck-header { padding-right: 200px; }
+  .dojo-deck.has-browse .dojo-deck-header { padding-right: 0; }
+  .dojo-deck-browse { padding: 0 var(--space-2) 0 var(--space-3); }
+  .dojo-deck-browse-arrow { width: 24px; height: 24px; }
+  /* No room on phones for the FX pad yet. */
+  .dojo-fx { display: none; }
 }
 
 /* Short phones (12/13 mini, 16e) and landscape: tighter padding. */
@@ -401,6 +435,7 @@
   .dojo-deck-bpm-value { font-size: var(--text-4); }
   .dojo-deck-actions .dojo-button { padding: 0 var(--space-1); }
   .dojo-deck-header { padding-right: 64px; }
+  .dojo-deck.has-browse .dojo-deck-header { padding-right: 0; }
   .dojo-deck-tempo {
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-1) var(--space-2);

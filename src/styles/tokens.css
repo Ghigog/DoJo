@@ -23,6 +23,8 @@
   --color-tool-eq-high: var(--color-tool-eq);
   --color-tool-cue: #00b86b;
   --color-on-cue: var(--color-ink);
+  --color-tool-fx: #7a3cff;
+  --color-on-fx: var(--color-card);
 
   /* Brand red shares the crossfader hue; it only marks identity (wordmark, deck letters, playhead). */
   --color-brand: var(--color-tool-crossfader);

@@ -1,7 +1,7 @@
 import { playBlip } from '../ui-sounds';
 import { createWheelAccumulator, wheelDirection } from './wheel';
 
-export type Tool = 'cue' | 'tempo' | 'volume' | 'eq-low' | 'eq-mid' | 'eq-high' | 'crossfader';
+export type Tool = 'cue' | 'tempo' | 'volume' | 'eq-low' | 'eq-mid' | 'eq-high' | 'crossfader' | 'fx';
 
 export interface RangeOptions {
   label: string;
