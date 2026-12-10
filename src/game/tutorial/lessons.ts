@@ -58,7 +58,14 @@ export interface Step {
    * have to hold from here on; 'all' for the trick itself and the landing, where the DJ moves everything.
    */
   frees?: readonly string[] | 'all';
+  /**
+   * Something the app does for the DJ when the step opens and isn't met yet (`onAct`), so a lesson can set
+   * itself up: 'detune-in' knocks the incoming deck's tempo off the match.
+   */
+  act?: StepAct;
 }
+
+export type StepAct = 'detune-in';
 
 export interface Lesson {
   trick: TrickId;
@@ -374,9 +381,11 @@ export const LESSONS: readonly Lesson[] = [
       faderDown,
       {
         id: 'tempo-off',
-        say: (c) => `Move deck ${c.in}'s tempo slider away from where it is. You'll find the match yourself.`,
+        say: (c) => `The coach knocks deck ${c.in}'s tempo off. You'll find the match yourself.`,
         done: (c) => !matched(c.o, c.i),
-        undone: (c) => `Deck ${c.in}'s tempo matches again.`,
+        // The app moves the slider, so a match the DJ finds early (before play) never sends them back here.
+        keep: () => true,
+        act: 'detune-in',
       },
       playIn,
       {
