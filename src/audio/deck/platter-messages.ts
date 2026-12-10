@@ -4,6 +4,7 @@ import type { PlatterState } from './platter';
 export type PlatterCommandBody =
   | { type: 'load'; channels: Float32Array[] }
   | { type: 'grab'; position: number }
+  | { type: 'start'; position: number; rate: number }
   | { type: 'move'; target: number; spread: number }
   | { type: 'release'; rate: number }
   | { type: 'stop' };

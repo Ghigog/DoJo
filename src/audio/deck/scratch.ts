@@ -12,6 +12,10 @@ export interface ScratchVoice {
   load(buffer: AudioBuffer): void;
   /** Put a hand on the record at `position` seconds and start sounding it. */
   grab(position: number): void;
+  /** Start the record turning at `rate` from `position`, at once (no hand, no spin-up). */
+  start(position: number, rate: number): void;
+  /** The audio thread has the current track and can sound it now. */
+  ready(): boolean;
   /** Move the hand to `target` seconds of track, getting there in `spread` seconds. */
   move(target: number, spread: number): void;
   /** Let go: the motor turns the record at `rate` (1 = normal speed, 0 = stopped). */
@@ -57,6 +61,7 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
 
   // While a track is being copied for the worklet, commands wait behind its 'load'.
   let copying = 0;
+  let loaded = false;
   const post = (command: PlatterCommand, transfer: Transferable[]) => {
     if (node && !copying) node.port.postMessage(command, transfer);
     else queue.push([command, transfer]);
@@ -88,12 +93,24 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
       // No AudioWorklet (very old browser): scratching moves the playhead silently.
     });
 
+  /** A record starts sounding at `position`. */
+  const begin = (position: number) => {
+    clearTimeout(stopTimer);
+    stopTimer = undefined;
+    grabPosition = position;
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(1, now + FADE_IN_SECONDS);
+  };
+
   /** The latest report, if it already reflects the grab. */
   const current = () => (report && report.seq >= grabSeq && report.state ? report : null);
 
   return {
     load(buffer) {
       report = null;
+      loaded = false;
       // The worklet gets its own copy of the track. Copied a slice at a time: one big copy
       // would hold the main thread long enough to glitch the other, playing deck.
       const id = ++loads;
@@ -109,20 +126,20 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
         }
         queue.splice(at, 0, [{ type: 'load', channels, seq: loadSeq }, channels.map((ch) => ch.buffer)]);
         copying = 0;
+        loaded = true;
         flush();
       })();
     },
     grab(position) {
-      clearTimeout(stopTimer);
-      stopTimer = undefined;
-      grabPosition = position;
+      begin(position);
       releaseSeq = Infinity;
       grabSeq = send({ type: 'grab', position });
-      const now = ctx.currentTime;
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(gain.gain.value, now);
-      gain.gain.linearRampToValueAtTime(1, now + FADE_IN_SECONDS);
     },
+    start(position, rate) {
+      begin(position);
+      grabSeq = releaseSeq = send({ type: 'start', position, rate });
+    },
+    ready: () => node !== null && loaded && !copying,
     move(target, spread) {
       send({ type: 'move', target, spread });
     },

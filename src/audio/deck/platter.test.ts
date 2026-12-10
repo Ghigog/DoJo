@@ -6,6 +6,7 @@ import {
   moveHand,
   positionAfter,
   release,
+  turningPlatter,
 } from './platter';
 
 const SR = 48000;
@@ -76,5 +77,13 @@ describe('platter', () => {
     expect(s).toEqual(copy);
     createPlatter(copy, SR).advance(SR * 0.5);
     expect(later).toBeCloseTo(copy.position, 9);
+  });
+
+  it('starts a turning record at full speed from its first sample', () => {
+    const s = turningPlatter(5, 1.04, 100, SR);
+    const p = createPlatter(s, SR);
+    for (let i = 0; i < 100; i++) expect(p.step()).toBeCloseTo(1.04, 6);
+    p.advance(SR - 100);
+    expect(s.position).toBeCloseTo(5 + 1.04, 6);
   });
 });
