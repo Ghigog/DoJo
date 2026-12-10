@@ -89,6 +89,7 @@ body::before {
 }
 /* The coach lives in the header band; its box is fixed by height so the bob never moves layout. */
 .app-coach {
+  position: relative; /* the coach's speech bubble hangs from it */
   display: flex;
   justify-content: center;
   align-items: flex-end;
@@ -150,6 +151,7 @@ body::before {
 @media (max-width: 759px) {
   .app-brand { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; row-gap: var(--space-2); }
   .app-brand > .dojo-tricks-board { grid-column: 1 / -1; }
+  .app-tools { gap: var(--space-2); }
 }
 
 /* Short phones in portrait: tighter gaps so both decks and the mixer fit. */

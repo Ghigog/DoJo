@@ -208,4 +208,38 @@ describe('trick engine', () => {
     r.run(10 * 2);
     expect(r.engine.getState().heat).toBeLessThan(heat);
   });
+
+  it('scores Marsta! for a by-ear match after a synced load, once the tempo was moved off by hand', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' }); // auto-sync on load
+    r.run(1);
+    // The DJ knocks B's tempo off, then finds the match again with the slider.
+    r.state.B.tempo = 2;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B.tempo = 0;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    expect(r.names()).toContain('marsta');
+  });
+
+  it('gives no Marsta! when Sync made the match', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.run(1);
+    r.state.B.tempo = 2;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B.tempo = 0;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    expect(r.names()).not.toContain('marsta');
+  });
 });

@@ -1,0 +1,34 @@
+import '../../styles/fonts';
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import type { TutorView } from '../../game/tutorial/tutor';
+import { createTutorial } from './tutorial';
+
+// One bubble per moment of a lesson, each hanging beside a stand-in for the coach.
+const root = document.getElementById('demo')!;
+root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);justify-items:start';
+
+const base: TutorView = {
+  on: true, lesson: 2, total: 11, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
+  countdown: null, stepId: null, step: 1, steps: 8, stars: [3, 2, null, null, null, null, null, null, null, null, null],
+};
+const views: Partial<TutorView>[] = [
+  { lesson: 0, title: 'Raida!', trick: 'raida', stars: Array(11).fill(null), step: 0,
+    text: 'Lesson 1 of 11: Raida!, fader ride. The fader ride: fade one track into the next, slow and smooth.',
+    hint: 'Load a track on deck B.' },
+  { text: 'Now line the beats up. Hold , or . to nudge deck B until I say locked.', hint: 'Deck B is a touch ahead: hold , to slow it.' },
+  { text: 'Locked in. Have a listen.', tone: 'praise' },
+  { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 11 },
+  { text: "On the next phrase, swap the basses: deck A's Low down and deck B's Low up, at the same moment.", countdown: 3 },
+  { text: 'Rank! Two bass lines at once. Swop them. Let\'s set it up again.', tone: 'fix' },
+  { text: '★★★ Swop! (Lows) landed. First try. With Peng!', tone: 'result', stars: [3, 2, 3, null, null, null, null, null, null, null, null] },
+  { text: "That's every trick. 29 of 33 stars. The decks are all yours.", tone: 'done', trick: null, stars: [3, 2, 3, 3, 2, 3, 3, 2, 3, 2, 3] },
+];
+for (const v of views) {
+  const slot = document.createElement('div');
+  slot.style.cssText = 'position:relative;width:80px;height:96px;margin-bottom:var(--space-6);background:var(--color-ink-faint)';
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {} });
+  t.render({ ...base, ...v });
+  slot.append(t.bubble);
+  root.append(slot);
+}

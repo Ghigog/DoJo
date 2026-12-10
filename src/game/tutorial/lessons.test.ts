@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { createTrickEngine } from '../tricks/engine';
+import type { ControlEvent, DeckSnap, Snapshot } from '../tricks/signals';
+import { LESSONS } from './lessons';
+import { createTutor } from './tutor';
+
+/**
+ * Every lesson can be finished: a scripted DJ follows the coach's steps (by step id) through the real
+ * trick engine, and each lesson must land with its trick.
+ */
+
+const BPM = 120;
+const STEP = 1 / 30;
+const BEAT = 0.5;
+
+const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
+  playing: true, position: 0, cue: 0, bpm: BPM, beatOffset: 0, tempo: 0, key: null,
+  volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
+});
+
+function playThrough(key: string) {
+  const tutor = createTutor({ lessons: LESSONS.filter((l) => l.key === key) });
+  const engine = createTrickEngine((e) => tutor.trick(e));
+  let t = 0;
+  const st = { A: deck(), B: deck({ playing: false }), crossfader: 0, level: 0.3 };
+  const snap = (): Snapshot => ({
+    t, decks: { A: { ...st.A, eq: { ...st.A.eq } }, B: { ...st.B, eq: { ...st.B.eq } } }, crossfader: st.crossfader, level: st.level,
+  });
+  const tick = () => {
+    t += STEP;
+    if (st.A.playing) st.A.position += STEP * (1 + st.A.tempo / 100);
+    if (st.B.playing) st.B.position += STEP * (1 + st.B.tempo / 100);
+    const s = snap();
+    engine.sample(s);
+    tutor.sample(s);
+  };
+  const note = (e: { deck: 'A' | 'B'; type: ControlEvent['type']; delta?: number }) => {
+    engine.note({ ...e, t } as ControlEvent);
+    tutor.note({ ...e, t } as ControlEvent);
+  };
+  const run = (seconds: number, each?: (p: number) => void) => {
+    const start = t;
+    while (t < start + seconds - 1e-9) {
+      each?.(Math.min(1, (t - start) / seconds));
+      tick();
+    }
+  };
+  /** Waits for the outgoing deck to sit right on a beat (or a phrase start). */
+  const waitBeat = (every = 1) => {
+    const period = every * BEAT;
+    while ((st.A.position % period) > period - STEP || (st.A.position % period) > STEP / 2) tick();
+  };
+
+  const o = st.A;
+  const i = st.B;
+  const done = new Set<string>();
+  tutor.start();
+  for (let n = 0; n < 4000 && tutor.view().tone !== 'done'; n++) {
+    const v = tutor.view();
+    if (v.tone === 'fix') throw new Error(`${key}: ${v.text}`);
+    const id = v.stepId;
+    if (!id || done.has(id)) {
+      tick();
+      continue;
+    }
+    done.add(id);
+    switch (id) {
+      case 'fader-down': i.volume = 0; break;
+      case 'play-in': i.playing = true; i.position = o.position; break;
+      case 'sync': i.tempo = o.tempo; note({ deck: 'B', type: 'sync' }); break;
+      case 'align': i.position = o.position; break;
+      case 'kill-in-low': i.eq.low = -1; break;
+      case 'bring-in-up': i.volume = 1; break;
+      case 'cue-beat': case 'cue-phrase': i.playing = false; i.position = 0; i.cue = 0; break;
+      case 'open-paused': i.volume = 1; break;
+      case 'xfade-out': st.crossfader = -1; break;
+      case 'in-volume-up': i.volume = 1; break;
+      case 'in-low-up': i.eq.low = 0; break;
+      case 'tempo-off': i.tempo = 3; note({ deck: 'B', type: 'tempo' }); break;
+      case 'match-ear': i.tempo = 0; note({ deck: 'B', type: 'tempo' }); break;
+      case 'do-raida': run(6, (p) => { i.volume = p; o.volume = 1 - p; }); break;
+      case 'do-blenda': break;
+      case 'do-swop:low': waitBeat(); o.eq.low = -1; i.eq.low = 0; break;
+      case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;
+      case 'do-kat': waitBeat(); st.crossfader = 1; break;
+      case 'do-wosha:high': run(9, (p) => (o.eq.high = -p)); break;
+      case 'do-marsta': i.volume = 1; break;
+      case 'do-backwud':
+        for (let k = 0; k < 4; k++) {
+          note({ deck: 'A', type: 'scratch', delta: -0.5 });
+          tick();
+        }
+        note({ deck: 'A', type: 'scratch-end' });
+        o.volume = 0;
+        break;
+      case 'do-chop:low':
+        for (let k = 0; k < 5; k++) {
+          waitBeat();
+          o.eq.low = -1;
+          run(BEAT / 2);
+          o.eq.low = 0;
+          tick();
+        }
+        break;
+      case 'do-scratcha':
+        i.volume = 1;
+        for (let k = 0; k < 6; k++) {
+          note({ deck: 'B', type: 'scratch', delta: k % 2 ? 0.1 : -0.1 });
+          tick();
+        }
+        i.position = o.position;
+        note({ deck: 'B', type: 'scratch-end' });
+        break;
+      case 'do-dabbul': waitBeat(32); i.playing = true; tick(); break;
+      case 'land':
+        if (i.eq.low < 0) {
+          i.eq.low = 0;
+          o.eq.low = -1;
+        }
+        st.crossfader = st.crossfader === -1 ? 1 : st.crossfader;
+        o.volume = 0;
+        break;
+      default:
+        throw new Error(`No script for step ${id}`);
+    }
+    tick();
+  }
+  return tutor.view();
+}
+
+describe('every lesson can be finished', () => {
+  for (const lesson of LESSONS) {
+    it(`lands ${lesson.key}`, () => {
+      const v = playThrough(lesson.key);
+      expect(v.tone).toBe('done');
+      expect(v.stars[0]).toBeGreaterThanOrEqual(1);
+    });
+  }
+});
