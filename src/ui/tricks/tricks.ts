@@ -1,0 +1,252 @@
+import { BAND_LABEL, BAILS, MODS, type TrickId } from '../../game/tricks/catalog';
+import type { TrickEvent } from '../../game/tricks/engine';
+import { BAIL_HEAT, comboOf, MAX_HEAT, sumOf, tierFor, type LineEntry, type Tier } from '../../game/tricks/scoring';
+import { trickIcon } from './icons';
+import './tricks.css';
+
+export type CoachMood = 'neutral' | 'cheer' | 'hmm' | 'celebrate';
+
+export interface TricksOptions {
+  /** The coach reacts: cheer on a landed line, celebrate on reaching On fire, hmm on a bail. */
+  onMood?: (mood: CoachMood) => void;
+  /** Timers, for tests. */
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
+}
+
+/** How long a landed line's stamp stays before everything fades, and how long a bail card stays. */
+export const LAND_MS = 2200;
+export const BAIL_MS = 4000;
+export const MOOD_MS = 2500;
+/** Popups shown at once; older ones in the line drop off. */
+export const MAX_POPS = 4;
+
+/** The tool each trick is mostly about: its popup's stripe (design doc, "Trick popup"). */
+const STRIPE: Record<TrickId, string> = {
+  raida: 'color-tool-volume',
+  blenda: 'color-tool-crossfader',
+  swop: 'color-tool-eq',
+  drop: 'color-tool-cue',
+  kat: 'color-tool-crossfader',
+  wosha: 'color-tool-eq',
+  marsta: 'color-tool-tempo',
+  backwud: 'color-ink',
+  chop: 'color-tool-eq',
+  scratcha: 'color-ink',
+  dabbul: 'color-tool-cue',
+};
+
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const tierKey = (t: Tier) => t.name.toLowerCase().replace(' ', '-');
+export const multText = (m: number) => `×${m % 1 ? m.toFixed(1) : m}`;
+const REPEAT_NOTE: Record<number, string> = { 0.5: 'again · half', 0.25: 'again · quarter' };
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) => {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+/**
+ * The trick scoring HUD, after Dylan's prototype. `board` (set score, heat bar split in four tiers
+ * and a round multiplier sticker) goes in the header; `pops` (trick cards, the running total, the
+ * LANDED stamp, the bail card) floats over the top of the stage and never takes a pointer.
+ * Feed it the engine's events with `handle`.
+ */
+export function createTricks(options: TricksOptions = {}) {
+  const later = options.setTimeout ?? ((fn, ms) => window.setTimeout(fn, ms));
+  const cancel = options.clearTimeout ?? ((h) => window.clearTimeout(h as number));
+
+  const board = el('div', 'dojo-tricks-board');
+  const scoreBox = el('div', 'dojo-tricks-score');
+  const scoreValue = el('output', 'dojo-tricks-points', '0');
+  scoreBox.append(el('span', 'dojo-tricks-label', 'Set score'), scoreValue);
+
+  const heat = el('div', 'dojo-tricks-heat');
+  heat.setAttribute('role', 'meter');
+  heat.setAttribute('aria-label', 'Heat');
+  heat.setAttribute('aria-valuemin', '0');
+  heat.setAttribute('aria-valuemax', String(MAX_HEAT));
+  const heatHead = el('div', 'dojo-tricks-heat-head');
+  const heatValue = el('span', 'dojo-tricks-heat-value');
+  heatHead.append(el('span', 'dojo-tricks-label', 'Heat'), heatValue);
+  const track = el('div', 'dojo-tricks-track');
+  const bar = el('div', 'dojo-tricks-fill');
+  track.append(bar);
+  heat.append(heatHead, track);
+
+  const sticker = el('div', 'dojo-tricks-sticker');
+  sticker.setAttribute('aria-hidden', 'true');
+  const flame = '<svg class="dojo-tricks-flame" viewBox="0 0 26 22" aria-hidden="true"><path d="M13 1c2 5 8 7 8 13a8 8 0 0 1-16 0c0-4 3-5 3-9 2 2 3 3 3 5 1-3 2-6 2-9z" style="fill:var(--color-star)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const stickerMult = el('span', 'dojo-tricks-sticker-mult');
+  const stickerTier = el('span', 'dojo-tricks-sticker-tier');
+  sticker.innerHTML = flame;
+  sticker.append(stickerMult, stickerTier);
+  board.append(scoreBox, heat, sticker);
+
+  const pops = el('div', 'dojo-tricks-pops');
+  pops.setAttribute('aria-live', 'polite');
+  const stack = el('div', 'dojo-tricks-stack');
+  const total = el('div', 'dojo-tricks-total');
+  const result = el('div', 'dojo-tricks-result');
+  pops.append(stack, total, result);
+
+  let fadeTimer: unknown = null;
+  let moodTimer: unknown = null;
+  let heatNow = 0;
+  let lastTier: Tier = tierFor(0);
+
+  function renderHeat(value: number, tier: Tier) {
+    heatNow = value;
+    board.dataset.tier = tierKey(tier);
+    bar.style.setProperty('--heat', String(Math.max(0, Math.min(1, value / MAX_HEAT))));
+    heat.setAttribute('aria-valuenow', String(Math.round(value)));
+    heat.setAttribute('aria-valuetext', `${tier.name}, points ${multText(tier.mult)}`);
+    heatValue.textContent = `${Math.round(value)} / ${MAX_HEAT}`;
+    stickerMult.textContent = multText(tier.mult);
+    stickerTier.textContent = tier.name;
+    lastTier = tier;
+  }
+  renderHeat(0, lastTier);
+
+  const mood = (m: CoachMood) => {
+    if (!options.onMood) return;
+    if (moodTimer !== null) cancel(moodTimer);
+    options.onMood(m);
+    moodTimer = later(() => {
+      moodTimer = null;
+      options.onMood?.('neutral');
+    }, MOOD_MS);
+  };
+
+  const stopFade = () => {
+    if (fadeTimer !== null) cancel(fadeTimer);
+    fadeTimer = null;
+    pops.dataset.fading = 'false';
+  };
+  function clearPops() {
+    stopFade();
+    stack.replaceChildren();
+    total.replaceChildren();
+    result.replaceChildren();
+    pops.dataset.state = 'idle';
+  }
+  clearPops();
+
+  const fadeAfter = (ms: number) => {
+    stopFade();
+    fadeTimer = later(() => {
+      pops.dataset.fading = 'true';
+      fadeTimer = later(clearPops, 300);
+    }, ms);
+  };
+
+  function pop(e: LineEntry) {
+    const card = el('div', 'dojo-trick-pop');
+    card.dataset.kind = e.kind;
+    card.style.setProperty('--stripe', `var(--${e.kind === 'combo' ? 'color-star' : STRIPE[e.id as TrickId]})`);
+    // Cards tilt a couple of degrees either way, like the prototype; named combos a little more.
+    card.style.setProperty('--tilt', e.kind === 'combo' ? '-3deg' : stack.children.length % 2 ? '1.5deg' : '-2deg');
+    const icons = el('div', 'dojo-trick-icons');
+    icons.innerHTML = trickIcon(e.id, e.band).join('');
+    const body = el('div', 'dojo-trick-body');
+    const kind = e.kind === 'combo' ? 'Named combo' : e.band ? BAND_LABEL[e.band] : 'Trick';
+    const ptsRow = el('div', 'dojo-trick-pts-row');
+    ptsRow.append(el('span', 'dojo-trick-pts', `+${fmt(e.points)}`));
+    if (REPEAT_NOTE[e.repeat]) ptsRow.append(el('span', 'dojo-trick-note', REPEAT_NOTE[e.repeat]));
+    body.append(el('div', 'dojo-trick-kind', kind), el('div', 'dojo-trick-name', e.name), ptsRow);
+    if (e.mods.length) {
+      const tags = el('div', 'dojo-trick-mods');
+      for (const m of e.mods) tags.append(el('span', 'dojo-trick-mod', `${MODS[m].name} +${MODS[m].bonus * 100}%`));
+      body.append(tags);
+    }
+    card.append(el('div', 'dojo-trick-stripe'), icons, body);
+    stack.append(card);
+    while (stack.children.length > MAX_POPS) stack.firstElementChild?.remove();
+  }
+
+  /** The ink strip: "sum × combo COMBO × heat HEAT", and NOT BANKED YET while the line is open. */
+  function showTotal(line: readonly LineEntry[], open: boolean) {
+    const strip = el('div', 'dojo-tricks-strip');
+    strip.append(
+      el('span', 'dojo-tricks-num', fmt(sumOf(line))),
+      el('span', 'dojo-tricks-x', '×'),
+      el('span', 'dojo-tricks-num is-hot', multText(comboOf(line))),
+      el('span', 'dojo-tricks-unit', 'Combo'),
+      el('span', 'dojo-tricks-x', '×'),
+      el('span', 'dojo-tricks-num is-hot', multText(tierFor(heatNow).mult)),
+      el('span', 'dojo-tricks-unit', 'Heat'),
+    );
+    total.replaceChildren(strip);
+    if (open) total.append(el('span', 'dojo-tricks-unbanked', 'Not banked yet'));
+  }
+
+  let shown: LineEntry[] = [];
+
+  function handle(e: TrickEvent) {
+    switch (e.type) {
+      case 'open':
+        clearPops();
+        shown = [];
+        pops.dataset.state = 'line';
+        break;
+      case 'trick':
+        stopFade();
+        result.replaceChildren();
+        pops.dataset.state = 'line';
+        e.entries.forEach(pop);
+        shown = e.line;
+        showTotal(e.line, true);
+        break;
+      case 'land': {
+        scoreValue.textContent = fmt(e.score);
+        const before = lastTier;
+        showTotal(e.line.length ? e.line : shown, false);
+        renderHeat(e.heat, e.tier);
+        pops.dataset.state = 'land';
+        const stamp = el('div', 'dojo-tricks-stamp is-landed');
+        stamp.append(
+          el('div', 'dojo-tricks-stamp-title', 'Landed'),
+          el('div', 'dojo-tricks-stamp-pts', `+${fmt(e.total)}`),
+          el('div', 'dojo-tricks-stamp-note', `Heat +${e.heatGain}${e.tier.name !== before.name ? ` · ${e.tier.name}` : ''}`),
+        );
+        result.replaceChildren(stamp);
+        fadeAfter(LAND_MS);
+        mood(e.tier.name === 'On fire' && before.name !== 'On fire' ? 'celebrate' : 'cheer');
+        break;
+      }
+      case 'bail': {
+        renderHeat(e.heat, e.tier);
+        const b = BAILS[e.id];
+        stack.replaceChildren();
+        total.replaceChildren();
+        const card = el('div', 'dojo-tricks-stamp is-bail');
+        const icon = el('div', 'dojo-trick-icons');
+        icon.innerHTML = trickIcon(e.id).join('');
+        card.append(
+          icon,
+          el('div', 'dojo-tricks-stamp-title', b.name),
+          el('div', 'dojo-tricks-stamp-kind', b.term),
+          el('p', 'dojo-tricks-stamp-tip', b.tip),
+          el('div', 'dojo-tricks-stamp-cost', `${e.lost > 0 ? `${fmt(e.lost)} points lost · ` : ''}heat −${BAIL_HEAT}`),
+        );
+        result.replaceChildren(card);
+        pops.dataset.state = 'bail';
+        fadeAfter(BAIL_MS);
+        mood('hmm');
+        break;
+      }
+      case 'cancel':
+        fadeAfter(0);
+        break;
+      case 'heat':
+        renderHeat(e.heat, e.tier);
+        break;
+    }
+  }
+
+  return { board, pops, handle };
+}
+
+export type Tricks = ReturnType<typeof createTricks>;

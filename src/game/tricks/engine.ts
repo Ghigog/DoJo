@@ -1,0 +1,530 @@
+import { harmonicMatch } from '../../audio/key/key';
+import { BANDS, type Band, type BailId, type ModId, type TrickId } from './catalog';
+import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, tierFor, type LineEntry, type Tier } from './scoring';
+import {
+  audible, beatAt, beatSeconds, faderGain, KILLED, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
+  tempoGap, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
+} from './signals';
+
+export type TrickEvent =
+  | { type: 'open' }
+  | { type: 'trick'; entries: LineEntry[]; line: LineEntry[]; pending: number }
+  | { type: 'land'; line: LineEntry[]; total: number; heatGain: number; heat: number; tier: Tier; score: number }
+  | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier }
+  | { type: 'cancel' }
+  | { type: 'heat'; heat: number; tier: Tier };
+
+export interface TrickState {
+  heat: number;
+  tier: Tier;
+  score: number;
+  lines: number;
+  /** The open line's entries, empty between lines. */
+  line: LineEntry[];
+}
+
+// Thresholds, in the design doc's units.
+const UP = -0.1; // an EQ band at or over this is "up"
+const DOWN = -0.7; // at or under this, "down"
+const ON_BEAT = 1 / 8;
+const PERFECT = 1 / 32;
+const CUT_SECONDS = 0.15;
+const HISTORY_SECONDS = 40;
+/** A deck heard within this long still counts as the outgoing one when the next comes in. */
+const GRACE_SECONDS = 1;
+const DEFAULT_BEAT = 0.5;
+const REWIND_SECONDS = 1.5;
+const NARSTY_LEVEL = 0.7;
+const NAFF_LEVEL = 0.02;
+
+type BandTimes = Record<Band, number | null>;
+const bandTimes = (): BandTimes => ({ low: null, mid: null, high: null });
+
+interface DeckTrack {
+  audibleSince: number | null;
+  lastAudible: number;
+  lastLoad: number;
+  lastSync: number;
+  /** EQ band went from up to down / down to up, and when; armed flags gate one crossing each. */
+  downAt: BandTimes;
+  upAt: BandTimes;
+  lastUpAt: BandTimes;
+  armedDown: Record<Band, boolean>;
+  armedUp: Record<Band, boolean>;
+  kills: Record<Band, { t: number; onBeat: boolean }[]>;
+  scratches: { t: number; delta: number }[];
+  lastRewind: number;
+  lastScratch: number;
+  phraseCross: number | null;
+  pendingDrop: { t: number; mods: ModId[] } | null;
+  pendingScratcha: number | null;
+}
+
+const newTrack = (): DeckTrack => ({
+  audibleSince: null,
+  lastAudible: -Infinity,
+  lastLoad: -Infinity,
+  lastSync: -Infinity,
+  downAt: bandTimes(),
+  upAt: bandTimes(),
+  lastUpAt: bandTimes(),
+  armedDown: { low: true, mid: true, high: true },
+  armedUp: { low: false, mid: false, high: false },
+  kills: { low: [], mid: [], high: [] },
+  scratches: [],
+  lastRewind: -Infinity,
+  lastScratch: -Infinity,
+  phraseCross: null,
+  pendingDrop: null,
+  pendingScratcha: null,
+});
+
+interface Line {
+  out: DeckId;
+  in: DeckId;
+  start: number;
+  entries: LineEntry[];
+  awarded: Set<string>;
+  outSilentSince: number | null;
+  inSilentSince: number | null;
+  noneSince: number | null;
+  blendBeats: number;
+  driftSince: number | null;
+  mudSince: number | null;
+  loudSince: number | null;
+  lastKat: number;
+  pendingDabbul: number | null;
+  dabbulAt: number;
+}
+
+/**
+ * Watches the decks and the mixer over time and turns what the DJ does into tricks, lines,
+ * bails and heat. Pure and clock-free: feed it `sample` snapshots and `note` control events.
+ * Every detector reads control values, never which key or button moved them.
+ */
+export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
+  const history: Snapshot[] = [];
+  const decks: Record<DeckId, DeckTrack> = { A: newTrack(), B: newTrack() };
+  let line: Line | null = null;
+  let needSolo = false;
+  let heat = 0;
+  let score = 0;
+  let lines = 0;
+  let recent: string[][] = [];
+  let lastLineEnd: number | null = null;
+  let cooledBars = 0;
+  let last: Snapshot | null = null;
+
+  const beatOf = (s: Snapshot, id: DeckId) => beatSeconds(s.decks[id]) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
+
+  /** Snapshot at or just before `t`, from history. */
+  function at(t: number): Snapshot | null {
+    for (let i = history.length - 1; i >= 0; i--) if (history[i].t <= t) return history[i];
+    return history[0] ?? null;
+  }
+
+  /** Modifiers for a trick whose key moment is now, timed on the reference deck's beat. */
+  function modsFor(s: Snapshot, id: TrickId, ref: DeckId, timing?: number): ModId[] {
+    const mods: ModId[] = [];
+    const timed = ['swop', 'drop', 'kat', 'backwud', 'chop', 'scratcha', 'dabbul'].includes(id);
+    const beats = beatAt(s.decks[ref]);
+    if (timed && beats !== null) {
+      if (offPhrase(beats) <= 1) mods.push('peng');
+      if ((timing ?? offBeat(beats)) <= PERFECT) mods.push('banging');
+    }
+    if (harmonicMatch(s.decks.A.key, s.decks.B.key)) mods.push('mint');
+    return mods;
+  }
+
+  function award(s: Snapshot, id: TrickId, band?: Band, mods?: ModId[]) {
+    if (!line) return;
+    const entries = addTrick(line.entries, id, band, mods ?? modsFor(s, id, line.out));
+    line.entries.push(...entries);
+    onEvent({ type: 'trick', entries, line: [...line.entries], pending: lineTotal(line.entries, heat) });
+  }
+  const once = (s: Snapshot, key: string, id: TrickId, band?: Band, mods?: ModId[]) => {
+    if (!line || line.awarded.has(key)) return;
+    line.awarded.add(key);
+    award(s, id, band, mods);
+  };
+
+  function open(s: Snapshot, out: DeckId, incoming: DeckId) {
+    line = {
+      out, in: incoming, start: s.t, entries: [], awarded: new Set(),
+      outSilentSince: null, inSilentSince: null, noneSince: null,
+      blendBeats: 0, driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
+      pendingDabbul: null, dabbulAt: -Infinity,
+    };
+    onEvent({ type: 'open' });
+    const a = s.decks[out];
+    const b = s.decks[incoming];
+    // Marsta!: matched by ear, with no Sync on either deck since the incoming track loaded.
+    const since = decks[incoming].lastLoad;
+    if (matched(a, b) && decks.A.lastSync < since && decks.B.lastSync < since && since > -Infinity) {
+      once(s, 'marsta', 'marsta');
+    }
+    const drop = decks[incoming].pendingDrop;
+    if (drop && s.t - drop.t <= 0.5) once(s, 'drop', 'drop', undefined, drop.mods);
+    decks[incoming].pendingDrop = null;
+  }
+
+  function close() {
+    lastLineEnd = last?.t ?? lastLineEnd;
+    cooledBars = 0;
+    line = null;
+    needSolo = true;
+  }
+
+  function land(s: Snapshot) {
+    if (!line) return;
+    if (!line.entries.length) {
+      close();
+      onEvent({ type: 'cancel' });
+      return;
+    }
+    const entries = line.entries;
+    const result = landLine(entries, heat, recent);
+    heat = result.heat;
+    score += result.total;
+    lines += 1;
+    recent = [[...new Set(entries.map((e) => e.key))], ...recent].slice(0, 3);
+    close();
+    lastLineEnd = s.t;
+    onEvent({ type: 'land', line: entries, total: result.total, heatGain: result.heatGain, heat, tier: tierFor(heat), score });
+  }
+
+  function bail(s: Snapshot, id: BailId) {
+    if (!line) return;
+    const lost = lineTotal(line.entries, heat);
+    heat = bailHeat(heat);
+    close();
+    lastLineEnd = s.t;
+    onEvent({ type: 'bail', id, lost, heat, tier: tierFor(heat) });
+  }
+
+  /** EQ band crossings and kills, tracked for both decks all the time. */
+  function trackBands(s: Snapshot, prev: Snapshot | null) {
+    for (const id of ['A', 'B'] as const) {
+      const d = s.decks[id];
+      const tr = decks[id];
+      for (const band of BANDS) {
+        const v = d.eq[band];
+        if (v >= UP) {
+          tr.lastUpAt[band] = s.t;
+          if (tr.armedUp[band]) tr.upAt[band] = s.t;
+          tr.armedUp[band] = false;
+          tr.armedDown[band] = true;
+        }
+        if (v <= DOWN) {
+          if (tr.armedDown[band]) tr.downAt[band] = s.t;
+          tr.armedDown[band] = false;
+          tr.armedUp[band] = true;
+        }
+        // A kill: the band reaches the bottom within 150 ms, however it got there.
+        const before = at(s.t - CUT_SECONDS);
+        if (prev && v <= KILLED && prev.decks[id].eq[band] > KILLED && before && Math.max(...history
+          .filter((h) => h.t >= before.t).map((h) => h.decks[id].eq[band])) >= -0.3) {
+          const beats = beatAt(d) ?? beatAt(s.decks[other(id)]);
+          tr.kills[band].push({ t: s.t, onBeat: beats !== null && offBeat(beats) <= ON_BEAT });
+        }
+        tr.kills[band] = tr.kills[band].filter((k) => s.t - k.t < 16);
+      }
+      // Phrase starts, for the double drop.
+      const beats = beatAt(d);
+      const prevBeats = prev ? beatAt(prev.decks[id]) : null;
+      if (d.playing && beats !== null && prevBeats !== null && beats > prevBeats && beats - prevBeats < 2 &&
+        Math.floor(beats / PHRASE_BEATS) > Math.floor(prevBeats / PHRASE_BEATS)) {
+        tr.phraseCross = s.t;
+      }
+    }
+  }
+
+  function detect(s: Snapshot) {
+    if (!line) return;
+    const L = line;
+    const out = s.decks[L.out];
+    const inc = s.decks[L.in];
+    const beat = beatOf(s, L.in);
+    const both = audible(s, L.out) && audible(s, L.in);
+
+    // Swop!: out's band goes down and in's comes up within a beat of each other, both heard, and the
+    // two bands never both sat above −0.3 for more than a beat on the way.
+    for (const band of BANDS) {
+      const down = decks[L.out].downAt[band];
+      const up = decks[L.in].upAt[band];
+      if (down !== null && up !== null && down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat &&
+        !L.awarded.has(`swop:${band}`) && both && !overlapped(L, band, beat)) {
+        once(s, `swop:${band}`, 'swop', band);
+      }
+    }
+
+    // Wosha!: one band of out rolled from up to down over 8 beats or more, steadily.
+    for (const band of BANDS) {
+      const down = decks[L.out].downAt[band];
+      if (down === null || down < L.start || line.awarded.has(`wosha:${band}`)) continue;
+      const from = lastUpBefore(L.out, band, down);
+      if (from === null || down - from < 8 * beat) continue;
+      if (steady(L.out, band, from, down, beat)) once(s, `wosha:${band}`, 'wosha', band);
+    }
+
+    // Chop!: a band killed and back four times in two bars, each kill on a beat.
+    for (const id of [L.out, L.in]) {
+      for (const band of BANDS) {
+        const kills = decks[id].kills[band].filter((k) => k.onBeat && k.t >= L.start - 8 * beat && s.t - k.t <= 8 * beat);
+        if (kills.length >= 4) once(s, `chop:${band}`, 'chop', band);
+      }
+    }
+
+    // Kat!: the crossfader or a channel fader slams from out to in in under 150 ms, on the beat.
+    const before = at(s.t - CUT_SECONDS);
+    if (before && s.t - L.lastKat > 4 * CUT_SECONDS && matched(out, inc)) {
+      const towardIn = L.in === 'B' ? 1 : -1;
+      const xf = (s.crossfader - before.crossfader) * towardIn >= 1.6;
+      const vol = inc.volume - before.decks[L.in].volume >= 0.8 || before.decks[L.out].volume - out.volume >= 0.8;
+      // Timed at the swap: the first moment in the move when the incoming deck is louder than the outgoing one.
+      const swap = history.find((h) => h.t >= before.t && faderGain(h, L.in) > faderGain(h, L.out)) ?? s;
+      const beats = beatAt(swap.decks[L.out]);
+      if ((xf || vol) && beats !== null && offBeat(beats) <= ON_BEAT) {
+        L.lastKat = s.t;
+        award(s, 'kat', undefined, modsFor(s, 'kat', L.out));
+      }
+    }
+
+    // Blenda!: both heard and beatmatched for 32 beats.
+    const gap = phaseGap(out, inc);
+    if (both && matched(out, inc) && gap !== null && gap <= 1 / 16) {
+      const prev = last;
+      if (prev) L.blendBeats += (s.t - prev.t) / beat;
+      if (L.blendBeats >= 32) once(s, 'blenda', 'blenda');
+    } else if (!both) {
+      L.blendBeats = 0;
+    }
+
+    // Scratcha!: in was scratched in with its fader open, let go, and two beats later sits on out's beat.
+    const scratched = decks[L.in].pendingScratcha;
+    if (scratched !== null && s.t - scratched >= 2 * beat) {
+      decks[L.in].pendingScratcha = null;
+      if (inc.playing && matched(out, inc) && gap !== null && gap <= ON_BEAT) {
+        once(s, 'scratcha', 'scratcha', undefined, modsFor(s, 'scratcha', L.out, gap));
+      }
+    }
+
+    // Dabbul Drop!: both decks start a phrase within an eighth of a beat, then play a bar together, basses up.
+    const crossA = decks.A.phraseCross;
+    const crossB = decks.B.phraseCross;
+    if (L.pendingDabbul === null && crossA !== null && crossB !== null && crossA >= L.start && crossB >= L.start &&
+      Math.abs(crossA - crossB) <= ON_BEAT * beat) {
+      L.pendingDabbul = Math.max(crossA, crossB);
+    }
+    if (L.pendingDabbul !== null && s.t - L.pendingDabbul >= 4 * beat) {
+      const ok = both && out.eq.low >= UP && inc.eq.low >= UP && s.level < NARSTY_LEVEL;
+      if (ok) {
+        once(s, 'dabbul', 'dabbul', undefined, modsFor(s, 'dabbul', L.out, Math.abs(crossA! - crossB!) / beat));
+        L.dabbulAt = s.t;
+      }
+      L.pendingDabbul = -Infinity; // one try per line
+    }
+  }
+
+  /** Whether out's and in's band both sat above −0.3 for more than a beat since the line opened. */
+  function overlapped(L: Line, band: Band, beat: number): boolean {
+    let since: number | null = null;
+    for (const h of history) {
+      if (h.t < L.start) continue;
+      const over = h.decks[L.out].eq[band] > -0.3 && h.decks[L.in].eq[band] > -0.3;
+      since = over ? (since ?? h.t) : null;
+      if (since !== null && h.t - since > beat) return true;
+    }
+    return false;
+  }
+
+  /** Last time a deck's band was up, at or before `t`. */
+  function lastUpBefore(id: DeckId, band: Band, t: number): number | null {
+    for (let i = history.length - 1; i >= 0; i--) {
+      const h = history[i];
+      if (h.t <= t && h.decks[id].eq[band] >= UP) return h.t;
+    }
+    return null;
+  }
+
+  /** No drop bigger than 0.3 within any one beat between `from` and `to`. */
+  function steady(id: DeckId, band: Band, from: number, to: number, beat: number): boolean {
+    const span = history.filter((h) => h.t >= from && h.t <= to);
+    let j = 0;
+    for (let i = 0; i < span.length; i++) {
+      while (j < span.length - 1 && span[j].t < span[i].t + beat) j++;
+      if (span[i].decks[id].eq[band] - span[j].decks[id].eq[band] > 0.3) return false;
+    }
+    return true;
+  }
+
+  function bails(s: Snapshot) {
+    if (!line) return;
+    const L = line;
+    const out = s.decks[L.out];
+    const inc = s.decks[L.in];
+    const both = audible(s, L.out) && audible(s, L.in);
+    const beat = beatOf(s, L.in);
+    const scratching = Math.max(decks.A.lastScratch, decks.B.lastScratch) > s.t - beat;
+
+    // Minging!: both heard while the tempos differ by over 1%, or the beats sit over an eighth apart, for two beats.
+    const tg = tempoGap(out, inc);
+    const pg = phaseGap(out, inc);
+    const drifting = both && !scratching && s.t - L.start > 2 * beat && tg !== null &&
+      (tg > 0.01 || (pg !== null && pg > ON_BEAT));
+    L.driftSince = drifting ? (L.driftSince ?? s.t) : null;
+    if (L.driftSince !== null && s.t - L.driftSince >= 2 * beat) return bail(s, 'minging');
+
+    // Rank!: both basses up and heard for more than two bars (not right after a double drop).
+    const mud = both && out.eq.low > -0.3 && inc.eq.low > -0.3 && s.t - L.dabbulAt > 32 * beat;
+    L.mudSince = mud ? (L.mudSince ?? s.t) : null;
+    if (L.mudSince !== null && s.t - L.mudSince > 8 * beat) return bail(s, 'rank');
+
+    // Naff!: the room goes quiet (master under 0.02) for over a second.
+    const none = s.level < NAFF_LEVEL;
+    L.noneSince = none ? (L.noneSince ?? s.t) : null;
+    if (L.noneSince !== null && s.t - L.noneSince >= 1) return bail(s, 'naff');
+
+    // Narsty!: too loud for a bar.
+    L.loudSince = s.level >= NARSTY_LEVEL ? (L.loudSince ?? s.t) : null;
+    if (L.loudSince !== null && s.t - L.loudSince >= 4 * beat) return bail(s, 'narsty');
+  }
+
+  /** Tricks judged when the outgoing deck has gone: Raida! and Backwud!. */
+  function onOutGone(s: Snapshot) {
+    if (!line) return;
+    const L = line;
+    const gone = L.outSilentSince ?? s.t;
+    const beat = beatOf(s, L.in);
+    // Raida!: a fader handover of 8 beats or more that never turned back by more than 10%.
+    const span = history.filter((h) => h.t >= L.start && h.t <= gone);
+    if (gone - L.start >= 8 * beat && span.length > 1 && faderGain(span[span.length - 1], L.out) <= 0.1) {
+      let minOut = Infinity;
+      let maxIn = -Infinity;
+      let clean = true;
+      for (const h of span) {
+        const o = faderGain(h, L.out);
+        const i = faderGain(h, L.in);
+        minOut = Math.min(minOut, o);
+        maxIn = Math.max(maxIn, i);
+        if (o - minOut > 0.1 || maxIn - i > 0.1) clean = false;
+      }
+      if (clean) once(s, 'raida', 'raida');
+    }
+    // Backwud!: the outgoing deck was spun back, then went quiet within two beats.
+    const rewind = decks[L.out].lastRewind;
+    if (rewind >= L.start - 2 && gone - rewind <= 2 * beat && gone >= rewind - beat) once(s, 'backwud', 'backwud');
+  }
+
+  function sample(s: Snapshot) {
+    const prev = last;
+    history.push(s);
+    while (history.length && s.t - history[0].t > HISTORY_SECONDS) history.shift();
+    const heard = { A: audible(s, 'A'), B: audible(s, 'B') };
+    for (const id of ['A', 'B'] as const) {
+      const tr = decks[id];
+      if (heard[id]) {
+        tr.audibleSince ??= s.t;
+        tr.lastAudible = s.t;
+      } else tr.audibleSince = null;
+    }
+    trackBands(s, prev);
+    for (const tr of Object.values(decks)) {
+      if (tr.pendingScratcha !== null && s.t - tr.pendingScratcha > 8) tr.pendingScratcha = null;
+      if (tr.pendingDrop && s.t - tr.pendingDrop.t > 1) tr.pendingDrop = null;
+    }
+
+    if (!line) {
+      const count = Number(heard.A) + Number(heard.B);
+      if (needSolo && count < 2) needSolo = false;
+      if (!needSolo) {
+        for (const id of ['A', 'B'] as const) {
+          const o = other(id);
+          // A deck comes in while the other is heard (or was, a moment ago): a line opens.
+          const justIn = heard[id] && decks[id].audibleSince === s.t;
+          if (line || !justIn || s.t - decks[o].lastAudible > GRACE_SECONDS) continue;
+          open(s, o, id);
+        }
+      }
+    }
+
+    if (line) {
+      detect(s);
+      bails(s);
+    }
+    if (line) {
+      const L = line as Line;
+      const beat = beatOf(s, L.in);
+      L.outSilentSince = heard[L.out] ? null : (L.outSilentSince ?? s.t);
+      L.inSilentSince = heard[L.in] ? null : (L.inSilentSince ?? s.t);
+      if (L.outSilentSince !== null && heard[L.in]) {
+        onOutGone(s);
+        if (s.t - L.outSilentSince >= 4 * beat) land(s);
+      } else if (L.inSilentSince !== null && heard[L.out] && s.t - L.inSilentSince >= 4 * beat) {
+        close(); // backed out: the new track went away again
+        onEvent({ type: 'cancel' });
+      }
+    }
+
+    // Heat holds for 64 bars after a line, then cools a point a bar.
+    if (!line && lastLineEnd !== null && heat > 0) {
+      const bar = 4 * beatOf(s, heard.B && !heard.A ? 'B' : 'A');
+      const bars = Math.floor((s.t - lastLineEnd) / bar) - HEAT_HOLD_BARS;
+      if (bars > cooledBars) {
+        heat = Math.max(0, heat - (bars - cooledBars));
+        cooledBars = bars;
+        onEvent({ type: 'heat', heat, tier: tierFor(heat) });
+      }
+    }
+    last = s;
+  }
+
+  function note(e: ControlEvent) {
+    const tr = decks[e.deck];
+    const s = last;
+    switch (e.type) {
+      case 'load':
+        tr.lastLoad = e.t;
+        break;
+      case 'sync':
+        tr.lastSync = e.t;
+        break;
+      case 'play': {
+        // Drop!: started from its cue with its fader open, on a beat of the deck that is playing.
+        if (!s) break;
+        const d: DeckSnap = s.decks[e.deck];
+        const o = other(e.deck);
+        const beats = beatAt(s.decks[o]);
+        if (Math.abs(d.position - d.cue) < 0.08 && faderGain(s, e.deck) > 0.06 && audible(s, o) && beats !== null &&
+          offBeat(beats) <= ON_BEAT) {
+          const mods = modsFor(s, 'drop', o);
+          if (line && line.in === e.deck) once(s, 'drop', 'drop', undefined, mods);
+          else tr.pendingDrop = { t: e.t, mods };
+        }
+        break;
+      }
+      case 'scratch': {
+        tr.lastScratch = e.t;
+        tr.scratches.push({ t: e.t, delta: e.delta });
+        const beat = s ? beatOf(s, e.deck) : DEFAULT_BEAT;
+        tr.scratches = tr.scratches.filter((x) => e.t - x.t <= Math.max(beat, 0.25));
+        const back = tr.scratches.reduce((sum, x) => sum + Math.min(0, x.delta), 0);
+        if (back <= -REWIND_SECONDS) tr.lastRewind = e.t;
+        break;
+      }
+      case 'scratch-end':
+        if (s && faderGain(s, e.deck) > 0.06 && e.t - tr.lastScratch < 2 && e.t - tr.lastRewind > 1) {
+          tr.pendingScratcha = e.t;
+        }
+        break;
+    }
+  }
+
+  return {
+    sample,
+    note,
+    getState: (): TrickState => ({ heat, tier: tierFor(heat), score, lines, line: line ? [...line.entries] : [] }),
+  };
+}
+
+export type TrickEngine = ReturnType<typeof createTrickEngine>;

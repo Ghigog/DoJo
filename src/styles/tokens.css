@@ -33,6 +33,13 @@
   --color-bad: #c21807;
   --color-star: #ffd000;
 
+  /* Trick heat tiers (Cold, Warm, Hot, On fire), as in Dylan's prototype: they borrow tool hues, so the
+     meter always names its tier and multiplier beside the colour. */
+  --color-heat-cold: var(--color-ink-soft);
+  --color-heat-warm: var(--color-tool-volume);
+  --color-heat-hot: var(--color-tool-eq);
+  --color-heat-fire: var(--color-tool-crossfader);
+
   /* Decoration */
   --halftone: radial-gradient(var(--color-ink) 1.2px, transparent 1.6px) 0 0 / 9px 9px;
 

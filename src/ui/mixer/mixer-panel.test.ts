@@ -11,6 +11,7 @@ function setup(onActivate?: (id: DeckId) => void) {
     channel: (id: DeckId) => channels[id],
     setCrossfader: vi.fn(),
     getLevel: () => 0,
+    getState: () => ({ crossfader: 0, channels: { A: { volume: 1, eq: { low: 0, mid: 0, high: 0 } }, B: { volume: 1, eq: { low: 0, mid: 0, high: 0 } } } }),
   };
   const panel = createMixerPanel({ mixer, onActivate });
   const { el, crossfader } = panel;

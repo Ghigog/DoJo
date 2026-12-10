@@ -30,6 +30,7 @@ body::before {
 }
 
 .app-header {
+  position: relative; /* the trick popups hang from its bottom edge */
   /* Equal side columns keep the coach on the page's centre line, whatever the brand and tools measure. */
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
@@ -144,6 +145,11 @@ body::before {
 }
 @media (max-width: 480px) {
   .app-subtitle { display: none; }
+}
+/* No room beside the wordmark: the score and heat sit on one line under it. */
+@media (max-width: 759px) {
+  .app-brand { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; row-gap: var(--space-2); }
+  .app-brand > .dojo-tricks-board { grid-column: 1 / -1; }
 }
 
 /* Short phones in portrait: tighter gaps so both decks and the mixer fit. */

@@ -91,6 +91,17 @@ Every component defines all of these; a component missing one is not done.
 - Touch and mouse: every hover effect has a touch equivalent via pressed state; no feature is hover-only.
 - Accessibility: contrast at least 4.5:1, visible focus, full keyboard operation of decks, labels on every icon-only control.
 
+## Tricks and heat
+
+Free play scores transitions as tricks, after Dylan's "DoJo tricks: transition scoring design" and its prototype. Scoring is always on.
+
+- **Board (header):** SET SCORE in mono, a paper heat card (ink band "HEAT 40 / 100", an ink bar split into four tiers) and a round sticker tilted 8° with the multiplier and tier ("×1.5 WARM"). Tier colours borrow tool hues (`--color-heat-cold` ink-soft, `-warm` volume yellow, `-hot` EQ pink, `-fire` crossfader red), so the sticker always names the tier. On fire adds halftone to the bar and a flickering flame on the sticker.
+- **Trick cards:** paper cards over the top of the stage, tilted −2° / 1.5°, with an 8 px stripe in the colour of the tool the trick is mostly about (Swop! EQ pink, Marsta! tempo blue, Backwud! ink…), the icon on the left, a kind label (TRICK, LOWS/MIDS/HIGHS, NAMED COMBO), the name, mono points, "again · half" on repeats, and modifiers as yellow tags ("PENG! +50%"). Named combos have a yellow stripe. At most four show; they never take a pointer.
+- **Running total:** an ink strip with a red shadow, "sum × combo COMBO × heat HEAT", and NOT BANKED YET while the line is open.
+- **Land:** a green LANDED stamp with the payout and the heat gained. **Bail:** a paper card with a red shadow, the bail's icon and name in red, its plain term, the coach's fix and what it cost. Both fade (2.2 s, 4 s).
+- **Coach:** cheer on a landed line, celebrate on reaching On fire, hmm on a bail; back to neutral after 2.5 s.
+- Reduced motion drops the pop, stamp and flame animations for `--motion-fast` fades.
+
 ## Track picker: the crate
 
 Choosing the next track is the heart of the flow, so it is fast, visual and tactile: you flick through albums like a deck of cards and pull one out. Approved design: the "Screens" row of the "DoJo UI Revamp" canvas (https://claude.ai/artifact/F6xvrGr4m1rsLJpxSXSvwG), artboards "Trainer · albums for deck A / B" and the interactive "Crate · thumb through, pull out a tape" part.

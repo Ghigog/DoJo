@@ -1,0 +1,322 @@
+/* Trick scoring HUD, after Dylan's prototype: set score, heat meter and multiplier sticker in the
+   header; trick cards, the running total and the LANDED / bail stamps over the top of the stage. */
+
+.dojo-tricks-board {
+  --tier-color: var(--color-heat-cold);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dojo-tricks-board[data-tier='warm'] { --tier-color: var(--color-heat-warm); }
+.dojo-tricks-board[data-tier='hot'] { --tier-color: var(--color-heat-hot); }
+.dojo-tricks-board[data-tier='on-fire'] { --tier-color: var(--color-heat-fire); }
+
+.dojo-tricks-score { display: grid; gap: 2px; }
+.dojo-tricks-label {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dojo-tricks-score .dojo-tricks-label { color: var(--color-ink-soft); }
+.dojo-tricks-points {
+  font-family: var(--font-mono);
+  font-size: var(--text-5);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The meter: a paper card with an ink band, and an ink bar split into the four tiers. */
+.dojo-tricks-heat {
+  width: clamp(96px, 11vw, 160px);
+  background: var(--color-card);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-sm);
+}
+.dojo-tricks-heat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-2);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.dojo-tricks-heat-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  color: var(--color-on-ink-soft);
+  white-space: nowrap;
+}
+.dojo-tricks-track {
+  position: relative;
+  height: 14px;
+  margin: var(--space-1);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  overflow: hidden;
+}
+/* Tier lines at 25, 50 and 75. */
+.dojo-tricks-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--color-ink), var(--color-ink)) 25% 0 / 2px 100% no-repeat,
+    linear-gradient(var(--color-ink), var(--color-ink)) 50% 0 / 2px 100% no-repeat,
+    linear-gradient(var(--color-ink), var(--color-ink)) 75% 0 / 2px 100% no-repeat;
+}
+.dojo-tricks-fill {
+  --heat: 0;
+  height: 100%;
+  width: calc(var(--heat) * 100%);
+  background: var(--tier-color);
+  transition: width var(--motion-slow) var(--ease-out), background-color var(--motion-base);
+}
+.dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-fill { background: var(--halftone), var(--tier-color); }
+
+/* The multiplier sticker: round, tilted, the tier's colour; On fire adds a flickering flame. */
+.dojo-tricks-sticker {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border: var(--line) solid var(--color-ink);
+  border-radius: var(--radius-full);
+  background: var(--color-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-ink);
+  transform: rotate(8deg);
+  transition: background-color var(--motion-base);
+}
+.dojo-tricks-board:not([data-tier='cold']) .dojo-tricks-sticker { background: var(--tier-color); }
+.dojo-tricks-sticker-mult {
+  font-family: var(--font-mono);
+  font-size: var(--text-3);
+  font-weight: 700;
+  line-height: 1;
+}
+.dojo-tricks-sticker-tier {
+  font-size: 9px;
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.dojo-tricks-flame { display: none; width: 16px; height: 13px; margin-top: -4px; color: var(--color-ink); }
+.dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame {
+  display: block;
+  animation: dojo-tricks-flicker 700ms steps(2) infinite;
+}
+
+/* Popups: cards in a row under the header's centre, over the top of the stage. */
+.dojo-tricks-pops {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  left: 50%;
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  width: min(760px, 96vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: opacity 300ms var(--ease-out);
+}
+.dojo-tricks-pops[data-state='idle'] { display: none; }
+.dojo-tricks-pops[data-fading='true'] { opacity: 0; }
+.dojo-tricks-stack {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.dojo-tricks-stack:empty,
+.dojo-tricks-total:empty,
+.dojo-tricks-result:empty { display: none; }
+
+.dojo-trick-pop {
+  --tilt: -2deg;
+  --stripe: var(--color-tool-eq);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  min-width: 170px;
+  max-width: 300px;
+  background: var(--color-card);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-md);
+  color: var(--color-ink);
+  transform: rotate(var(--tilt));
+  animation: dojo-trick-in var(--motion-base) var(--ease-bounce) both;
+}
+.dojo-trick-stripe {
+  grid-column: 1 / -1;
+  height: 8px;
+  background: var(--stripe);
+  border-bottom: var(--line-thin) solid var(--color-ink);
+}
+.dojo-trick-icons { display: flex; padding: var(--space-2) 0 var(--space-2) var(--space-1); }
+.dojo-trick-icon { flex: none; width: 48px; height: 48px; object-fit: contain; user-select: none; }
+.dojo-trick-icons .dojo-trick-icon + .dojo-trick-icon { margin-left: -14px; }
+.dojo-trick-body { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); }
+.dojo-trick-kind {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.dojo-trick-name {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+  font-size: var(--text-6);
+  line-height: var(--line-heading);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-trick-pts-row { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-1); }
+.dojo-trick-pts { font-family: var(--font-mono); font-size: var(--text-4); font-weight: 700; }
+.dojo-trick-note { font-size: var(--text-1); font-weight: 700; color: var(--color-ink-soft); }
+.dojo-trick-mods { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.dojo-trick-mod {
+  padding: 1px 6px;
+  background: var(--color-star);
+  border: var(--line-thin) solid var(--color-ink);
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
+/* Running total: an ink strip with a red shadow, and NOT BANKED YET while the line is open. */
+.dojo-tricks-total { display: flex; align-items: center; gap: var(--space-3); }
+.dojo-tricks-strip {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 6px var(--space-3);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  box-shadow: 5px 5px 0 var(--color-brand);
+  white-space: nowrap;
+}
+.dojo-tricks-num { font-family: var(--font-mono); font-size: var(--text-5); font-weight: 700; }
+.dojo-tricks-num.is-hot { color: var(--color-star); }
+.dojo-tricks-x { font-size: var(--text-4); font-weight: 900; }
+.dojo-tricks-unit,
+.dojo-tricks-unbanked {
+  font-size: var(--text-2);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.dojo-tricks-unit { color: var(--color-on-ink-soft); }
+.dojo-tricks-unbanked {
+  padding: 2px var(--space-2);
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+/* LANDED stamp (green) and the bail card (paper with a red shadow). */
+.dojo-tricks-stamp {
+  display: grid;
+  justify-items: center;
+  max-width: 440px;
+  padding: var(--space-3) var(--space-6);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-ink);
+  text-align: center;
+  transform: rotate(-2deg);
+  animation: dojo-tricks-stamp var(--motion-slow) var(--ease-bounce) both;
+}
+.dojo-tricks-stamp.is-landed { background: var(--color-good); }
+.dojo-tricks-stamp.is-bail {
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-card);
+  box-shadow: 8px 8px 0 var(--color-bad);
+}
+.dojo-tricks-stamp-title {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+  font-size: var(--text-7);
+  line-height: var(--line-heading);
+  text-transform: uppercase;
+}
+.is-bail .dojo-tricks-stamp-title { color: var(--color-bad); }
+.is-bail .dojo-trick-icons { padding: 0; transform: rotate(-4deg); }
+.is-bail .dojo-trick-icon { width: 64px; height: 64px; }
+.dojo-tricks-stamp-pts { margin-top: var(--space-1); font-family: var(--font-mono); font-size: var(--text-6); font-weight: 700; }
+.dojo-tricks-stamp-note,
+.dojo-tricks-stamp-kind {
+  margin-top: var(--space-1);
+  font-size: var(--text-2);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.dojo-tricks-stamp-tip { margin: var(--space-2) 0 0; font-size: var(--text-3); line-height: var(--line-body); }
+.dojo-tricks-stamp-cost { margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--text-2); color: var(--color-ink-soft); }
+
+@keyframes dojo-trick-in {
+  from { opacity: 0; transform: rotate(var(--tilt, 0deg)) scale(0.6); }
+  to { opacity: 1; transform: rotate(var(--tilt, 0deg)) scale(1); }
+}
+@keyframes dojo-tricks-stamp {
+  from { opacity: 0; transform: rotate(-6deg) scale(1.4); }
+  to { opacity: 1; transform: rotate(-2deg) scale(1); }
+}
+@keyframes dojo-tricks-flicker {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.85) translateY(1px); }
+}
+
+/* Reduced motion drops the pop and stamp animations (design doc) and the flicker. */
+@media (prefers-reduced-motion: reduce) {
+  .dojo-trick-pop,
+  .dojo-tricks-stamp { animation: dojo-trick-fade var(--motion-fast) linear both; }
+  .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame { animation: none; }
+  .dojo-tricks-fill { transition: none; }
+}
+@keyframes dojo-trick-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Short screens: smaller cards so they stay over the top of the stage. */
+@media (max-height: 760px) {
+  .dojo-trick-name { font-size: var(--text-5); }
+  .dojo-trick-icon { width: 40px; height: 40px; }
+  .dojo-tricks-stamp-title { font-size: var(--text-6); }
+}
+/* Narrow screens: the board is one line under the wordmark (see layout.css). */
+@media (max-width: 759px) {
+  .dojo-tricks-score .dojo-tricks-label { display: none; }
+  .dojo-tricks-points { font-size: var(--text-3); }
+  .dojo-tricks-heat { width: 88px; }
+  .dojo-tricks-heat-head { display: none; }
+  .dojo-tricks-track { height: 10px; margin: 2px; }
+  .dojo-tricks-sticker { width: 40px; height: 40px; }
+  .dojo-tricks-sticker-mult { font-size: var(--text-2); }
+  .dojo-tricks-sticker-tier { font-size: 7px; }
+  .dojo-trick-pop { min-width: 0; }
+  .dojo-trick-name { font-size: var(--text-4); }
+  .dojo-trick-icon { width: 32px; height: 32px; }
+  .dojo-tricks-num { font-size: var(--text-3); }
+  .dojo-tricks-unbanked { display: none; }
+}
+@media (max-width: 380px) {
+  .dojo-tricks-board { gap: var(--space-2); }
+  .dojo-tricks-heat { width: 64px; }
+}

@@ -1,14 +1,26 @@
 import { guess } from 'web-audio-beat-detector';
 import { MAX_TEMPO_PERCENT } from '../deck/tempo';
 
-/** Detects a track's BPM, or null when it can't be found. */
-export async function analyseBpm(buffer: AudioBuffer): Promise<number | null> {
+/** A track's tempo and beat grid: `offset` is the first beat, in seconds of track. */
+export interface BeatGrid {
+  bpm: number;
+  offset: number;
+}
+
+/** Detects a track's BPM and first beat, or null when they can't be found. */
+export async function analyseBeat(buffer: AudioBuffer): Promise<BeatGrid | null> {
   try {
-    const { bpm } = await guess(buffer);
-    return Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+    const { bpm, offset } = await guess(buffer);
+    if (!Number.isFinite(bpm) || bpm <= 0) return null;
+    return { bpm, offset: Number.isFinite(offset) && offset >= 0 ? offset : 0 };
   } catch {
     return null;
   }
+}
+
+/** Detects a track's BPM, or null when it can't be found. */
+export async function analyseBpm(buffer: AudioBuffer): Promise<number | null> {
+  return (await analyseBeat(buffer))?.bpm ?? null;
 }
 
 /** Tempo percent that would make this deck's BPM equal the other deck's current BPM (unclamped). */
