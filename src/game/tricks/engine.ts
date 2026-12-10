@@ -1,5 +1,5 @@
 import { harmonicMatch } from '../../audio/key/key';
-import { BANDS, type Band, type BailId, type ModId, type TrickId } from './catalog';
+import { BANDS, type Band, type BailId, type ComboId, type ModId, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, tierFor, type LineEntry, type Tier } from './scoring';
 import {
   audible, beatAt, beatSeconds, faderGain, KILLED, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
@@ -95,6 +95,8 @@ interface Line {
   lastKat: number;
   pendingDabbul: number | null;
   dabbulAt: number;
+  swopAt: Partial<Record<Band, number>>;
+  blocked: Set<ComboId>;
 }
 
 /**
@@ -138,7 +140,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
 
   function award(s: Snapshot, id: TrickId, band?: Band, mods?: ModId[]) {
     if (!line) return;
-    const entries = addTrick(line.entries, id, band, mods ?? modsFor(s, id, line.out));
+    const entries = addTrick(line.entries, id, band, mods ?? modsFor(s, id, line.out), line.blocked);
     line.entries.push(...entries);
     onEvent({ type: 'trick', entries, line: [...line.entries], pending: lineTotal(line.entries, heat) });
   }
@@ -153,7 +155,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       out, in: incoming, start: s.t, entries: [], awarded: new Set(),
       outSilentSince: null, inSilentSince: null, noneSince: null,
       blendBeats: 0, driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
-      pendingDabbul: null, dabbulAt: -Infinity,
+      pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
     };
     onEvent({ type: 'open' });
     const a = s.decks[out];
@@ -247,13 +249,20 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const beat = beatOf(s, L.in);
     const both = audible(s, L.out) && audible(s, L.in);
 
-    // Swop!: out's band goes down and in's comes up within a beat of each other, both heard, and the
+    // Swop!: out's band goes down and in's comes up within a beat of each other, both heard as it starts, and the
     // two bands never both sat above −0.3 for more than a beat on the way.
     for (const band of BANDS) {
       const down = decks[L.out].downAt[band];
       const up = decks[L.in].upAt[band];
-      if (down !== null && up !== null && down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat &&
-        !L.awarded.has(`swop:${band}`) && both && !overlapped(L, band, beat)) {
+      if (down === null || up === null || L.awarded.has(`swop:${band}`)) continue;
+      // Both heard as the swap starts: swapping the last of out's lows and mids leaves out silent after it.
+      const pre = at(Math.min(down, up) - 1e-3);
+      const heard = both || (pre !== null && pre.t < Math.min(down, up) && audible(pre, L.out) && audible(pre, L.in) && audible(s, L.in));
+      if (down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat && heard && !overlapped(L, band, beat)) {
+        L.swopAt[band] = Math.max(down, up);
+        // Trippul Swop!: the three band swaps at least 4 beats apart.
+        const times = BANDS.map((b) => L.swopAt[b]).filter((t): t is number => t !== undefined).sort((a, b) => a - b);
+        if (times.length === 3 && (times[1] - times[0] < 4 * beat || times[2] - times[1] < 4 * beat)) L.blocked.add('trippul');
         once(s, `swop:${band}`, 'swop', band);
       }
     }
@@ -267,12 +276,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       if (steady(L.out, band, from, down, beat)) once(s, `wosha:${band}`, 'wosha', band);
     }
 
-    // Chop!: a band killed and back four times in two bars, each kill on a beat.
-    for (const id of [L.out, L.in]) {
-      for (const band of BANDS) {
-        const kills = decks[id].kills[band].filter((k) => k.onBeat && k.t >= L.start - 8 * beat && s.t - k.t <= 8 * beat);
-        if (kills.length >= 4) once(s, `chop:${band}`, 'chop', band);
-      }
+    // Chop!: one band of out killed and back four times in two bars, each kill on a beat.
+    for (const band of BANDS) {
+      const kills = decks[L.out].kills[band].filter((k) => k.onBeat && k.t >= L.start - 8 * beat && s.t - k.t <= 8 * beat);
+      if (kills.length >= 4) once(s, `chop:${band}`, 'chop', band);
     }
 
     // Kat!: the crossfader or a channel fader slams from out to in in under 150 ms, on the beat.

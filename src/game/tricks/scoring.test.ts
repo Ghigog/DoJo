@@ -24,6 +24,14 @@ describe('scoring', () => {
     expect(added.map((e) => e.key)).toEqual(['blenda', 'combo:weeva']);
   });
 
+  it('skips a combo the engine blocked, and anything that needs it', () => {
+    const line: LineEntry[] = [];
+    const blocked = new Set(['trippul'] as const);
+    for (const band of ['low', 'mid', 'high'] as const) line.push(...addTrick(line, 'swop', band, [], blocked));
+    expect(line.map((e) => e.key)).toEqual(['swop:low', 'swop:mid', 'swop:high']);
+    expect(addTrick(line, 'blenda', undefined, [], blocked).map((e) => e.key)).toEqual(['blenda']);
+  });
+
   it('multiplies by combo and heat, and banks heat for a clean line', () => {
     const line: LineEntry[] = [];
     line.push(...addTrick(line, 'raida', undefined, []));
