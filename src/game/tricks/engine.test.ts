@@ -124,6 +124,47 @@ describe('trick engine', () => {
     expect(r.names()).toContain('chop:low');
   });
 
+  it('counts Chop! only on the outgoing deck', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(0.6);
+    // Chop the incoming deck's highs on four beats in a row: not Chop!.
+    for (let i = 0; i < 4; i++) {
+      r.run(0.4, () => (r.state.B.eq.high = 0));
+      r.run(0.1, () => (r.state.B.eq.high = -1));
+    }
+    r.run(0.2);
+    expect(r.names().filter((n) => n.startsWith('chop'))).toEqual([]);
+  });
+
+  /** Brings B in with its mids low but heard, then swaps highs, lows and mids `gap` seconds apart. */
+  function threeSwops(gap: number) {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: -0.8, high: -1 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    for (const band of ['high', 'low', 'mid'] as const) {
+      r.state.A.eq[band] = -1;
+      r.state.B.eq[band] = 0;
+      r.run(gap);
+    }
+    return r;
+  }
+
+  it('scores Trippul Swop! for swaps on all three bands at least 4 beats apart', () => {
+    const r = threeSwops(2.5); // 5 beats apart
+    expect(r.names()).toEqual(expect.arrayContaining(['swop:high', 'swop:mid', 'swop:low', 'combo:trippul']));
+  });
+
+  it('gives no Trippul Swop! when the swaps come under 4 beats apart', () => {
+    const r = threeSwops(1); // 2 beats apart
+    expect(r.names()).toEqual(expect.arrayContaining(['swop:high', 'swop:mid', 'swop:low']));
+    expect(r.names()).not.toContain('combo:trippul');
+  });
+
   it('gives no Swop! when both bands sat up together for more than a beat first', () => {
     const r = rig();
     r.run(2);

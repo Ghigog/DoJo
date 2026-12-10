@@ -46,8 +46,11 @@ export function entryLabel(e: Pick<LineEntry, 'name' | 'band'>): string {
 /**
  * Adds a landed trick to a line and returns the new entries: the trick, then any named combo it
  * completes. Repeats of one trick in a line pay 50%, then 25%; modifiers add their bonus.
+ * `blocked` holds combos whose timing rule the engine says failed (Trippul Swop! too close).
  */
-export function addTrick(line: readonly LineEntry[], id: TrickId, band: Band | undefined, mods: ModId[]): LineEntry[] {
+export function addTrick(
+  line: readonly LineEntry[], id: TrickId, band: Band | undefined, mods: ModId[], blocked: ReadonlySet<ComboId> = new Set(),
+): LineEntry[] {
   const def = TRICKS[id];
   const key = trickKey(id, def.banded ? band : undefined);
   const times = line.filter((e) => e.key === key).length;
@@ -67,7 +70,7 @@ export function addTrick(line: readonly LineEntry[], id: TrickId, band: Band | u
   const keys = new Set([...line, trick].map((e) => e.key));
   for (const c of COMBOS) {
     const ck = comboKey(c.id);
-    if (keys.has(ck) || !c.needs.every((k) => keys.has(k))) continue;
+    if (keys.has(ck) || blocked.has(c.id) || !c.needs.every((k) => keys.has(k))) continue;
     out.push({ key: ck, kind: 'combo', id: c.id, name: c.name, points: c.points, mods: [], repeat: 1 });
     keys.add(ck);
   }
