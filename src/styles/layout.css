@@ -30,7 +30,6 @@ body::before {
 }
 
 .app-header {
-  position: relative; /* the trick popups hang from its bottom edge */
   /* Equal side columns keep the coach on the page's centre line, whatever the brand and tools measure. */
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);

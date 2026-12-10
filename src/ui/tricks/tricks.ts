@@ -51,7 +51,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 /**
  * The trick scoring HUD, after Dylan's prototype. `board` (set score, heat bar split in four tiers
  * and a round multiplier sticker) goes in the header; `pops` (trick cards, the running total, the
- * LANDED stamp, the bail card) floats over the top of the stage and never takes a pointer.
+ * LANDED stamp, the bail card) lies over the board itself, so nothing ever covers the decks or the
+ * mixer, and never takes a pointer.
  * Feed it the engine's events with `handle`.
  */
 export function createTricks(options: TricksOptions = {}) {
@@ -91,6 +92,7 @@ export function createTricks(options: TricksOptions = {}) {
   const total = el('div', 'dojo-tricks-total');
   const result = el('div', 'dojo-tricks-result');
   pops.append(stack, total, result);
+  board.append(pops);
 
   let fadeTimer: unknown = null;
   let moodTimer: unknown = null;
@@ -145,7 +147,9 @@ export function createTricks(options: TricksOptions = {}) {
   function pop(e: LineEntry) {
     const card = el('div', 'dojo-trick-pop');
     card.dataset.kind = e.kind;
-    card.style.setProperty('--stripe', `var(--${e.kind === 'combo' ? 'color-star' : STRIPE[e.id as TrickId]})`);
+    const stripe = `var(--${e.kind === 'combo' ? 'color-star' : STRIPE[e.id as TrickId]})`;
+    card.style.setProperty('--stripe', stripe);
+    pops.style.setProperty('--stripe', stripe);
     // Cards tilt a couple of degrees either way, like the prototype; named combos a little more.
     card.style.setProperty('--tilt', e.kind === 'combo' ? '-3deg' : stack.children.length % 2 ? '1.5deg' : '-2deg');
     const icons = el('div', 'dojo-trick-icons');
