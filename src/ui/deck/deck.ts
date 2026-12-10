@@ -2,6 +2,7 @@ import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
 import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/beat';
 import { analyseKey as defaultAnalyseKey } from '../../audio/key/key';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
+import { SourceError } from '../../cloud/source';
 import { createButton, createSlider } from '../controls';
 import { keyCap } from '../key-hints/key-hints';
 import { playBlip } from '../ui-sounds';
@@ -448,9 +449,10 @@ export function createDeck({
         if (pending !== ctl || !total) return;
         show(Math.min(100, Math.floor((loaded / total) * 100)));
       }, ctl.signal);
-    } catch {
+    } catch (err) {
       if (pending !== ctl) return; // superseded: the newer pick owns the status
-      remoteText.textContent = unreachableText(job.source);
+      // A source's own reason (YouTube's sign-in check, a deleted video) says what to do; else the generic text.
+      remoteText.textContent = err instanceof SourceError && err.message ? err.message : unreachableText(job.source);
       remote.classList.add('is-error');
       retry.el.hidden = false;
       return;

@@ -13,6 +13,10 @@ import { ensureYtDlp } from './yt-dlp-install.ts';
 import { HELPER_HEADER, MIX_ENTRIES, PLAYLIST_ID, VIDEO_ID, isMix, playlistUrl } from '../src/cloud/youtube/links.ts';
 
 export const YOUTUBE_FLAG_ENV = 'DOJO_YOUTUBE';
+/** The browser yt-dlp borrows YouTube cookies from (`--cookies-from-browser`), e.g. chrome, firefox, safari. */
+export const YOUTUBE_COOKIES_ENV = 'DOJO_YOUTUBE_COOKIES';
+/** After YouTube's bot check, downloads wait this long, so the crate's background reads don't make it worse. */
+export const BOT_CHECK_PAUSE_MS = 10 * 60 * 1000;
 /** Playlists longer than this are cut (each track is fetched once for its BPM). */
 export const MAX_PLAYLIST_ENTRIES = 300;
 /** Longer videos (and live streams) are refused: 3 hours covers long DJ mixes. */
@@ -98,6 +102,15 @@ export function listingFromInfo(info: RawEntry & { entries?: unknown }): HelperL
   return { title, entries: entry ? [entry] : [] };
 }
 
+/** YouTube's "Sign in to confirm you're not a bot" check, which yt-dlp can only pass with cookies. */
+export const isBotCheck = (stderr: string): boolean => /confirm you.{0,3}re not a bot/i.test(stderr);
+
+export function botCheckMessage(cookiesFrom: string | undefined): string {
+  return cookiesFrom
+    ? `YouTube wants a sign-in check, and the cookies from ${cookiesFrom} didn't pass it. Open youtube.com in ${cookiesFrom}, make sure you're signed in, then restart npm run dev.`
+    : 'YouTube wants a sign-in check. Stop npm run dev and start it again as DOJO_YOUTUBE_COOKIES=chrome npm run dev (or firefox, safari: the browser where you are signed in to YouTube).';
+}
+
 /** yt-dlp's last ERROR line, cleaned for the deck's status text. */
 export function errorFromStderr(stderr: string): string {
   const lines = stderr.split('\n').filter((l) => l.startsWith('ERROR:'));
@@ -144,9 +157,18 @@ export interface HelperOptions {
   bin?: string | (() => Promise<string>);
   /** Where fetched audio is kept, so a track loads instantly the second time. */
   cacheDir?: string;
+  /** A browser to borrow YouTube cookies from (`--cookies-from-browser`); default none. */
+  cookiesFrom?: string;
+  /** Clock, for the pause after a bot check. */
+  now?: () => number;
 }
 
-export function createYouTubeHelper({ bin: binOption = 'yt-dlp', cacheDir = resolve('.cache/youtube') }: HelperOptions = {}) {
+export function createYouTubeHelper({
+  bin: binOption = 'yt-dlp',
+  cacheDir = resolve('.cache/youtube'),
+  cookiesFrom,
+  now = Date.now,
+}: HelperOptions = {}) {
   /** Which yt-dlp to run; a failed lookup is tried again on the next request. */
   let found: Promise<string> | null = null;
   const binary = (): Promise<string> => {
@@ -160,7 +182,15 @@ export function createYouTubeHelper({ bin: binOption = 'yt-dlp', cacheDir = reso
     }
     return found;
   };
-  const yt = async (args: string[]): Promise<Run> => run(await binary(), args);
+  const cookieArgs = cookiesFrom ? ['--cookies-from-browser', cookiesFrom] : [];
+  const yt = async (args: string[]): Promise<Run> => run(await binary(), [...cookieArgs, ...args]);
+  /** Until when downloads fail fast after YouTube's bot check (cached files are still served). */
+  let blockedUntil = 0;
+  const failed = (stderr: string): HelperError => {
+    if (!isBotCheck(stderr)) return new HelperError(502, errorFromStderr(stderr));
+    blockedUntil = now() + BOT_CHECK_PAUSE_MS;
+    return new HelperError(429, botCheckMessage(cookiesFrom));
+  };
 
   /** One download per video, shared by a deck load and the crate's background BPM read. */
   const inFlight = new Map<string, Promise<string>>();
@@ -189,7 +219,7 @@ export function createYouTubeHelper({ bin: binOption = 'yt-dlp', cacheDir = reso
       args = ['-J', '--no-playlist', '--no-warnings', `https://www.youtube.com/watch?v=${id}`];
     } else throw new HelperError(400, "That isn't a YouTube video or playlist link.");
     const r = await yt(args);
-    if (r.code !== 0) throw new HelperError(502, errorFromStderr(r.stderr));
+    if (r.code !== 0) throw failed(r.stderr);
     try {
       return listingFromInfo(JSON.parse(r.stdout));
     } catch (err) {
@@ -199,6 +229,7 @@ export function createYouTubeHelper({ bin: binOption = 'yt-dlp', cacheDir = reso
   }
 
   async function download(id: string): Promise<string> {
+    if (now() < blockedUntil) throw new HelperError(429, botCheckMessage(cookiesFrom));
     mkdirSync(cacheDir, { recursive: true });
     const tmp = mkdtempSync(join(cacheDir, `.tmp-${id}-`));
     try {
@@ -214,7 +245,8 @@ export function createYouTubeHelper({ bin: binOption = 'yt-dlp', cacheDir = reso
         join(tmp, `${id}.%(ext)s`),
         `https://www.youtube.com/watch?v=${id}`,
       ]);
-      if (r.code !== 0) throw new HelperError(502, errorFromStderr(r.stderr));
+      if (r.code !== 0) throw failed(r.stderr);
+      blockedUntil = 0;
       const file = readdirSync(tmp).find((f) => f.startsWith(`${id}.`) && !f.endsWith('.part'));
       if (!file) throw new HelperError(422, 'That video is live or longer than 3 hours, so DoJo skipped it.');
       const target = join(cacheDir, file);
@@ -285,11 +317,13 @@ export function youtubeHelper(options: HelperOptions = {}): Plugin {
     configureServer(server) {
       if (!enabled) return;
       const log = (message: string) => server.config.logger.info(message);
-      const helper = createYouTubeHelper({ bin: () => ensureYtDlp({ log }), ...options });
+      const cookiesFrom = process.env[YOUTUBE_COOKIES_ENV]?.trim() || undefined;
+      const helper = createYouTubeHelper({ bin: () => ensureYtDlp({ log }), cookiesFrom, ...options });
       // Find or fetch yt-dlp now, so the first paste doesn't wait for a download.
       helper.binary().catch((err: Error) => server.config.logger.warn(`  ${err.message}`));
       server.middlewares.use('/__yt', (req, res) => void helper.handle(req, res));
       server.config.logger.info('  YouTube helper on: paste links from the crate (private use, dev only)');
+      if (cookiesFrom) server.config.logger.info(`  YouTube helper uses your ${cookiesFrom} cookies for YouTube`);
     },
   };
 }

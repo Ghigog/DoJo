@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
+import { SourceError } from "../../cloud/source";
 import { BROWSE_TEXT, createDeck, nudgedTempo, CUE_HELP, ERROR_TEXT, formatTime, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
@@ -553,6 +554,15 @@ describe("deck from cloud", () => {
     retry.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     await vi.waitFor(() => expect(player.load).toHaveBeenCalledTimes(1));
     expect(download).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the source's own reason when it gives one", async () => {
+    const { player } = fakePlayer();
+    const { el, loadRemote } = createDeck({ id: "A", player });
+    const download = vi.fn<Dl>().mockRejectedValueOnce(new SourceError("unreachable", "YouTube wants a sign-in check."));
+    await loadRemote("song.m4a", download, "YouTube");
+    expect(statusText(el)).toContain("YouTube wants a sign-in check.");
+    expect(statusText(el)).not.toContain(unreachableText("YouTube"));
   });
 
   it("a newer remote pick or a local drop aborts the pending download", async () => {
