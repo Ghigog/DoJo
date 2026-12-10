@@ -58,6 +58,8 @@ export interface TutorView {
   steps: number;
   /** Stars per lesson, or null where not done yet. */
   stars: (number | null)[];
+  /** Per lesson, true where it was skipped and not landed since. */
+  skipped?: boolean[];
   /** The card waiting for OK, or null. */
   card: TutorCard | null;
 }
@@ -104,6 +106,7 @@ export function createTutor({
   const saved = load();
   let index = Math.min(saved.lesson, lessons.length);
   const results: Record<string, LessonResult> = saved.results;
+  const skippedKeys = new Set<string>(Array.isArray(saved.skipped) ? saved.skipped : []);
 
   let phase: Phase = 'off';
   let last: Snapshot | null = null;
@@ -135,7 +138,7 @@ export function createTutor({
   /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
   let backNote: string | null = null;
 
-  function load(): { lesson: number; results: Record<string, LessonResult> } {
+  function load(): { lesson: number; results: Record<string, LessonResult>; skipped?: string[] } {
     try {
       const raw = storage?.getItem(STORAGE_KEY);
       const data = raw ? JSON.parse(raw) : null;
@@ -147,7 +150,7 @@ export function createTutor({
   }
   function save() {
     try {
-      storage?.setItem(STORAGE_KEY, JSON.stringify({ lesson: index, results }));
+      storage?.setItem(STORAGE_KEY, JSON.stringify({ lesson: index, results, skipped: [...skippedKeys] }));
     } catch {
       // Private mode or full storage: progress just isn't kept.
     }
@@ -220,6 +223,8 @@ export function createTutor({
     const stars = starsFor(landed, tries, mods);
     const prev = results[l.key];
     if (!skipped && (!prev || stars >= prev.stars)) results[l.key] = { key: l.key, tries, landed, mods: [...mods], stars };
+    if (skipped && !results[l.key]) skippedKeys.add(l.key);
+    if (!skipped) skippedKeys.delete(l.key);
     index += 1;
     save();
     if (skipped) return;
@@ -465,6 +470,7 @@ export function createTutor({
       step: phase === 'intro' ? 0 : stepIndex + 1,
       steps: l ? l.steps.length : 0,
       stars: lessons.map((x) => results[x.key]?.stars ?? null),
+      skipped: lessons.map((x) => skippedKeys.has(x.key)),
       card: phase === 'off' ? null : card,
     };
   }
@@ -507,6 +513,7 @@ export function createTutor({
       if (phase === 'off' || phase === 'done' || !lesson()) return;
       if (last) finishLesson(false, true);
       else {
+        if (!results[lesson()!.key]) skippedKeys.add(lesson()!.key);
         index += 1;
         save();
       }
@@ -516,6 +523,14 @@ export function createTutor({
     /** Starts the current lesson again from its intro, as new (the app puts the decks back at the top). */
     reset() {
       if (phase === 'off') return;
+      startLesson(false);
+      emit();
+    },
+    /** Jumps to a lesson (a skipped one, or one to try again) from its intro, as new; the app resets the decks. */
+    goTo(lessonIndex: number) {
+      if (phase === 'off' || lessonIndex < 0 || lessonIndex >= lessons.length) return;
+      index = lessonIndex;
+      save();
       startLesson(false);
       emit();
     },

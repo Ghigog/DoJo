@@ -75,6 +75,10 @@ export function createApp(root: HTMLElement): void {
       tutor.reset();
       resetDecks();
     },
+    onGoTo: (lesson) => {
+      tutor.goTo(lesson);
+      resetDecks();
+    },
   });
   const tutor = createTutor({
     onChange: (view) => tutorial.render(view),
