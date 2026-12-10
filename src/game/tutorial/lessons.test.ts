@@ -171,7 +171,7 @@ describe('a missed Kat! says why', () => {
       },
     });
     expect(v.card?.term).toBe('No Kat!');
-    expect(v.text).toMatch(/took 0\.4 s.*press Shift\+A/);
+    expect(v.text).toMatch(/took 0\.4 s.*press Alt\+A/);
   });
 
   it('a snap off the beat', () => {

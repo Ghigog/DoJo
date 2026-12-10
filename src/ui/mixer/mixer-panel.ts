@@ -2,6 +2,8 @@ import { createKnob, createSlider, type RangeControl, type Tool } from '../contr
 import type { DeckId, EqBand, Mixer } from '../../audio/mixer/mixer';
 import { playBlip } from '../ui-sounds';
 import { keyCap } from '../key-hints/key-hints';
+import { altKey } from '../key-hints/modifier';
+import type { KeyControl } from '../../app/glide';
 import './mixer-panel.css';
 
 export interface MixerPanelOptions {
@@ -10,28 +12,20 @@ export interface MixerPanelOptions {
   onActivate?: (id: DeckId) => void;
 }
 
-export interface CrossfaderHandle {
-  getValue(): number;
-  /** Moves the slider and the mixer's crossfader. */
-  setValue(value: number): void;
-  /** Shows the dragging look while the keys drive the crossfader. */
-  setHeld(held: boolean): void;
+/** The crossfader for the keys: A / D glide it, Alt snaps it to an end (its only stops). */
+export interface CrossfaderHandle extends KeyControl {
   /** Snaps to Centre with the reset blip. */
   centre(): void;
-  /** Jumps all the way to one end in one move: −1 deck A, 1 deck B (a click on an end, Shift+A / Shift+D). */
+  /** Jumps all the way to one end in one move: −1 deck A, 1 deck B (a click on an end, Alt+A / Alt+D). */
   snap(side: -1 | 1): void;
 }
 
 /** One channel strip, driven from the keyboard shortcuts. */
 export interface ChannelHandle {
-  /** Turns a band one step up or down. */
-  nudgeEq(band: EqBand, direction: -1 | 1): void;
-  /** Turns a band all the way down. */
-  killEq(band: EqBand): void;
-  /** Puts a band back to the middle (Flat). */
-  resetEq(band: EqBand): void;
-  /** Moves the volume fader one step up or down. */
-  nudgeVolume(direction: -1 | 1): void;
+  /** The EQ knobs for the keys (stops: kill, Flat, full). */
+  eq: Record<EqBand, KeyControl>;
+  /** The channel fader for the keys (stops: 0, 80%, 100%). */
+  volume: KeyControl;
   /** Puts every band back to Flat and the volume fader at `volume`, quietly (the tutorial's fresh start). */
   reset(volume: number): void;
   /** Every EQ band back to flat, silently (no blip); the fader stays. */
@@ -46,9 +40,8 @@ export interface MixerPanel {
   setActive(id: DeckId): void;
 }
 
-/** Keyboard step per press: EQ knobs run -1..1, volume 0..1. */
-export const EQ_KEY_STEP = 0.1;
-export const VOLUME_KEY_STEP = 0.05;
+/** The fader's default: where it starts, and a stop for the keys between 0 and full. */
+export const DEFAULT_VOLUME = 0.8;
 /** How long the value bubble stays up after a key press. */
 const SHOW_MS = 700;
 
@@ -113,7 +106,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
         format: (v) => (v === 0 ? 'Flat' : v.toFixed(2)),
         onInput: (v) => channel.setEq(band, v),
       });
-      knob.el.title = `${label}: ${keys[0]} down, ${keys[1]} up · Shift+${keys[0]} kill, Shift+${keys[1]} Flat (selected deck)`;
+      knob.el.title = `${label}: tap ${keys[0]} / ${keys[1]} to turn it down / up (tap again: faster, Shift: twice as fast) · ${altKey(keys[0])} / ${altKey(keys[1])} jump to the next stop (kill, Flat, full) · selected deck`;
       eq[band] = knob;
       const row = labelled(label, knob, 'dojo-mixer-item dojo-mixer-knob');
       // Down key on the knob's left, up key on its right.
@@ -124,31 +117,46 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
 
     const volume = createSlider({
       label: `Deck ${id} Fader`, orientation: 'vertical', min: 0, max: 1, step: 0.01,
-      value: 0.8, defaultValue: 0.8, tool: 'volume', ticks: 11,
+      value: DEFAULT_VOLUME, defaultValue: DEFAULT_VOLUME, tool: 'volume', ticks: 11,
       format: (v) => `${Math.round(v * 100)}%`,
       onInput: (v) => channel.setVolume(v),
     });
-    channel.setVolume(0.8);
-    volume.el.title = 'Fader: ↑ up, ↓ down (selected deck)';
+    channel.setVolume(DEFAULT_VOLUME);
+    const toggleKey = id === 'A' ? 'Q' : 'E';
+    // Q / E work whichever deck is selected, so their cap shows on both strips.
+    const toggleCap = keyCap(toggleKey, { always: true });
+    toggleCap.classList.add('dojo-mixer-toggle-key');
+    title.append(toggleCap);
+    volume.el.title = `Fader: tap ↑ / ↓ to slide it (selected deck; tap again: faster, Shift: twice as fast) · ${altKey('↑')} / ${altKey('↓')} jump to 0, 80% or full · ${toggleKey} fades deck ${id} out and back in`;
 
-    const setEq = (band: EqBand, value: number) => {
-      const knob = eq[band];
-      knob.setValue(value);
-      channel.setEq(band, knob.getValue());
-      flash(knob, timers);
-    };
+    /** A knob or fader as the keys see it: `apply` passes its (step-rounded) value to the sound. */
+    const keyControl = (
+      control: RangeControl, min: number, max: number, stops: number[], apply: (v: number) => void, home: number,
+    ): KeyControl => ({
+      min, max, stops,
+      getValue: () => control.getValue(),
+      setValue(value) {
+        control.setValue(value);
+        apply(control.getValue());
+      },
+      setHeld(held) {
+        clearTimeout(timers.get(control));
+        control.setHeld(held);
+      },
+      jump(value) {
+        control.setValue(value);
+        apply(control.getValue());
+        playBlip(value === home ? 'reset' : 'press');
+        flash(control, timers);
+      },
+    });
+    const eqKeys = {} as Record<EqBand, KeyControl>;
+    for (const { band } of BANDS) {
+      eqKeys[band] = keyControl(eq[band], -1, 1, [-1, 0, 1], (v) => channel.setEq(band, v), 0);
+    }
     handles[id] = {
-      nudgeEq: (band, direction) => setEq(band, eq[band].getValue() + direction * EQ_KEY_STEP),
-      killEq: (band) => setEq(band, -1),
-      resetEq(band) {
-        if (eq[band].getValue() !== 0) playBlip('reset');
-        setEq(band, 0);
-      },
-      nudgeVolume(direction) {
-        volume.setValue(volume.getValue() + direction * VOLUME_KEY_STEP);
-        channel.setVolume(volume.getValue());
-        flash(volume, timers);
-      },
+      eq: eqKeys,
+      volume: keyControl(volume, 0, 1, [0, DEFAULT_VOLUME, 1], (v) => channel.setVolume(v), DEFAULT_VOLUME),
       resetEqs() {
         for (const { band } of BANDS) {
           eq[band].setValue(0);
@@ -207,7 +215,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     node.type = 'button';
     node.className = 'dojo-mixer-cross-end';
     node.setAttribute('aria-label', `Snap the crossfader to deck ${letter}`);
-    node.title = `Snap to deck ${letter} (Shift+${key})`;
+    node.title = `Snap to deck ${letter} (${altKey(key)})`;
     const deck = document.createElement('span');
     deck.className = 'dojo-mixer-cross-letter';
     deck.textContent = letter;
@@ -223,6 +231,9 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
 
   el.append(bar, channels, cross);
   const crossfade: CrossfaderHandle = {
+    min: -1,
+    max: 1,
+    stops: [-1, 1],
     getValue: () => crossfader.getValue(),
     setValue(value) {
       crossfader.setValue(value);
@@ -239,9 +250,10 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
       crossfade.setValue(side);
       playBlip('press');
     },
+    jump: (value) => crossfade.snap(value < 0 ? -1 : 1),
   };
 
-  crossfader.el.title = 'Crossfader: A / D fade, Shift+A / Shift+D snap, C centre';
+  crossfader.el.title = `Crossfader: tap A / D to fade (tap again: faster, Shift: twice as fast), ${altKey('A')} / ${altKey('D')} snap, C centre`;
 
   return {
     el,
