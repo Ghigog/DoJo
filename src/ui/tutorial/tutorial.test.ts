@@ -4,7 +4,7 @@ import { createTutorial } from './tutorial';
 
 const view = (v: Partial<TutorView> = {}): TutorView => ({
   on: true, lesson: 0, total: 2, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
-  countdown: null, pulse: null, stepId: null, step: 1, steps: 4, stars: [null, null], card: null, ...v,
+  countdown: null, pulse: null, stepId: null, out: null, step: 1, steps: 4, stars: [null, null], card: null, ...v,
 });
 
 const setup = () => {

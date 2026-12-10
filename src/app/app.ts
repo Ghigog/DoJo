@@ -33,6 +33,9 @@ import { startSampler, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
 import { createTutor } from '../game/tutorial/tutor';
 import { createTutorial } from '../ui/tutorial/tutorial';
+import { createCoachMarks } from '../ui/tutorial/coach-marks';
+import { targetsFor } from '../game/tutorial/targets';
+import { trackFocusSource } from '../ui/focus-source';
 
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
@@ -49,6 +52,7 @@ export function createApp(root: HTMLElement): void {
   const ctx = getAudioContext();
   initUiSounds(() => ctx);
   unlockOnFirstGesture(document, () => void unlockAudio());
+  trackFocusSource(document);
 
   const mixer = createMixer(ctx);
   // Each deck plays through its FX pad into its mixer channel.
@@ -83,8 +87,13 @@ export function createApp(root: HTMLElement): void {
       resetDecks();
     },
   });
+  const marks = createCoachMarks(root);
   const tutor = createTutor({
-    onChange: (view) => tutorial.render(view),
+    onChange: (view) => {
+      tutorial.render(view);
+      // Point at the controls the open step needs; nothing while a card waits for OK.
+      marks.set(view.card ? [] : targetsFor(view.trick, view.stepId, view.out));
+    },
     onMood: (mood) => coach?.setMood(mood),
     // A failed try starts both tracks again from the top, so every retry begins from the same setup.
     onRetry: (out) => restartForRetry(out),

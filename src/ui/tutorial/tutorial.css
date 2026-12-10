@@ -278,3 +278,19 @@
 @media (prefers-reduced-motion: reduce) {
   .dojo-tutorial-card-box { animation: none; }
 }
+
+/* The coach's mark: the control the open lesson step needs (src/ui/tutorial/coach-marks.ts). A marker-pen
+   ring in the coach's red (his cap), solid so it never reads as a drop zone's cut line, that breathes out
+   and back so the eye finds it. */
+.dojo-coach-mark {
+  outline: var(--line-rule) solid var(--color-brand) !important;
+  outline-offset: 5px;
+  animation: dojo-coach-mark 1.2s var(--ease-out) infinite alternate;
+}
+@keyframes dojo-coach-mark {
+  from { outline-offset: 3px; }
+  to { outline-offset: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-coach-mark { animation: none; }
+}

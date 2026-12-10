@@ -77,6 +77,12 @@ output,
   outline-offset: 3px;
 }
 
+/* Rings only while Tab moves focus (src/ui/focus-source.ts): after a click, everything has a key. */
+html:not([data-focus='keys']) :focus-visible:not(.dojo-coach-mark),
+html:not([data-focus='keys']) .dojo-crate-stack:focus-visible .dojo-crate-card {
+  outline: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

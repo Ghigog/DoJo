@@ -108,6 +108,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
       });
       knob.el.title = `${label}: tap ${keys[0]} / ${keys[1]} to turn it down / up (tap again: faster, Shift: twice as fast) · ${altKey(keys[0])} / ${altKey(keys[1])} jump to the next stop (kill, Flat, full) · selected deck`;
       eq[band] = knob;
+      knob.el.dataset.coach = `${id}:${band}`;
       const row = labelled(label, knob, 'dojo-mixer-item dojo-mixer-knob');
       // Down key on the knob's left, up key on its right.
       row.prepend(keyCap(keys[0]));
@@ -122,6 +123,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
       onInput: (v) => channel.setVolume(v),
     });
     channel.setVolume(DEFAULT_VOLUME);
+    volume.el.dataset.coach = `${id}:fader`;
     const toggleKey = id === 'A' ? 'Q' : 'E';
     // Q / E work whichever deck is selected, so their cap shows on both strips.
     const toggleCap = keyCap(toggleKey, { always: true });
@@ -214,6 +216,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'dojo-mixer-cross-end';
+    node.dataset.coach = `${letter}:crossfader-end`;
     node.setAttribute('aria-label', `Snap the crossfader to deck ${letter}`);
     node.title = `Snap to deck ${letter} (${altKey(key)})`;
     const deck = document.createElement('span');
@@ -237,6 +240,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     });
     return node;
   };
+  crossfader.el.dataset.coach = 'crossfader';
   track.append(end('A', 'A', -1), crossfader.el, end('B', 'D', 1));
   cross.append(head, track);
 
