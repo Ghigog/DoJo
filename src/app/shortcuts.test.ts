@@ -12,21 +12,28 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('X'))).toEqual({ type: 'jumpToCue' });
     expect(resolveShortcut(key('p'))).toEqual({ type: 'togglePlay' });
     expect(resolveShortcut(key('-'))).toEqual({ type: 'sync' });
-    expect(resolveShortcut(key('a'))).toEqual({ type: 'crossfade', direction: -1 });
+    expect(resolveShortcut(key('a'))).toEqual({ type: 'glide', target: 'crossfader', direction: -1, fast: false });
     expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
-    expect(resolveShortcut(key('d'))).toEqual({ type: 'crossfade', direction: 1 });
-    expect(resolveShortcut(key('A', { shiftKey: true }))).toEqual({ type: 'snap', direction: -1 });
-    expect(resolveShortcut(key('D', { shiftKey: true }))).toEqual({ type: 'snap', direction: 1 });
+    expect(resolveShortcut(key('d'))).toEqual({ type: 'glide', target: 'crossfader', direction: 1, fast: false });
+    expect(resolveShortcut(key('A', { shiftKey: true }))).toEqual({ type: 'glide', target: 'crossfader', direction: -1, fast: true });
+    // Alt / Option snaps; a Mac types 'å' for Option+A, so the physical key decides.
+    expect(resolveShortcut(key('å', { code: 'KeyA', altKey: true }))).toEqual({ type: 'snap', target: 'crossfader', direction: -1 });
+    expect(resolveShortcut(key('d', { code: 'KeyD', altKey: true }))).toEqual({ type: 'snap', target: 'crossfader', direction: 1 });
+    expect(resolveShortcut(key('ArrowUp', { altKey: true }))).toEqual({ type: 'snap', target: 'volume', direction: 1 });
+    expect(resolveShortcut(key('˜', { code: 'KeyN', altKey: true, shiftKey: true }))).toEqual({ type: 'snap', target: 'low', direction: -1 });
+    expect(resolveShortcut(key('q'))).toEqual({ type: 'fader', deck: 'A', fast: false, snap: false });
+    expect(resolveShortcut(key('E', { shiftKey: true }))).toEqual({ type: 'fader', deck: 'B', fast: true, snap: false });
+    expect(resolveShortcut(key('œ', { code: 'KeyQ', altKey: true }))).toEqual({ type: 'fader', deck: 'A', fast: false, snap: true });
     expect(resolveShortcut(key('ArrowRight'))).toEqual({ type: 'selectDeck', deck: 'B' });
-    expect(resolveShortcut(key('ArrowUp'))).toEqual({ type: 'volume', direction: 1 });
-    expect(resolveShortcut(key('ArrowDown'))).toEqual({ type: 'volume', direction: -1 });
-    expect(resolveShortcut(key('u'))).toEqual({ type: 'eq', band: 'high', direction: -1, shift: false });
-    expect(resolveShortcut(key('I'))).toEqual({ type: 'eq', band: 'high', direction: 1, shift: false });
-    expect(resolveShortcut(key('j'))).toEqual({ type: 'eq', band: 'mid', direction: -1, shift: false });
-    expect(resolveShortcut(key('k'))).toEqual({ type: 'eq', band: 'mid', direction: 1, shift: false });
-    expect(resolveShortcut(key('n'))).toEqual({ type: 'eq', band: 'low', direction: -1, shift: false });
-    expect(resolveShortcut(key('m'))).toEqual({ type: 'eq', band: 'low', direction: 1, shift: false });
-    expect(resolveShortcut(key('N', { shiftKey: true }))).toEqual({ type: 'eq', band: 'low', direction: -1, shift: true });
+    expect(resolveShortcut(key('ArrowUp'))).toEqual({ type: 'glide', target: 'volume', direction: 1, fast: false });
+    expect(resolveShortcut(key('ArrowDown'))).toEqual({ type: 'glide', target: 'volume', direction: -1, fast: false });
+    expect(resolveShortcut(key('u'))).toEqual({ type: 'glide', target: 'high', direction: -1, fast: false });
+    expect(resolveShortcut(key('I'))).toEqual({ type: 'glide', target: 'high', direction: 1, fast: false });
+    expect(resolveShortcut(key('j'))).toEqual({ type: 'glide', target: 'mid', direction: -1, fast: false });
+    expect(resolveShortcut(key('k'))).toEqual({ type: 'glide', target: 'mid', direction: 1, fast: false });
+    expect(resolveShortcut(key('n'))).toEqual({ type: 'glide', target: 'low', direction: -1, fast: false });
+    expect(resolveShortcut(key('m'))).toEqual({ type: 'glide', target: 'low', direction: 1, fast: false });
+    expect(resolveShortcut(key('N', { shiftKey: true }))).toEqual({ type: 'glide', target: 'low', direction: -1, fast: true });
     expect(resolveShortcut(key('c'))).toEqual({ type: 'centre' });
     expect(resolveShortcut(key(','))).toEqual({ type: 'nudge', direction: -1 });
     expect(resolveShortcut(key('.'))).toEqual({ type: 'nudge', direction: 1 });
@@ -36,7 +43,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('h'))).toEqual({ type: 'hints' });
     expect(resolveShortcut(key('h', { repeat: true }))).toBeNull();
     expect(resolveShortcut(key('Escape'))).toEqual({ type: 'closeSheet' });
-    expect(resolveShortcut(key('q'))).toBeNull();
+    expect(resolveShortcut(key('z'))).toBeNull();
   });
 
   it('ignores handled events and chords', () => {
@@ -44,16 +51,17 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('s', { ctrlKey: true }))).toBeNull();
     expect(resolveShortcut(key('s', { metaKey: true }))).toBeNull();
     expect(resolveShortcut(key('s', { altKey: true }))).toBeNull();
+    // Alt+← is the browser's Back.
+    expect(resolveShortcut(key('ArrowLeft', { altKey: true }))).toBeNull();
+    expect(resolveShortcut(key('a', { code: 'KeyA', metaKey: true }))).toBeNull();
   });
 
-  it('ignores repeats of one-shot keys but not of sweep or nudge keys', () => {
-    for (const k of [' ', 's', 'x', 'p', '-', '1', '2', 'c']) {
+  it('ignores repeats of one-shot and glide keys (a tap, not a hold, speeds a glide up) but not of nudge keys', () => {
+    for (const k of [' ', 's', 'x', 'p', '-', '1', '2', 'c', 'd', 'k', 'ArrowUp', 'q', 'e']) {
       expect(resolveShortcut(key(k, { repeat: true }))).toBeNull();
     }
-    expect(resolveShortcut(key('d', { repeat: true }))).not.toBeNull();
-    expect(resolveShortcut(key('k', { repeat: true }))).not.toBeNull();
-    expect(resolveShortcut(key('ArrowUp', { repeat: true }))).not.toBeNull();
     expect(resolveShortcut(key('U', { repeat: true, shiftKey: true }))).toBeNull();
+    expect(resolveShortcut(key('.', { repeat: true }))).not.toBeNull();
   });
 
   it('ignores text fields, the open sheet and the crate', () => {
@@ -82,7 +90,7 @@ describe('resolveShortcut', () => {
       for (const arrow of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
         expect(resolveShortcut(key(arrow, { target }))).toBeNull();
       }
-      expect(resolveShortcut(key('d', { target }))).toEqual({ type: 'crossfade', direction: 1 });
+      expect(resolveShortcut(key('d', { target }))).toEqual({ type: 'glide', target: 'crossfader', direction: 1, fast: false });
       // A slider focused by a click doesn't keep the arrows.
       expect(resolveShortcut(key('ArrowRight', { target }), false)).toEqual({ type: 'selectDeck', deck: 'B' });
     }
@@ -94,7 +102,7 @@ describe('SHORTCUTS', () => {
     expect(SHORTCUTS.flatMap((r) => r.keys)).toEqual(
       expect.arrayContaining([
         '1', '2', '←', '→', 'Space', 'S', 'X', 'P', 'T', 'A', 'D', 'C', ',', '.',
-        'U', 'I', 'J', 'K', 'N', 'M', '↑', '↓', '?', 'Esc',
+        'U', 'I', 'J', 'K', 'N', 'M', '↑', '↓', 'Q', 'E', '⇧', 'Alt+A', 'Alt+D', '?', 'Esc',
       ]),
     );
   });
@@ -115,16 +123,33 @@ describe('createShortcuts', () => {
   const B = fakeDeck();
   let value = 0;
   const crossfader = {
+    min: -1, max: 1, stops: [-1, 1],
     getValue: () => value,
     // Snaps to the 0.01 grid like the real slider.
     setValue: vi.fn((v: number) => { value = Math.max(-1, Math.min(1, Math.round(v * 100) / 100)); }),
     setHeld: vi.fn(),
     centre: vi.fn(),
     snap: vi.fn((side: -1 | 1) => { value = side; }),
+    jump: vi.fn((v: number) => { value = v; }),
   };
   const sheet = { toggle: vi.fn(), close: vi.fn(), isOpen: () => false };
-  const channel = () => ({ nudgeEq: vi.fn(), killEq: vi.fn(), resetEq: vi.fn(), nudgeVolume: vi.fn(), reset: vi.fn(), resetEqs: vi.fn() });
-  const mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
+  /** A knob or fader on the 0.01 grid, like the real ones. */
+  const control = (min: number, max: number, stops: number[], start: number) => {
+    const c = {
+      min, max, stops, v: start,
+      getValue: () => c.v,
+      setValue: vi.fn((v: number) => { c.v = Math.max(min, Math.min(max, Math.round(v * 100) / 100)); }),
+      setHeld: vi.fn(),
+      jump: vi.fn((v: number) => { c.v = v; }),
+    };
+    return c;
+  };
+  const channel = () => ({
+    eq: { high: control(-1, 1, [-1, 0, 1], 0), mid: control(-1, 1, [-1, 0, 1], 0), low: control(-1, 1, [-1, 0, 1], 0) },
+    volume: control(0, 1, [0, 0.8, 1], 0.8),
+    reset: vi.fn(), resetEqs: vi.fn(),
+  });
+  let mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
   const frame = (ms: number) => {
     now += ms;
     const run = queue;
@@ -137,6 +162,7 @@ describe('createShortcuts', () => {
   beforeEach(() => {
     now = 0; value = 0; queue = [];
     vi.clearAllMocks();
+    mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => queue.push(cb));
     vi.stubGlobal('cancelAnimationFrame', () => { queue = []; });
@@ -182,10 +208,10 @@ describe('createShortcuts', () => {
     knob.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     onKnob('ArrowRight');
     onKnob('i');
-    expect(mixer.channels.B.nudgeEq).toHaveBeenCalledWith('high', 1);
+    expect(mixer.channels.B.eq.high.setHeld).toHaveBeenLastCalledWith(true);
     onKnob('ArrowLeft');
     onKnob('u');
-    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('high', -1);
+    expect(mixer.channels.A.eq.high.setHeld).toHaveBeenLastCalledWith(true);
     // The knob itself never saw the arrows, only the letter keys.
     expect(turned.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual(['i', 'u']);
     press('Tab');
@@ -211,22 +237,92 @@ describe('createShortcuts', () => {
     tempo.remove();
   });
 
-  it('EQ and volume keys act on the selected deck; Shift kills or resets', () => {
-    const shift = (k: string) =>
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: true, bubbles: true, cancelable: true }));
+  const keydown = (k: string, extra: KeyboardEventInit = {}) =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+
+  it('EQ and fader keys glide the selected deck\'s controls', () => {
     press('u'); press('k'); press('ArrowUp');
-    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('high', -1);
-    expect(mixer.channels.A.nudgeEq).toHaveBeenCalledWith('mid', 1);
-    expect(mixer.channels.A.nudgeVolume).toHaveBeenCalledWith(1);
+    run(1000);
+    // One tap: a sixteenth of the knob's travel (2) a second, same as the crossfader.
+    expect(mixer.channels.A.eq.high.v).toBeCloseTo(-0.125, 1);
+    expect(mixer.channels.A.eq.mid.v).toBeCloseTo(0.125, 1);
+    // The fader travels 0..1: a sixteenth of that a second.
+    expect(mixer.channels.A.volume.v).toBeCloseTo(0.86, 1);
+    expect(mixer.channels.B.eq.high.v).toBe(0);
     press('2');
-    shift('N'); shift('M'); press('ArrowDown');
-    expect(mixer.channels.B.killEq).toHaveBeenCalledWith('low');
-    expect(mixer.channels.B.resetEq).toHaveBeenCalledWith('low');
-    expect(mixer.channels.B.nudgeVolume).toHaveBeenCalledWith(-1);
-    expect(mixer.channels.B.nudgeEq).not.toHaveBeenCalled();
+    press('n');
+    run(500);
+    expect(mixer.channels.B.eq.low.v).toBeLessThan(0);
+    expect(mixer.channels.A.eq.low.v).toBe(0);
   });
 
-  it('X jumps the active deck to its cue, Space and P toggle play, T syncs', () => {
+  it('a glide comes to rest at the next stop: Flat for a knob, 80% or full for a fader', () => {
+    mixer.channels.A.eq.low.v = -0.5;
+    press('m');
+    run(10000);
+    expect(mixer.channels.A.eq.low.v).toBe(0);
+    expect(mixer.channels.A.eq.low.setHeld).toHaveBeenLastCalledWith(false);
+    press('m');
+    run(20000);
+    expect(mixer.channels.A.eq.low.v).toBe(1);
+    press('ArrowUp');
+    run(20000);
+    expect(mixer.channels.A.volume.v).toBe(1);
+    expect(queue).toHaveLength(0);
+  });
+
+  it('Shift makes a tap count twice: double the speed', () => {
+    keydown('U', { shiftKey: true });
+    run(1000);
+    expect(mixer.channels.A.eq.high.v).toBeCloseTo(-0.25, 1);
+    keydown('A', { shiftKey: true });
+    run(1000);
+    expect(value).toBeCloseTo(-0.25, 1);
+    // Shift the other way from double speed stops it.
+    keydown('D', { shiftKey: true });
+    expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
+  });
+
+  it('Alt jumps an EQ to its next stop: kill, Flat, full', () => {
+    keydown('˜', { code: 'KeyN', altKey: true });
+    expect(mixer.channels.A.eq.low.jump).toHaveBeenLastCalledWith(-1);
+    keydown('µ', { code: 'KeyM', altKey: true });
+    expect(mixer.channels.A.eq.low.jump).toHaveBeenLastCalledWith(0);
+    keydown('µ', { code: 'KeyM', altKey: true });
+    expect(mixer.channels.A.eq.low.jump).toHaveBeenLastCalledWith(1);
+    keydown('ArrowDown', { altKey: true });
+    expect(mixer.channels.A.volume.jump).toHaveBeenLastCalledWith(0);
+    keydown('ArrowUp', { altKey: true });
+    expect(mixer.channels.A.volume.jump).toHaveBeenLastCalledWith(0.8);
+  });
+
+  it('Q / E fade deck A / B out and back in to where they were, whichever deck is selected', () => {
+    press('2');
+    mixer.channels.A.volume.v = 0.6;
+    press('q');
+    run(20000);
+    expect(mixer.channels.A.volume.v).toBe(0);
+    press('q');
+    run(20000);
+    expect(mixer.channels.A.volume.v).toBe(0.6);
+    // A second tap while it moves speeds it up rather than turning it round.
+    press('e');
+    run(1000);
+    const one = 0.8 - mixer.channels.B.volume.v;
+    press('e');
+    const before = mixer.channels.B.volume.v;
+    run(1000);
+    expect(before - mixer.channels.B.volume.v).toBeCloseTo(2 * one, 1);
+  });
+
+  it('Alt+Q cuts deck A at once, and again brings it back', () => {
+    keydown('œ', { code: 'KeyQ', altKey: true });
+    expect(mixer.channels.A.volume.v).toBe(0);
+    keydown('œ', { code: 'KeyQ', altKey: true });
+    expect(mixer.channels.A.volume.v).toBe(0.8);
+  });
+
+  it('X jumps the active deck to its cue, Space and P toggle play, - syncs', () => {
     press('2');
     press('x'); press(' '); press('p'); press('-');
     expect(B.jumpToCue).toHaveBeenCalledOnce();
@@ -305,15 +401,15 @@ describe('createShortcuts', () => {
     expect(queue).toHaveLength(0);
   });
 
-  it('Shift+A / Shift+D stop the fade and snap to that end at once', () => {
+  it('Alt+A / Alt+D stop the fade and snap to that end at once', () => {
     press('d'); press('d', 'keyup');
     run(500);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', shiftKey: true, bubbles: true, cancelable: true }));
-    expect(crossfader.snap).toHaveBeenLastCalledWith(-1);
+    keydown('å', { code: 'KeyA', altKey: true });
+    expect(crossfader.jump).toHaveBeenLastCalledWith(-1);
     expect(value).toBe(-1);
     expect(queue).toHaveLength(0);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', shiftKey: true, bubbles: true, cancelable: true }));
-    expect(crossfader.snap).toHaveBeenLastCalledWith(1);
+    keydown('∂', { code: 'KeyD', altKey: true });
+    expect(crossfader.jump).toHaveBeenLastCalledWith(1);
   });
 
   it('stops and leaves the value alone when it was changed from outside', () => {

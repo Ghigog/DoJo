@@ -1,3 +1,4 @@
+import { altKey } from '../../ui/key-hints/modifier';
 import { BAND_LABEL, TRICKS, type Band, type TrickId } from '../tricks/catalog';
 import {
   AUDIBLE_GAIN, WASH_BEATS, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
@@ -108,7 +109,7 @@ const ON_BEAT = 1 / 8;
 /** Why a snap of the crossfader wasn't a Kat!. */
 export function katMiss(m: Measure): string {
   if (m.cutSeconds !== null && m.cutSeconds > KAT_SECONDS) {
-    return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the A or D at the crossfader's end (or press Shift+A / Shift+D) instead of dragging it.`;
+    return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the A or D at the crossfader's end (or press ${altKey('A')} / ${altKey('D')}) instead of dragging it.`;
   }
   if (m.cutSeconds !== null && m.cutBeats !== null && Math.abs(m.cutBeats) > ON_BEAT) {
     const off = Math.abs(m.cutBeats);
@@ -213,7 +214,7 @@ const align: Step = {
 
 const killInLow: Step = {
   id: 'kill-in-low',
-  say: (c) => `Turn deck ${c.in}'s Low all the way down (Shift+N on deck ${c.in}) so the basses won't clash.`,
+  say: (c) => `Turn deck ${c.in}'s Low all the way down (${altKey('N')} on deck ${c.in}) so the basses won't clash.`,
   done: (c) => c.i.eq.low <= DOWN,
   undone: (c) => `Deck ${c.in}'s Low came back up.`,
 };
@@ -370,7 +371,7 @@ export const LESSONS: readonly Lesson[] = [
     steps: [
       xfadeOut, inFaderUp,
       playIn, sync, align,
-      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat: click the ${c.in === 'A' ? 'A' : 'D'} at its end or press Shift+${c.in === 'A' ? 'A' : 'D'}. Don't drag.`, {
+      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat: click the ${c.in === 'A' ? 'A' : 'D'} at its end or press ${altKey(c.in === 'A' ? 'A' : 'D')}. Don't drag.`, {
         countdown: true,
         praise: `${name('kat')} Sharp.`,
       }),
@@ -446,7 +447,7 @@ export const LESSONS: readonly Lesson[] = [
     intro: 'The chop. Cut a band in and out, on the beat.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
-      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low: kill it and bring it back on the beat, four times in two bars (Shift+N kills, Shift+M brings it back).`, {
+      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low: kill it and bring it back on the beat, four times in two bars (${altKey('N')} kills it, ${altKey('M')} brings it back to Flat).`, {
         praise: `${name('chop')} Choppy.`,
       }),
       finishBlend,
