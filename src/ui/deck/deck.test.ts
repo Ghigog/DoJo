@@ -704,3 +704,31 @@ describe("nudgedTempo", () => {
     expect(nudgedTempo(5, 0)).toBeCloseTo(5);
   });
 });
+
+describe("quantized cue", () => {
+  function pressCue(el: HTMLElement) {
+    const cue = el.querySelector<HTMLButtonElement>(".dojo-deck-cue")!;
+    cue.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    cue.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
+  }
+
+  it("snaps Set cue to the nearest beat once the grid is known", async () => {
+    const { player, set } = fakePlayer();
+    const buffer = { numberOfChannels: 0, duration: 10 } as unknown as AudioBuffer;
+    Object.assign(player, { getBuffer: () => buffer, getPosition: () => 2.3 });
+    const deck = createDeck({ id: "A", player, analyse: async () => ({ bpm: 120, offset: 0.1 }), analyseKey: async () => null });
+    set("ready");
+    await new Promise((r) => setTimeout(r, 0));
+    pressCue(deck.el);
+    expect(player.setCue).toHaveBeenLastCalledWith(expect.closeTo(2.1, 6));
+    expect(deck.el.querySelector(".waveform")!.hasAttribute("data-beats")).toBe(true);
+  });
+
+  it("cues at the playhead while there is no beat grid", () => {
+    const { player, set } = fakePlayer();
+    const deck = createDeck({ id: "A", player, analyseKey: async () => null });
+    set("ready");
+    pressCue(deck.el);
+    expect(player.setCue).toHaveBeenLastCalledWith(undefined);
+  });
+});

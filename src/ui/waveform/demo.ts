@@ -25,6 +25,7 @@ wave.setPeaks(peaks, DURATION);
 wave.setState('ready');
 wave.setProgress(45);
 wave.setCue(30);
+wave.setBeats({ bpm: 124, offset: 0.2 });
 
 for (const state of ['empty', 'loading', 'ready'] as WaveformState[]) {
   const b = document.createElement('button');
