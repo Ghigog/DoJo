@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatPhase, nearestBeat, preciseBpm, rawSyncPercent, syncTempoPercent } from './beat';
+import { beatPhase, firstBeat, nearestBeat, soundStart, preciseBpm, rawSyncPercent, syncTempoPercent } from './beat';
 
 describe('syncTempoPercent', () => {
   it('slows a 124 BPM deck to a 120 BPM deck at 0%', () => {
@@ -73,5 +73,55 @@ describe('beatPhase', () => {
     const period = 60 / 174;
     const found = run(beatPhase(bass(174, 1.2, 60), RATE, 174));
     expect(Math.abs(found - (1.2 % period))).toBeLessThan(0.01);
+  });
+});
+
+const runGen = (gen: Generator<void, number>) => {
+  for (;;) {
+    const step = gen.next();
+    if (step.done) return step.value;
+  }
+};
+
+describe('soundStart', () => {
+  const RATE = 8000;
+  /** Silence (with faint hiss) until `start`, then a 220 Hz tone. */
+  function track(start: number, seconds: number, hiss = 1e-4) {
+    const ch = new Float32Array(seconds * RATE);
+    for (let i = 0; i < ch.length; i++) {
+      ch[i] = hiss * Math.sin(i * 12.9898) + (i >= start * RATE ? 0.5 * Math.sin((2 * Math.PI * 220 * i) / RATE) : 0);
+    }
+    return ch;
+  }
+
+  it('skips the silence and hiss before the music', () => {
+    expect(runGen(soundStart([track(1.35, 20)], RATE))).toBeCloseTo(1.35, 1);
+  });
+  it('is 0:00 for a track that starts at once', () => {
+    expect(runGen(soundStart([track(0, 20)], RATE))).toBe(0);
+  });
+  it('hears music on either channel', () => {
+    expect(runGen(soundStart([new Float32Array(20 * RATE), track(2, 20)], RATE))).toBeCloseTo(2, 1);
+  });
+  it('is 0:00 for a silent track', () => {
+    expect(runGen(soundStart([new Float32Array(RATE)], RATE))).toBe(0);
+  });
+});
+
+describe('firstBeat', () => {
+  it('puts beat 1 on the beat where the music starts, not in the silence before it', () => {
+    // 100 BPM, beats at 0.2 + 0.6n; the music starts at 1.41 s.
+    expect(firstBeat(0.2, 100, 1.41)).toBeCloseTo(1.4);
+  });
+  it('takes the nearest beat when the music starts a little early (a pickup)', () => {
+    expect(firstBeat(0.2, 100, 1.25)).toBeCloseTo(1.4);
+    expect(firstBeat(0.2, 100, 0.85)).toBeCloseTo(0.8);
+  });
+  it('counts a beat a few ms before 0:00 as 0:00, not a beat in', () => {
+    // A phase just under one beat is a beat at -2.5 ms: the track starts on the beat.
+    expect(firstBeat(0.5975, 100, 0)).toBe(0);
+  });
+  it('never puts the first beat before 0:00', () => {
+    expect(firstBeat(0.5, 100, 0)).toBeCloseTo(0.5);
   });
 });
