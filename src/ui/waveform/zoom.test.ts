@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { ease, isOnBeat, offBeat, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
+
+const grid = { bpm: 120, offset: 0.2 }; // a beat every 0.5 s from 0.2 s
+
+describe('offBeat / isOnBeat', () => {
+  it('measures the distance to the nearest beat in beats', () => {
+    expect(offBeat(0.2, grid)).toBeCloseTo(0);
+    expect(offBeat(0.45, grid)).toBeCloseTo(0.5);
+    expect(offBeat(10.25, grid)).toBeCloseTo(0.1);
+  });
+  it('counts within an eighth of a beat as on it, like the trick engine', () => {
+    expect(isOnBeat(10.2 + 0.06, grid)).toBe(true); // 0.12 beats
+    expect(isOnBeat(10.2 - 0.06, grid)).toBe(true);
+    expect(isOnBeat(10.2 + 0.07, grid)).toBe(false); // 0.14 beats
+  });
+  it('is never on a beat without a grid', () => {
+    expect(isOnBeat(1, null)).toBe(false);
+    expect(isOnBeat(1, { bpm: 0, offset: 0 })).toBe(false);
+  });
+});
+
+describe('zoomWindow', () => {
+  it('shows the whole track at 0 and two beats either side of the playhead at 1', () => {
+    expect(zoomWindow(60, 180, zoomHalfSpan(grid), 0)).toEqual([0, 180]);
+    expect(zoomWindow(60, 180, zoomHalfSpan(grid), 1)).toEqual([59, 61]);
+  });
+  it('falls back to a second either side without a BPM', () => {
+    expect(zoomHalfSpan(null)).toBe(1);
+  });
+  it('moves the edges smoothly in between', () => {
+    const [from, to] = zoomWindow(60, 180, 1, 0.5);
+    expect(from).toBeCloseTo(29.5);
+    expect(to).toBeCloseTo(120.5);
+  });
+});
+
+describe('ease', () => {
+  it('runs 0 to 1, clamped', () => {
+    expect(ease(-1)).toBe(0);
+    expect(ease(0.5)).toBeCloseTo(0.5);
+    expect(ease(2)).toBe(1);
+  });
+});
+
+describe('peakIn', () => {
+  const peaks = Float32Array.from([0.1, 0.9, 0.2, 0.4]); // 4 buckets over 2 s
+  it('finds the loudest bucket in a stretch of seconds', () => {
+    expect(peakIn(peaks, 2, 0, 0.5)).toBeCloseTo(0.1);
+    expect(peakIn(peaks, 2, 0.4, 1.2)).toBeCloseTo(0.9);
+    expect(peakIn(peaks, 2, 1.5, 2)).toBeCloseTo(0.4);
+  });
+  it('is silent outside the track', () => {
+    expect(peakIn(peaks, 2, -1, 0)).toBe(0);
+    expect(peakIn(peaks, 2, 2, 3)).toBe(0);
+  });
+});

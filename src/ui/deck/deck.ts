@@ -54,6 +54,10 @@ export const fetchingText = (source: string, percent: number | null) =>
 export const unreachableText = (source: string) =>
   `Can't reach ${source}. Your local files still work.`;
 const PEAK_BUCKETS = 1200;
+/** Peaks per second of track for the zoomed waveform shown while scratching. */
+const DETAIL_PER_SECOND = 400;
+/** How long the waveform stays zoomed in after letting go of the record, to see where it landed. */
+const ZOOM_LINGER_MS = 1200;
 
 export function formatTime(seconds: number): string {
   const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -258,15 +262,20 @@ export function createDeck({
   const stage = document.createElement('div');
   stage.className = 'dojo-deck-stage';
   stage.append(waveform.el, loadingText);
+  let unzoom: ReturnType<typeof setTimeout> | undefined;
   // Disc: scrolling over it or dragging it round scratches the track; the waveform and disc follow the scratch.
   const disc = createDisc({
     label: `Deck ${id} disc`,
     onScratch(delta) {
+      clearTimeout(unzoom);
+      waveform.setZoomed(true);
       player.scratch(delta);
       sync();
       if (!frame) frame = requestAnimationFrame(tick);
     },
     onScratchEnd() {
+      clearTimeout(unzoom);
+      unzoom = setTimeout(() => waveform.setZoomed(false), ZOOM_LINGER_MS);
       player.endScratch();
       sync();
     },
@@ -559,6 +568,7 @@ export function createDeck({
     remaining.textContent = `−${formatTime(player.getDuration() - position)}`;
     disc.setPosition(position);
     disc.setPlaying(player.state === 'playing');
+    waveform.setPlaying(player.state === 'playing');
   }
 
   const discHeld = () => disc.el.classList.contains('is-dragging');
@@ -586,9 +596,16 @@ export function createDeck({
         // A slice at a time: done in one go it holds the main thread ~200 ms on a long track,
         // and the other deck's audio, filled on the main thread, would skip.
         waveform.setPeaks(new Float32Array(0), buffer.duration);
-        void computePeaksSliced(channels, PEAK_BUCKETS).then((peaks) => {
-          if (peaksFor === buffer) waveform.setPeaks(peaks, buffer.duration);
-        });
+        void computePeaksSliced(channels, PEAK_BUCKETS)
+          .then((peaks) => {
+            if (peaksFor !== buffer) return null;
+            waveform.setPeaks(peaks, buffer.duration);
+            // Then the finer peaks the zoomed view draws while scratching, also a slice at a time.
+            return computePeaksSliced(channels, Math.ceil(buffer.duration * DETAIL_PER_SECOND));
+          })
+          .then((detail) => {
+            if (detail && peaksFor === buffer) waveform.setDetail(detail);
+          });
       }
     } else {
       peaksFor = null;
@@ -740,6 +757,7 @@ export function createDeck({
     /** The deck's FX pad (null without an effects unit), for the hold-a-key FX throws. */
     fxPad,
     destroy() {
+      clearTimeout(unzoom);
       unsubscribePeer();
       unsubscribe();
       cancelRemote();

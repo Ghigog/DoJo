@@ -1,4 +1,5 @@
 import './waveform.css';
+import { ease, isOnBeat, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
 
 export type WaveformState = 'empty' | 'loading' | 'ready';
 
@@ -30,6 +31,11 @@ export function beatTickStep(bpm: number, duration: number, width: number): numb
 }
 const BAR_WIDTH = 3;
 const BAR_GAP = 2;
+/** Zoomed in, the bars are finer: there is more detail to show. */
+const ZOOM_BAR_WIDTH = 2;
+const ZOOM_BAR_GAP = 1;
+/** How long the zoom in or out takes. */
+const ZOOM_MS = 180;
 
 export function createWaveform({ label, onSeek }: WaveformOptions) {
   const el = document.createElement('div');
@@ -50,6 +56,15 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   let progress = 0;
   let cue: number | null = null;
   let beats: WaveformBeats | null = null;
+  /** Finer peaks for the zoomed view (any length, spanning the track); empty until computed. */
+  let detail: Float32Array = new Float32Array(0);
+  let playing = false;
+  /** Zoom: 0 = whole track, 1 = a few beats round the playhead. `zoomTo` is where it is heading. */
+  let zoom = 0;
+  let zoomTo = 0;
+  let zoomFrame = 0;
+  let zoomFrom = 0;
+  let zoomStart = 0;
 
   const seekable = () => state === 'ready' && duration > 0;
   const clamp = (s: number) => Math.min(duration, Math.max(0, s));
@@ -59,6 +74,7 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   }
 
   function draw() {
+    el.toggleAttribute('data-on-beat', seekable() && onBeatNow());
     const ctx = canvas.getContext('2d');
     if (!ctx) return; // no canvas support (e.g. jsdom)
     const dpr = window.devicePixelRatio || 1;
@@ -83,6 +99,11 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     if (!seekable() || peaks.length === 0) {
       ctx.fillStyle = faint;
       ctx.fillRect(0, mid - 1, w, 2);
+      return;
+    }
+
+    if (zoom > 0) {
+      drawZoomed(ctx, w, h, { ink, faint, cueColor, playhead });
       return;
     }
 
@@ -112,23 +133,119 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       ctx.fillRect(x, Math.round(mid - barH / 2), BAR_WIDTH, barH);
     }
 
-    if (cue !== null) {
-      const cx = Math.round((cue / duration) * w);
-      ctx.fillStyle = cueColor;
-      ctx.fillRect(cx - 1, 0, 2, h);
-      ctx.beginPath(); // flag, outlined in ink like every cutout
-      ctx.moveTo(cx - 8, 0);
-      ctx.lineTo(cx + 8, 0);
-      ctx.lineTo(cx, 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    if (cue !== null) drawCue(ctx, Math.round((cue / duration) * w), cueColor, ink);
+    drawPlayhead(ctx, playX, h, playhead);
+  }
+
+  /** Blue while the playhead sits on a beat, when the DJ is placing it: scratching or paused. */
+  function onBeatNow() {
+    return (zoomTo > 0 || !playing) && isOnBeat(progress, beats);
+  }
+
+  function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, h: number, playhead: string) {
+    ctx.fillStyle = onBeatNow() ? color('--color-beat-hit') : playhead;
+    ctx.fillRect(Math.round(x) - 2, 0, 4, h);
+  }
+
+  function drawCue(ctx: CanvasRenderingContext2D, cx: number, cueColor: string, ink: string) {
+    ctx.fillStyle = cueColor;
+    ctx.fillRect(cx - 1, 0, 2, el.clientHeight);
+    ctx.beginPath(); // flag, outlined in ink like every cutout
+    ctx.moveTo(cx - 8, 0);
+    ctx.lineTo(cx + 8, 0);
+    ctx.lineTo(cx, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  /** A few beats round the playhead, in finer bars, with every beat ticked and its on-beat zone shaded. */
+  function drawZoomed(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    c: { ink: string; faint: string; cueColor: string; playhead: string },
+  ) {
+    const mid = h / 2;
+    const [t0, t1] = zoomWindow(progress, duration, zoomHalfSpan(beats), zoom);
+    const span = t1 - t0;
+    if (!(span > 0)) return;
+    const xOf = (t: number) => ((t - t0) / span) * w;
+    const blue = color('--color-beat-hit');
+
+    if (beats && beats.bpm > 0) {
+      const period = 60 / beats.bpm;
+      const step = beatTickStep(beats.bpm, span, w) || 1;
+      const first = Math.ceil((t0 - beats.offset) / period / step) * step;
+      // Where letting go counts as on the beat: a light blue band round each beat, once zoomed in.
+      if (step === 1) {
+        ctx.globalAlpha = 0.14 * zoom;
+        ctx.fillStyle = blue;
+        const half = (period / 8 / span) * w;
+        for (let n = first - 1; beats.offset + n * period <= t1 + period; n++) {
+          const x = xOf(beats.offset + n * period);
+          ctx.fillRect(x - half, 0, half * 2, h);
+        }
+        ctx.globalAlpha = 1;
+      }
+      const hitBeat = onBeatNow() ? Math.round((progress - beats.offset) / period) : null;
+      for (let n = first; beats.offset + n * period <= Math.min(t1, duration); n += step) {
+        const t = beats.offset + n * period;
+        if (t < 0) continue;
+        const x = Math.round(xOf(t));
+        const len = n % (step * 4) === 0 ? 12 : 7;
+        ctx.fillStyle = n === hitBeat ? blue : c.ink;
+        const width = n === hitBeat ? 3 : 2;
+        ctx.fillRect(x - Math.floor(width / 2), 0, width, len);
+        ctx.fillRect(x - Math.floor(width / 2), h - len, width, len);
+      }
     }
 
-    ctx.fillStyle = playhead;
-    ctx.fillRect(Math.round(playX) - 2, 0, 4, h);
+    const source = detail.length > 0 ? detail : peaks;
+    const pitch = ZOOM_BAR_WIDTH + ZOOM_BAR_GAP;
+    const bars = Math.ceil(w / pitch);
+    const playX = xOf(progress);
+    for (let i = 0; i < bars; i++) {
+      const x = i * pitch;
+      const from = t0 + (x / w) * span;
+      const to = t0 + ((x + pitch) / w) * span;
+      if (to <= 0 || from >= duration) continue;
+      const peak = peakIn(source, duration, from, to);
+      const barH = Math.max(2, Math.round(peak * (h - 26)));
+      ctx.fillStyle = x + ZOOM_BAR_WIDTH / 2 <= playX ? c.ink : c.faint;
+      ctx.fillRect(x, Math.round(mid - barH / 2), ZOOM_BAR_WIDTH, barH);
+    }
+
+    if (cue !== null && cue >= t0 && cue <= t1) drawCue(ctx, Math.round(xOf(cue)), c.cueColor, c.ink);
+    drawPlayhead(ctx, playX, h, c.playhead);
+  }
+
+  function stepZoom(now: number) {
+    const t = Math.min(1, (now - zoomStart) / ZOOM_MS);
+    zoom = zoomFrom + (zoomTo - zoomFrom) * ease(t);
+    draw();
+    zoomFrame = t < 1 ? requestAnimationFrame(stepZoom) : 0;
+  }
+
+  function setZoomed(on: boolean) {
+    const target = on ? 1 : 0;
+    if (target === zoomTo) return;
+    zoomTo = target;
+    el.toggleAttribute('data-zoomed', on);
+    if (zoomFrame) cancelAnimationFrame(zoomFrame);
+    zoomFrame = 0;
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || typeof requestAnimationFrame !== 'function') {
+      zoom = target;
+      draw();
+      return;
+    }
+    zoomFrom = zoom;
+    zoomStart = performance.now();
+    zoomFrame = requestAnimationFrame(stepZoom);
+    draw();
   }
 
   function syncAria() {
@@ -144,7 +261,8 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   const seekAt = (clientX: number) => {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0) return;
-    progress = clamp(((clientX - rect.left) / rect.width) * duration);
+    const [t0, t1] = zoom > 0 ? zoomWindow(progress, duration, zoomHalfSpan(beats), zoom) : [0, duration];
+    progress = clamp(t0 + ((clientX - rect.left) / rect.width) * (t1 - t0));
     onSeek(progress);
     draw();
   };
@@ -195,6 +313,7 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     },
     setPeaks(next: Float32Array, seconds: number) {
       peaks = next;
+      if (seconds !== duration) detail = new Float32Array(0);
       duration = seconds;
       syncAria();
       draw();
@@ -208,6 +327,19 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       cue = seconds;
       draw();
     },
+    /** Finer peaks over the whole track, drawn when zoomed in (the overview peaks until they arrive). */
+    setDetail(next: Float32Array) {
+      detail = next;
+      if (zoom > 0) draw();
+    },
+    /** While playing at tempo the playhead keeps its colour; paused or scratching, it turns blue on a beat. */
+    setPlaying(next: boolean) {
+      if (next === playing) return;
+      playing = next;
+      draw();
+    },
+    /** Zooms in on the playhead (while scratching) or back out to the whole track. */
+    setZoomed,
     /** The track's beat grid, drawn as ticks; null hides them. */
     setBeats(next: WaveformBeats | null) {
       beats = next;

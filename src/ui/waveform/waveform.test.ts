@@ -66,6 +66,38 @@ describe('createWaveform', () => {
     expect(onSeek).toHaveBeenLastCalledWith(105);
   });
 
+  it('marks the playhead on a beat while paused, not while playing at tempo', () => {
+    const { w } = ready();
+    w.setBeats({ bpm: 120, offset: 0.1 }); // a beat every 0.5 s from 0.1 s
+    w.setProgress(10.13); // 0.06 beats off
+    expect(w.el.hasAttribute('data-on-beat')).toBe(true);
+    w.setProgress(10.25); // 0.3 beats off
+    expect(w.el.hasAttribute('data-on-beat')).toBe(false);
+    w.setProgress(10.1);
+    w.setPlaying(true);
+    expect(w.el.hasAttribute('data-on-beat')).toBe(false);
+    w.setZoomed(true); // scratching a playing deck
+    expect(w.el.hasAttribute('data-on-beat')).toBe(true);
+  });
+
+  it('zooms in on the playhead while scratching, and a press seeks within the zoomed view', () => {
+    // Reduced motion: the zoom is instant.
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
+    const { w, onSeek } = ready();
+    w.setBeats({ bpm: 120, offset: 0 }); // zoomed: 2 beats (1 s) either side
+    w.setProgress(90);
+    w.setZoomed(true);
+    expect(w.el.hasAttribute('data-zoomed')).toBe(true);
+    w.el.dispatchEvent(pointer('pointerdown', 390)); // right edge: 1 s ahead
+    expect(onSeek).toHaveBeenLastCalledWith(91);
+    w.el.dispatchEvent(pointer('pointerup', 390));
+    w.setZoomed(false);
+    expect(w.el.hasAttribute('data-zoomed')).toBe(false);
+    w.el.dispatchEvent(pointer('pointerdown', 195));
+    expect(onSeek).toHaveBeenLastCalledWith(90);
+    vi.unstubAllGlobals();
+  });
+
   it('exposes the state for the skeleton', () => {
     const { w } = ready();
     w.setState('loading');
