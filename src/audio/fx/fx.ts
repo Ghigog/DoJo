@@ -1,8 +1,10 @@
 import { runSliced } from '../sliced';
 import {
+  delayParams,
   echoParams,
   filterParams,
   flangerParams,
+  phaserParams,
   reverbParams,
   type EffectId,
 } from './params';
@@ -97,6 +99,68 @@ function createEcho(ctx: AudioContext): Unit {
   };
 }
 
+function createDelay(ctx: AudioContext): Unit {
+  const input = ctx.createGain();
+  const output = ctx.createGain();
+  const delay = ctx.createDelay(2);
+  const feedback = ctx.createGain();
+  input.connect(output);
+  input.connect(delay);
+  delay.connect(feedback);
+  feedback.connect(delay);
+  delay.connect(output);
+  return {
+    input,
+    output,
+    set(x, y) {
+      const d = delayParams(x, y);
+      setParam(ctx, delay.delayTime, d.seconds, 0.05);
+      setParam(ctx, feedback.gain, d.feedback);
+    },
+  };
+}
+
+function createPhaser(ctx: AudioContext): Unit {
+  const input = ctx.createGain();
+  const output = ctx.createGain();
+  const dry = ctx.createGain();
+  dry.gain.value = 0.7;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.7;
+  const feedback = ctx.createGain();
+  const lfo = ctx.createOscillator();
+  const swing = ctx.createGain();
+  lfo.connect(swing);
+  const stages = Array.from({ length: 4 }, () => {
+    const stage = ctx.createBiquadFilter();
+    stage.type = 'allpass';
+    stage.frequency.value = phaserParams(0.5, 0.5).centre;
+    stage.Q.value = 0.7;
+    swing.connect(stage.frequency);
+    return stage;
+  });
+  input.connect(dry);
+  dry.connect(output);
+  input.connect(stages[0]);
+  for (let i = 1; i < stages.length; i++) stages[i - 1].connect(stages[i]);
+  const last = stages[stages.length - 1];
+  last.connect(feedback);
+  feedback.connect(stages[0]);
+  last.connect(wet);
+  wet.connect(output);
+  lfo.start();
+  return {
+    input,
+    output,
+    set(x, y) {
+      const p = phaserParams(x, y);
+      setParam(ctx, lfo.frequency, p.rate);
+      setParam(ctx, swing.gain, p.swing);
+      setParam(ctx, feedback.gain, p.feedback);
+    },
+  };
+}
+
 /** A stereo impulse: noise that dies away over `decay` seconds. */
 function* impulse(ctx: BaseAudioContext, decay: number): Generator<void, AudioBuffer> {
   const length = Math.max(1, Math.floor(ctx.sampleRate * decay));
@@ -184,8 +248,10 @@ function createFlanger(ctx: AudioContext): Unit {
 const BUILDERS: Record<EffectId, (ctx: AudioContext) => Unit> = {
   filter: createFilter,
   echo: createEcho,
+  delay: createDelay,
   reverb: createReverb,
   flanger: createFlanger,
+  phaser: createPhaser,
 };
 
 export function createDeckFx(ctx: AudioContext, output: AudioNode): DeckFx {

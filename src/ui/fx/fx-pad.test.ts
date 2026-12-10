@@ -20,12 +20,12 @@ function fakeFx() {
 }
 
 describe('createFxPad', () => {
-  it('shows four effect buttons with icons and asks for an effect first', () => {
+  it('shows six effect buttons with icons and asks for an effect first', () => {
     const { fx } = fakeFx();
     const pad = createFxPad({ deck: 'A', fx });
     const buttons = pad.el.querySelectorAll('.dojo-fx-effect');
-    expect([...buttons].map((b) => b.textContent)).toEqual(['Filter', 'Echo', 'Reverb', 'Flanger']);
-    expect(pad.el.querySelectorAll('.dojo-fx-effect svg')).toHaveLength(4);
+    expect([...buttons].map((b) => b.textContent)).toEqual(['Filter', 'Echo', 'Delay', 'Reverb', 'Flanger', 'Phaser']);
+    expect(pad.el.querySelectorAll('.dojo-fx-effect svg')).toHaveLength(6);
     expect(pad.el.querySelector('.dojo-fx-readout')!.textContent).toBe(NO_EFFECT_TEXT);
   });
 

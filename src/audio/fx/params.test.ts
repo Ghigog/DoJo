@@ -4,7 +4,9 @@ import {
   describe,
   echoParams,
   filterParams,
+  delayParams,
   flangerParams,
+  phaserParams,
   reverbParams,
 } from './params';
 
@@ -49,6 +51,19 @@ group('reverb and flanger', () => {
     expect(flangerParams(0, 0).rate).toBeCloseTo(0.05);
     expect(flangerParams(1, 0).rate).toBeCloseTo(5);
     expect(flangerParams(0, 1).sweep).toBeGreaterThan(flangerParams(0, 0).sweep);
+  });
+});
+
+group('delay and phaser', () => {
+  it('delay runs free from 20 ms to 1 s, whatever the BPM', () => {
+    expect(delayParams(0, 0).seconds).toBeCloseTo(0.02);
+    expect(delayParams(1, 1).seconds).toBeCloseTo(1);
+    expect(delayParams(1, 1).feedback).toBeCloseTo(0.85);
+    expect(describe('delay', 0, 0, 90).x).toBe('20 ms');
+  });
+  it('phaser speeds up with X and sweeps wider with Y', () => {
+    expect(phaserParams(1, 0).rate).toBeCloseTo(5);
+    expect(phaserParams(0, 1).swing).toBeGreaterThan(phaserParams(0, 0).swing);
   });
 });
 

@@ -3,7 +3,7 @@
  * x and y run 0..1 (left to right, bottom to top); right and up are always "more".
  */
 
-export type EffectId = 'filter' | 'echo' | 'reverb' | 'flanger';
+export type EffectId = 'filter' | 'echo' | 'delay' | 'reverb' | 'flanger' | 'phaser';
 
 export interface EffectInfo {
   id: EffectId;
@@ -16,8 +16,10 @@ export interface EffectInfo {
 export const EFFECTS: readonly EffectInfo[] = [
   { id: 'filter', name: 'Filter', x: 'Low ↔ High', y: 'Resonance' },
   { id: 'echo', name: 'Echo', x: 'Time', y: 'Feedback' },
+  { id: 'delay', name: 'Delay', x: 'Time', y: 'Feedback' },
   { id: 'reverb', name: 'Reverb', x: 'Size', y: 'Tone' },
   { id: 'flanger', name: 'Flanger', x: 'Speed', y: 'Depth' },
+  { id: 'phaser', name: 'Phaser', x: 'Speed', y: 'Depth' },
 ];
 
 export const effectInfo = (id: EffectId): EffectInfo => EFFECTS.find((e) => e.id === id)!;
@@ -63,6 +65,23 @@ export function echoParams(x: number, y: number, bpm: number | null) {
   };
 }
 
+/** Delay: free time in milliseconds (not locked to the beat, unlike Echo), 20 ms slapback to 1 s. */
+export function delayParams(x: number, y: number) {
+  return { seconds: sweep(0.02, 1, x), feedback: clamp01(y) * 0.85 };
+}
+
+/** Phaser: four all-pass stages swept by an LFO. */
+export function phaserParams(x: number, y: number) {
+  const depth = clamp01(y);
+  return {
+    rate: sweep(0.05, 5, x),
+    /** Centre of the sweep in Hz, and how far either side it goes. */
+    centre: 900,
+    swing: 200 + depth * 650,
+    feedback: depth * 0.6,
+  };
+}
+
 /** Reverb sizes are stepped, so each impulse is made once and kept. */
 export const REVERB_STEPS = 8;
 export function reverbParams(x: number, y: number) {
@@ -96,9 +115,13 @@ export function describe(id: EffectId, x: number, y: number, bpm: number | null)
     }
     case 'echo':
       return { x: echoParams(x, y, bpm).label, y: pct(y) };
+    case 'delay':
+      return { x: `${Math.round(delayParams(x, y).seconds * 1000)} ms`, y: pct(y) };
     case 'reverb':
       return { x: `${reverbParams(x, y).decay.toFixed(1)}s`, y: pct(y) };
     case 'flanger':
       return { x: `${flangerParams(x, y).rate.toFixed(2)} Hz`, y: pct(y) };
+    case 'phaser':
+      return { x: `${phaserParams(x, y).rate.toFixed(2)} Hz`, y: pct(y) };
   }
 }

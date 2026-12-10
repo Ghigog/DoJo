@@ -18,7 +18,7 @@ const KEY_STEP = 0.05;
 export const NO_EFFECT_TEXT = 'Pick an effect';
 
 /**
- * The deck FX pad: an XY square that drives the chosen effect's two settings, four effect
+ * The deck FX pad: an XY square that drives the chosen effect's two settings, six effect
  * buttons, Wet (how much of the effect you hear) and Bypass (the clean track alone).
  */
 export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {

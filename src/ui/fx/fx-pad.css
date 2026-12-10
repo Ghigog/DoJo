@@ -55,7 +55,7 @@
   color: var(--color-on-ink);
 }
 
-/* Body: the XY pad, then the four effect buttons as tall as it. */
+/* Body: the XY pad, then the six effect buttons as tall as it. */
 .dojo-fx-body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -117,7 +117,7 @@
 /* Effect buttons: icon over name, violet when on. */
 .dojo-fx-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   min-height: 0;
@@ -155,7 +155,7 @@
 }
 .dojo-fx[data-bypass] .dojo-fx-effect.is-on { background: var(--color-card); color: var(--color-tool-fx); }
 
-/* Narrow decks (tablets): a little tighter. */
+/* Narrow decks (tablets): smaller names, so all six still read. */
 @container (max-width: 400px) {
   .dojo-fx-body { gap: var(--space-2); }
   .dojo-fx-grid { gap: var(--space-1); }

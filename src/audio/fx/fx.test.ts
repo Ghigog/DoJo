@@ -72,7 +72,7 @@ describe('createDeckFx', () => {
     const { ctx, gains } = fakeCtx();
     const fx = createDeckFx(ctx, { connect() {} } as unknown as AudioNode);
     const input = gains[0];
-    for (const id of ['filter', 'reverb', 'flanger'] as const) {
+    for (const id of ['filter', 'delay', 'reverb', 'flanger', 'phaser'] as const) {
       fx.select(id);
       expect(input.outs.size).toBe(2);
     }
