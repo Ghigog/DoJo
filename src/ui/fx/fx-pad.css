@@ -36,11 +36,14 @@
 }
 .dojo-fx:not([data-effect='']) .dojo-fx-readout { color: var(--color-ink); }
 .dojo-fx[data-effect=''] .dojo-fx-readout { color: var(--color-ink-soft); font-weight: 400; }
-.dojo-fx-wet-box { display: flex; align-items: center; gap: var(--space-2); position: relative; }
+.dojo-fx-wet-box { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); position: relative; }
+.dojo-fx .dojo-fx-wet { flex: 0 0 auto; }
+.dojo-fx-wet-label { white-space: nowrap; }
 .dojo-fx .dojo-knob.dojo-fx-wet { width: 44px; height: 44px; }
 .dojo-fx .dojo-fx-wet .dojo-knob-dial::after { height: 14px; }
 .dojo-fx-wet-label { font-size: var(--text-1); font-weight: 800; text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .dojo-fx .dojo-fx-bypass {
+  flex: 0 0 auto;
   min-height: 44px;
   min-width: 0;
   padding: 0 var(--space-3);
