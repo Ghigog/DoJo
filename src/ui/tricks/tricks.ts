@@ -9,6 +9,8 @@ export type CoachMood = 'neutral' | 'cheer' | 'hmm' | 'celebrate';
 export interface TricksOptions {
   /** The coach reacts: cheer on a landed line, celebrate on reaching On fire, hmm on a bail. */
   onMood?: (mood: CoachMood) => void;
+  /** The score or the heat was clicked: open the trick list on that part. */
+  onOpenList?: (part: 'tricks' | 'heat') => void;
   /** Timers, for tests. */
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
@@ -22,7 +24,7 @@ export const MOOD_MS = 2500;
 export const MAX_POPS = 4;
 
 /** The tool each trick is mostly about: its popup's stripe (design doc, "Trick popup"). */
-const STRIPE: Record<TrickId, string> = {
+export const STRIPE: Record<TrickId, string> = {
   raida: 'color-tool-volume',
   blenda: 'color-tool-crossfader',
   swop: 'color-tool-eq',
@@ -60,9 +62,14 @@ export function createTricks(options: TricksOptions = {}) {
   const cancel = options.clearTimeout ?? ((h) => window.clearTimeout(h as number));
 
   const board = el('div', 'dojo-tricks-board');
-  const scoreBox = el('div', 'dojo-tricks-score');
+  // Score and heat are buttons: each opens the trick list (score → the tricks, heat → its rules).
+  const scoreBox = el('button', 'dojo-tricks-score dojo-tricks-open');
+  scoreBox.type = 'button';
+  scoreBox.title = 'Trick list';
+  scoreBox.addEventListener('click', () => options.onOpenList?.('tricks'));
   const scoreValue = el('output', 'dojo-tricks-points', '0');
   scoreBox.append(el('span', 'dojo-tricks-label', 'Set score'), scoreValue);
+  scoreBox.setAttribute('aria-label', 'Set score 0. Show the trick list');
 
   const heat = el('div', 'dojo-tricks-heat');
   heat.setAttribute('role', 'meter');
@@ -84,7 +91,12 @@ export function createTricks(options: TricksOptions = {}) {
   const stickerTier = el('span', 'dojo-tricks-sticker-tier');
   sticker.innerHTML = flame;
   sticker.append(stickerMult, stickerTier);
-  board.append(scoreBox, heat, sticker);
+  const heatBox = el('button', 'dojo-tricks-heat-box dojo-tricks-open');
+  heatBox.type = 'button';
+  heatBox.title = 'Heat and boosts';
+  heatBox.addEventListener('click', () => options.onOpenList?.('heat'));
+  heatBox.append(heat, sticker);
+  board.append(scoreBox, heatBox);
 
   const pops = el('div', 'dojo-tricks-pops');
   pops.setAttribute('aria-live', 'polite');
@@ -106,6 +118,7 @@ export function createTricks(options: TricksOptions = {}) {
     heat.setAttribute('aria-valuenow', String(Math.round(value)));
     heat.setAttribute('aria-valuetext', `${tier.name}, points ${multText(tier.mult)}`);
     heatValue.textContent = `${Math.round(value)} / ${MAX_HEAT}`;
+    heatBox.setAttribute('aria-label', `Heat ${Math.round(value)} of ${MAX_HEAT}, ${tier.name}, points ${multText(tier.mult)}. Show heat and boosts`);
     stickerMult.textContent = multText(tier.mult);
     stickerTier.textContent = tier.name;
     lastTier = tier;
@@ -205,6 +218,7 @@ export function createTricks(options: TricksOptions = {}) {
         break;
       case 'land': {
         scoreValue.textContent = fmt(e.score);
+        scoreBox.setAttribute('aria-label', `Set score ${fmt(e.score)}. Show the trick list`);
         const before = lastTier;
         showTotal(e.line.length ? e.line : shown, false);
         renderHeat(e.heat, e.tier);

@@ -1,0 +1,84 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { BAILS, COMBOS, MODS, TRICKS } from '../../game/tricks/catalog';
+import { TIERS } from '../../game/tricks/scoring';
+import { createTrickList, needLabel } from './trick-list';
+
+function mount() {
+  const list = createTrickList();
+  document.body.append(list.el);
+  return list;
+}
+const panel = (l: { el: HTMLElement }, tab: string) => l.el.querySelector<HTMLElement>(`[role=tabpanel][data-tab=${tab}]`)!;
+const names = (p: HTMLElement) => [...p.querySelectorAll('.dojo-trick-list-name')].map((n) => n.textContent);
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('createTrickList', () => {
+  it('is closed until opened, then a modal dialog on the asked tab', () => {
+    const list = mount();
+    expect(list.el.hidden).toBe(true);
+    list.open('heat');
+    expect(list.isOpen()).toBe(true);
+    expect(list.el.querySelector('[role=dialog]')!.getAttribute('aria-modal')).toBe('true');
+    expect(panel(list, 'heat').hidden).toBe(false);
+    expect(panel(list, 'tricks').hidden).toBe(true);
+    expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement?.textContent).toBe('Heat & boosts');
+  });
+
+  it('lists every trick, combo, boost and nasty with Dylan\'s stickers', () => {
+    const list = mount();
+    expect(names(panel(list, 'tricks'))).toEqual(Object.values(TRICKS).map((t) => t.name));
+    expect(names(panel(list, 'combos'))).toEqual(COMBOS.map((c) => c.name));
+    expect(names(panel(list, 'heat'))).toEqual(Object.values(MODS).map((m) => m.name));
+    expect(names(panel(list, 'nasties'))).toEqual(Object.values(BAILS).map((b) => b.name));
+    for (const tab of ['tricks', 'combos', 'nasties']) {
+      for (const row of panel(list, tab).querySelectorAll('.dojo-trick-list-row')) {
+        expect(row.querySelector('img.dojo-trick-icon[src]')).not.toBeNull();
+        expect(row.querySelector('.dojo-trick-list-how')!.textContent!.length).toBeGreaterThan(10);
+      }
+    }
+    // Swop! wears a sticker for each band.
+    const swop = panel(list, 'tricks').querySelectorAll('.dojo-trick-list-row')[2];
+    expect([...swop.querySelectorAll('img')].map((i) => i.dataset.icon)).toEqual(['swop-low', 'swop-mid', 'swop-high']);
+    expect(panel(list, 'heat').querySelectorAll('.dojo-trick-list-tier').length).toBe(TIERS.length);
+  });
+
+  it('spells out what a combo needs', () => {
+    expect(needLabel('swop:high')).toBe('Swop! Highs');
+    expect(needLabel('combo:trippul')).toBe('Trippul Swop!');
+    const list = mount();
+    const weeva = [...panel(list, 'combos').querySelectorAll('.dojo-trick-list-how')].map((p) => p.textContent);
+    expect(weeva).toContain('In one line: Blenda! + Trippul Swop!');
+  });
+
+  it('switches tabs by click and arrow keys, and closes on Esc back to the opener', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const list = mount();
+    list.open('tricks');
+    const tab = (id: string) => list.el.querySelector<HTMLButtonElement>(`[role=tab][data-tab=${id}]`)!;
+    tab('nasties').click();
+    expect(list.tab()).toBe('nasties');
+    tab('nasties').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(list.tab()).toBe('tricks');
+    expect(document.activeElement).toBe(tab('tricks'));
+    list.el.querySelector('[role=dialog]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(list.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('keeps its keys from the app\'s shortcuts', () => {
+    const list = mount();
+    list.open();
+    let heard = false;
+    const spy = () => (heard = true);
+    document.addEventListener('keydown', spy);
+    list.el.querySelector('[role=tab]')!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    document.removeEventListener('keydown', spy);
+    expect(heard).toBe(false);
+  });
+});

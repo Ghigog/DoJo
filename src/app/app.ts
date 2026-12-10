@@ -31,6 +31,7 @@ import { unlockOnFirstGesture } from './unlock';
 import { createTrickEngine } from '../game/tricks/engine';
 import { startSampler, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
+import { createTrickList } from '../ui/trick-list/trick-list';
 import { createTutor } from '../game/tutorial/tutor';
 import { createTutorial } from '../ui/tutorial/tutorial';
 import { createCoachMarks } from '../ui/tutorial/coach-marks';
@@ -68,7 +69,8 @@ export function createApp(root: HTMLElement): void {
   // The coach is made further down; the closure reaches it once it exists.
   // eslint-disable-next-line prefer-const
   let coach: ReturnType<typeof createCharacter>;
-  const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood) });
+  const trickList = createTrickList();
+  const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood), onOpenList: (part) => trickList.open(part) });
   // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
   // touches the music.
   const tutorial = createTutorial({
@@ -631,5 +633,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.card);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.card);
 }
