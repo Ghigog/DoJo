@@ -36,6 +36,14 @@ const DEFAULT_BEAT = 0.5;
 const REWIND_SECONDS = 1.5;
 const NARSTY_LEVEL = 0.7;
 const NAFF_LEVEL = 0.02;
+/**
+ * After a deck starts or jumps, its playhead clock runs up to ~0.2 s off what is heard for a few
+ * seconds while it eases onto the time-stretcher (measured in Chromium): its beats aren't judged
+ * against the other deck's until then.
+ */
+const CLOCK_SETTLE_SECONDS = 6;
+/** A playhead move this far off what the tempo explains is a jump (cue, seek, scratch). */
+const JUMP_SECONDS = 0.25;
 
 type BandTimes = Record<Band, number | null>;
 const bandTimes = (): BandTimes => ({ low: null, mid: null, high: null });
@@ -58,6 +66,8 @@ interface DeckTrack {
   phraseCross: number | null;
   pendingDrop: { t: number; mods: ModId[] } | null;
   pendingScratcha: number | null;
+  /** Until then the deck's playhead clock is settling after a start or jump: its phase isn't judged. */
+  settleUntil: number;
 }
 
 const newTrack = (): DeckTrack => ({
@@ -77,6 +87,7 @@ const newTrack = (): DeckTrack => ({
   phraseCross: null,
   pendingDrop: null,
   pendingScratcha: null,
+  settleUntil: -Infinity,
 });
 
 interface Line {
@@ -375,8 +386,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const scratching = Math.max(decks.A.lastScratch, decks.B.lastScratch) > s.t - beat;
 
     // Minging!: both heard while the tempos differ by over 1%, or the beats sit over an eighth apart, for two beats.
+    // The beats are only compared once both decks' playhead clocks have settled.
     const tg = tempoGap(out, inc);
-    const pg = phaseGap(out, inc);
+    const settled = s.t >= decks[L.out].settleUntil && s.t >= decks[L.in].settleUntil;
+    const pg = settled ? phaseGap(out, inc) : null;
     const drifting = both && !scratching && s.t - L.start > 2 * beat && tg !== null &&
       (tg > 0.01 || (pg !== null && pg > ON_BEAT));
     L.driftSince = drifting ? (L.driftSince ?? s.t) : null;
@@ -423,6 +436,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (rewind >= L.start - 2 && gone - rewind <= 2 * beat && gone >= rewind - beat) once(s, 'backwud', 'backwud');
   }
 
+  /** The playhead moved further than playing at its tempo explains. */
+  const jumped = (p: DeckSnap, d: DeckSnap, dt: number) =>
+    Math.abs(d.position - p.position - dt * (1 + d.tempo / 100)) > JUMP_SECONDS;
+
   function sample(s: Snapshot) {
     const prev = last;
     history.push(s);
@@ -430,6 +447,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const heard = { A: audible(s, 'A'), B: audible(s, 'B') };
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];
+      const d = s.decks[id];
+      const p = prev?.decks[id];
+      if (d.playing && (!p?.playing || jumped(p, d, s.t - prev!.t))) tr.settleUntil = s.t + CLOCK_SETTLE_SECONDS;
       if (heard[id]) {
         tr.audibleSince ??= s.t;
         tr.lastAudible = s.t;
