@@ -24,8 +24,8 @@ export interface DeckPlayer {
   load(file: File): Promise<void>;
   play(): void;
   pause(): void;
-  /** Mark the playhead as the cue point; never plays or pauses. */
-  setCue(): void;
+  /** Mark the playhead (or `at`, seconds of track) as the cue point; never plays or pauses. */
+  setCue(at?: number): void;
   /** Move back to the cue point (0:00 if unset); never plays or pauses. */
   jumpToCue(): void;
   seek(seconds: number): void;
@@ -266,9 +266,10 @@ export function createDeckPlayer(
       dropScratch();
       apply(pressPause(cue));
     },
-    setCue() {
+    setCue(at) {
       if (!isReady()) return;
-      apply(setCue(cue, position()));
+      const where = at === undefined || !Number.isFinite(at) ? position() : Math.min(duration(), Math.max(0, at));
+      apply(setCue(cue, where));
       emit(); // the cue point moved even though play / pause did not
     },
     jumpToCue() {

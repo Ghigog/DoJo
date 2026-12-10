@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createWaveform } from './waveform';
+import { beatTickStep, createWaveform } from './waveform';
 
 HTMLCanvasElement.prototype.getContext = () => null;
 
@@ -71,5 +71,18 @@ describe('createWaveform', () => {
     w.setState('loading');
     expect(w.el.dataset.state).toBe('loading');
     expect(w.el.querySelector('.waveform__skeleton')).not.toBeNull();
+  });
+});
+
+describe('beatTickStep', () => {
+  it('ticks every beat when there is room', () => {
+    expect(beatTickStep(120, 10, 1000)).toBe(1); // 50 px a beat
+  });
+  it('thins out to every 4th or 16th beat on a whole-track overview', () => {
+    expect(beatTickStep(128, 300, 1500)).toBe(4); // ~2.3 px a beat
+    expect(beatTickStep(128, 300, 200)).toBe(16);
+  });
+  it('draws none without a grid', () => {
+    expect(beatTickStep(0, 300, 600)).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
-import { analyseBeat, rawSyncPercent, syncTempoPercent, type BeatGrid } from '../../audio/beat/beat';
+import { analyseBeat, nearestBeat, rawSyncPercent, syncTempoPercent, type BeatGrid } from '../../audio/beat/beat';
 import { analyseKey as defaultAnalyseKey } from '../../audio/key/key';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { SourceError } from '../../cloud/source';
@@ -67,7 +67,7 @@ export function formatTempo(percent: number): string {
 
 /** What Cue does, in plain words: the Cue button's tooltip. */
 export const CUE_HELP =
-  'Set cue (S): marks this spot as the cue point. It never plays or pauses.';
+  'Set cue (S): marks the nearest beat as the cue point. It never plays or pauses.';
 /** The cue readout's tooltip: clicking it jumps back to the cue point. */
 export const JUMP_HELP = 'Jump to cue (X): back to the cue point, still playing or paused.';
 
@@ -294,7 +294,8 @@ export function createDeck({
     label: 'Cue',
     tool: 'cue',
     onPress: () => {
-      player.setCue();
+      // Quantize: snap to the nearest beat once the grid is known, so cueing works by eye.
+      player.setCue(bpm ? nearestBeat(player.getPosition(), { bpm, offset: beatOffset }, player.getDuration()) : undefined);
       sync(); // paused, nothing else redraws the cue line and readout
     },
   });
@@ -446,6 +447,7 @@ export function createDeck({
     bpmFor = buffer;
     bpm = null;
     beatOffset = 0;
+    waveform.setBeats(null);
     musicKey = null;
     tooFar = false;
     autoSyncPending = !!buffer;
@@ -457,6 +459,7 @@ export function createDeck({
         if (bpmFor !== buffer) return; // a newer track replaced it
         bpm = typeof found === 'number' ? found : (found?.bpm ?? null);
         beatOffset = typeof found === 'number' || !found ? 0 : found.offset;
+        waveform.setBeats(bpm ? { bpm, offset: beatOffset } : null);
         // Auto-sync the new track to the other deck. No BPM on either side: tempo stays as it is.
         const synced = autoSyncPending && syncToPeer();
         autoSyncPending = false;

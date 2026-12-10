@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatPhase, preciseBpm, rawSyncPercent, syncTempoPercent } from './beat';
+import { beatPhase, nearestBeat, preciseBpm, rawSyncPercent, syncTempoPercent } from './beat';
 
 describe('syncTempoPercent', () => {
   it('slows a 124 BPM deck to a 120 BPM deck at 0%', () => {
@@ -15,6 +15,18 @@ describe('syncTempoPercent', () => {
     expect(syncTempoPercent(100, 130, 0)).toBe(20);
     expect(syncTempoPercent(130, 100, 0)).toBe(-20);
     expect(rawSyncPercent(100, 130, 0)).toBeCloseTo(30, 5);
+  });
+});
+
+describe('nearestBeat', () => {
+  const grid = { bpm: 120, offset: 0.1 }; // a beat every 0.5 s from 0.1 s
+  it('snaps to the nearest beat either side', () => {
+    expect(nearestBeat(2.3, grid)).toBeCloseTo(2.1);
+    expect(nearestBeat(2.4, grid)).toBeCloseTo(2.6);
+  });
+  it('never goes before 0:00 or past the end', () => {
+    expect(nearestBeat(0, { bpm: 120, offset: 0.4 })).toBeCloseTo(0.4);
+    expect(nearestBeat(9.95, grid, 10)).toBeCloseTo(9.6);
   });
 });
 

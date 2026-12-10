@@ -8,6 +8,19 @@ export interface BeatGrid {
   offset: number;
 }
 
+/**
+ * The beat nearest to `seconds` on the grid (quantize): Set cue lands on a beat even when the DJ
+ * can't hear it. Never before 0:00 or past `duration` when given.
+ */
+export function nearestBeat(seconds: number, grid: BeatGrid, duration = Infinity): number {
+  if (!(grid.bpm > 0) || !Number.isFinite(seconds)) return seconds;
+  const period = 60 / grid.bpm;
+  let beat = grid.offset + Math.round((seconds - grid.offset) / period) * period;
+  if (beat < 0) beat += period;
+  if (beat > duration) beat -= period;
+  return beat < 0 ? seconds : beat;
+}
+
 /** A detected tempo this close to a whole BPM is that whole BPM (most tracks are made on one). */
 const SNAP_BPM = 0.02;
 /** The first-beat search reads the bass at this rate, after a low-pass. */

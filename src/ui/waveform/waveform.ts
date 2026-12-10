@@ -8,6 +8,26 @@ export interface WaveformOptions {
 }
 
 const KEY_SEEK_SECONDS = 5;
+/** Beat ticks closer than this (px) thin out to every 4th, 16th, … beat. */
+const MIN_TICK_GAP = 5;
+
+/** The beat grid the ticks are drawn from: `offset` is the first beat, in seconds of track. */
+export interface WaveformBeats {
+  bpm: number;
+  offset: number;
+}
+
+/**
+ * How many beats apart the ticks are on a waveform `width` px wide: 1, 4, 16, 64… so they stay
+ * at least MIN_TICK_GAP apart. Pure.
+ */
+export function beatTickStep(bpm: number, duration: number, width: number): number {
+  if (!(bpm > 0) || !(duration > 0) || !(width > 0)) return 0;
+  const beatPx = ((60 / bpm) / duration) * width;
+  let step = 1;
+  while (beatPx * step < MIN_TICK_GAP && step < 1 << 16) step *= 4;
+  return step;
+}
 const BAR_WIDTH = 3;
 const BAR_GAP = 2;
 
@@ -29,6 +49,7 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   let duration = 0;
   let progress = 0;
   let cue: number | null = null;
+  let beats: WaveformBeats | null = null;
 
   const seekable = () => state === 'ready' && duration > 0;
   const clamp = (s: number) => Math.min(duration, Math.max(0, s));
@@ -63,6 +84,19 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       ctx.fillStyle = faint;
       ctx.fillRect(0, mid - 1, w, 2);
       return;
+    }
+
+    // Beat ticks along the top and bottom edges; every 4th tick (or 16th when thinned) is taller.
+    const step = beats ? beatTickStep(beats.bpm, duration, w) : 0;
+    if (beats && step > 0) {
+      const period = 60 / beats.bpm;
+      ctx.fillStyle = faint;
+      for (let n = 0, t = beats.offset; t <= duration; n += step, t = beats.offset + n * period) {
+        const x = Math.round((t / duration) * w);
+        const len = n % (step * 4) === 0 ? 7 : 4;
+        ctx.fillRect(x, 0, 1, len);
+        ctx.fillRect(x, h - len, 1, len);
+      }
     }
 
     const playX = (progress / duration) * w;
@@ -172,6 +206,12 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     },
     setCue(seconds: number) {
       cue = seconds;
+      draw();
+    },
+    /** The track's beat grid, drawn as ticks; null hides them. */
+    setBeats(next: WaveformBeats | null) {
+      beats = next;
+      el.toggleAttribute('data-beats', !!next);
       draw();
     },
   };
