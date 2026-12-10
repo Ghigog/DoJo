@@ -84,11 +84,11 @@ describe('FX throws', () => {
     expect(state.bypass).toBe(true);
   });
 
-  it('a held key shows the floating grid, moves the puck and restores Bypass', () => {
+  it('a held key shows the floating grid, moves the puck and turns the effect off on release', () => {
     const { fx, state } = fakeFx();
     const pad = createFxPad({ deck: 'B', fx });
     pad.select('filter');
-    pad.setBypass(true);
+    expect(state.bypass).toBe(false);
     pad.hold({ x: 400, y: 300 });
     const float = document.querySelector<HTMLElement>('.dojo-fx-float[data-deck=B]')!;
     expect(float.hidden).toBe(false);
@@ -99,6 +99,7 @@ describe('FX throws', () => {
     pad.release();
     expect(float.hidden).toBe(true);
     expect(state.bypass).toBe(true);
+    expect(pad.el.querySelector('.dojo-fx-bypass')!.getAttribute('aria-pressed')).toBe('true');
     pad.toggleBypass();
     expect(state.bypass).toBe(false);
   });
