@@ -30,6 +30,8 @@ export interface ChannelHandle {
   resetEq(band: EqBand): void;
   /** Moves the volume fader one step up or down. */
   nudgeVolume(direction: -1 | 1): void;
+  /** Puts every band back to Flat and the volume fader at `volume`, quietly (the tutorial's fresh start). */
+  reset(volume: number): void;
 }
 
 export interface MixerPanel {
@@ -142,6 +144,14 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
         volume.setValue(volume.getValue() + direction * VOLUME_KEY_STEP);
         channel.setVolume(volume.getValue());
         flash(volume, timers);
+      },
+      reset(value) {
+        for (const { band } of BANDS) {
+          eq[band].setValue(0);
+          channel.setEq(band, 0);
+        }
+        volume.setValue(value);
+        channel.setVolume(volume.getValue());
       },
     };
     strip.addEventListener('pointerdown', () => onActivate?.(id));

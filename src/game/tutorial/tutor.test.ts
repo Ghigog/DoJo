@@ -22,8 +22,10 @@ function memoryStorage() {
 /** The real engine and a tutor, driven through time like the app's sampler. */
 function rig(lessonKeys: string[], storage = memoryStorage()) {
   const views: TutorView[] = [];
+  const retries: string[] = [];
   const tutor = createTutor({
     onChange: (v) => views.push(v),
+    onRetry: (out) => retries.push(out),
     storage,
     lessons: LESSONS.filter((l) => lessonKeys.includes(l.key)),
   });
@@ -62,7 +64,7 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     if (!match(view())) throw new Error(`Timed out at: ${view().text}`);
     return t - start;
   };
-  return { tutor, engine, state, run, view, views, until, now: () => t, storage };
+  return { tutor, engine, state, run, view, views, until, now: () => t, storage, retries };
 }
 
 describe('tutor gate', () => {
@@ -99,7 +101,7 @@ describe('tutor lesson', () => {
   it('walks a bass swap step by step, lets the music breathe, and scores it', () => {
     const r = rig(['swop:low']);
     r.tutor.start();
-    expect(r.view().text).toMatch(/Lesson 1 of 1: Swop! \(Lows\)/);
+    expect(r.view().text).toBe('Swop! (Lows) The bass swap. Hand the bass line from one track to the other in one move.');
     // The intro holds for two bars before the first instruction.
     const intro = r.until((v) => /fader all the way down/.test(v.text));
     expect(intro).toBeGreaterThanOrEqual(4 - 0.1);
@@ -156,7 +158,9 @@ describe('tutor lesson', () => {
     r.state.B.eq.low = 0;
     r.state.B.volume = 1;
     r.until((v) => v.tone === 'fix', 20);
-    expect(r.view().text).toMatch(/Rank!/);
+    expect(r.view().text).toMatch(/Rank!.*Both tracks start again from the top\./);
+    // The app restarts both tracks: deck A plays from the top, B waits silent.
+    expect(r.retries).toEqual(['A']);
     // The DJ pulls B back out; the coach goes again.
     r.state.B.volume = 0;
     r.state.B.eq.low = -1;
@@ -181,6 +185,7 @@ describe('tutor lesson', () => {
     r.tutor.note({ t: r.now(), deck: 'B', type: 'sync' });
     expect(r.view().tone).toBe('fix');
     expect(r.view().text).toMatch(/No Sync/);
+    expect(r.retries).toEqual(['A']);
   });
 
   it('skips a lesson unscored and resumes where it stopped', () => {

@@ -73,6 +73,8 @@ export function createApp(root: HTMLElement): void {
   const tutor = createTutor({
     onChange: (view) => tutorial.render(view),
     onMood: (mood) => coach?.setMood(mood),
+    // A failed try starts both tracks again from the top, so every retry begins from the same setup.
+    onRetry: (out) => restartForRetry(out),
     storage: (() => {
       try {
         return localStorage;
@@ -475,6 +477,17 @@ export function createApp(root: HTMLElement): void {
   // The Genres card's chips and 'Key fits' compare with the other deck too.
   deckA.onChange(() => genres?.refresh());
   deckB.onChange(() => genres?.refresh());
+  /** The tutorial's fresh start: `out` plays from the top with its fader up, the other waits at its start, silent. */
+  function restartForRetry(out: 'A' | 'B') {
+    const incoming = out === 'A' ? 'B' : 'A';
+    players[incoming].pause();
+    players[incoming].seek(0);
+    players[out].seek(0);
+    if (players[out].state !== 'playing') players[out].play();
+    mixerPanel.channels[out].reset(0.8);
+    mixerPanel.channels[incoming].reset(0);
+    mixerPanel.crossfader.setValue(0);
+  }
   const mixerPanel = createMixerPanel({ mixer, onActivate: (id) => shortcuts.activate(id) });
 
   const sheet = createShortcutSheet({ rows: genres ? SHORTCUTS : SHORTCUTS.filter((r) => !r.keys.includes('G')) });
