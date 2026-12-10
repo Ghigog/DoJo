@@ -32,6 +32,8 @@ export interface ChannelHandle {
   nudgeVolume(direction: -1 | 1): void;
   /** Puts every band back to Flat and the volume fader at `volume`, quietly (the tutorial's fresh start). */
   reset(volume: number): void;
+  /** Every EQ band back to flat, silently (no blip); the fader stays. */
+  resetEqs(): void;
 }
 
 export interface MixerPanel {
@@ -144,6 +146,12 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
         volume.setValue(volume.getValue() + direction * VOLUME_KEY_STEP);
         channel.setVolume(volume.getValue());
         flash(volume, timers);
+      },
+      resetEqs() {
+        for (const { band } of BANDS) {
+          eq[band].setValue(0);
+          channel.setEq(band, 0);
+        }
       },
       reset(value) {
         for (const { band } of BANDS) {

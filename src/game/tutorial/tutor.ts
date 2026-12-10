@@ -82,6 +82,11 @@ export interface TutorOptions {
   onRetry?: (out: DeckId) => void;
   /** A step with an `act` opened unmet: the app does it (detunes deck `deck`), once per try. */
   onAct?: (act: StepAct, deck: DeckId) => void;
+  /**
+   * The next lesson opens after a landed or skipped one, with the music still going: the app puts the knobs
+   * the last lesson moved back to their start (EQs flat, FX off) so the new lesson begins clean.
+   */
+  onNextLesson?: () => void;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   lessons?: readonly Lesson[];
 }
@@ -108,7 +113,7 @@ export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
 }
 
 export function createTutor({
-  onChange = () => {}, onMood = () => {}, onRetry = () => {}, onAct = () => {}, storage, lessons = LESSONS,
+  onChange = () => {}, onMood = () => {}, onRetry = () => {}, onAct = () => {}, onNextLesson = () => {}, storage, lessons = LESSONS,
 }: TutorOptions = {}) {
   const saved = load();
   let index = Math.min(saved.lesson, lessons.length);
@@ -538,7 +543,10 @@ export function createTutor({
       if (!card || phase === 'off') return;
       card = null;
       if (phase === 'failed') startLesson(true);
-      else if (phase === 'between') startLesson(false);
+      else if (phase === 'between') {
+        startLesson(false);
+        if (lesson()) onNextLesson();
+      }
       else if (phase === 'breathe' && last) advance(last);
       emit();
     },
@@ -552,6 +560,7 @@ export function createTutor({
         save();
       }
       startLesson(false);
+      if (lesson()) onNextLesson();
       emit();
     },
     /** Starts the current lesson again from its intro, as new (the app puts the decks back at the top). */
