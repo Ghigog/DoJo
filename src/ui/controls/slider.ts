@@ -69,7 +69,7 @@ export function createSlider(options: SliderOptions): RangeControl {
     input.addEventListener(type, () => el.classList.remove('is-dragging'));
   }
 
-  onWheelNotches(el, options, () => input.disabled, (delta) => {
+  onWheelNotches(el, { ...options, horizontal: orientation === 'horizontal' }, () => input.disabled, (delta) => {
     const before = Number(input.value);
     set(before + delta);
     if (Number(input.value) !== before) options.onInput(Number(input.value));

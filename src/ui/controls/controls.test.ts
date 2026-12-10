@@ -192,6 +192,17 @@ describe('wheel', () => {
     }
   });
 
+  it('moves a horizontal slider right on a sideways swipe right, not a vertical one', () => {
+    const horizontal = createSlider({ ...opts(), orientation: 'horizontal' });
+    wheel(horizontal.el, 0, { deltaX: 40 });
+    expect(horizontal.getValue()).toBe(0.1);
+    wheel(horizontal.el, 0, { deltaX: -80 });
+    expect(horizontal.getValue()).toBe(-0.1);
+    const vertical = createSlider({ ...opts(), orientation: 'vertical' });
+    wheel(vertical.el, 0, { deltaX: 40 });
+    expect(vertical.getValue()).toBe(0);
+  });
+
   it('knob arrow keys move by wheelStep', () => {
     const knob = createKnob(opts());
     key(knob.el, 'ArrowUp');
