@@ -113,6 +113,7 @@
 }
 
 .dojo-tutorial-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.dojo-tutorial-foot-actions { display: flex; gap: var(--space-2); margin-left: auto; }
 .dojo-tutorial-stars { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .dojo-tutorial-star {
   width: 12px;
