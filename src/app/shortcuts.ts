@@ -104,8 +104,8 @@ export function resolveShortcut(e: KeyEventLike, arrowsToSliders = true): Shortc
   if (target?.closest('input:not([type=range]), textarea, select, [contenteditable]:not([contenteditable=false])')) {
     return null;
   }
-  // The shortcut sheet, the crate and the genre browser handle their own keys.
-  if (target?.closest('.dojo-shortcuts, .dojo-crate, .dojo-genres')) return null;
+  // The shortcut sheet, the crate, the genre browser and the tutorial's card handle their own keys.
+  if (target?.closest('.dojo-shortcuts, .dojo-crate, .dojo-genres, .dojo-tutorial-modal')) return null;
   // The tempo slider never takes the arrows: they pick the deck and its volume instead.
   if (
     arrowsToSliders && ARROWS.has(e.key) &&

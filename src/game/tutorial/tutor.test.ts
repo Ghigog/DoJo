@@ -19,8 +19,12 @@ function memoryStorage() {
   return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), data };
 }
 
-/** The real engine and a tutor, driven through time like the app's sampler. */
+/**
+ * The real engine and a tutor, driven through time like the app's sampler. The DJ presses OK on the coach's
+ * cards a tick after they show (fail cards too, unless `r.ok.fail` is false), as `r.ok.on = false` turns off.
+ */
 function rig(lessonKeys: string[], storage = memoryStorage()) {
+  const ok = { on: true, fail: false };
   const views: TutorView[] = [];
   const retries: string[] = [];
   const tutor = createTutor({
@@ -47,6 +51,8 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     const end = t + seconds;
     const start = t;
     while (t < end - 1e-9) {
+      const card = tutor.view().card;
+      if (ok.on && card && (card.kind !== 'fail' || ok.fail)) tutor.dismiss();
       t += STEP;
       state.A.position += state.A.playing ? STEP : 0;
       state.B.position += state.B.playing ? STEP : 0;
@@ -64,7 +70,7 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     if (!match(view())) throw new Error(`Timed out at: ${view().text}`);
     return t - start;
   };
-  return { tutor, engine, state, run, view, views, until, now: () => t, storage, retries };
+  return { tutor, engine, state, run, view, views, until, now: () => t, storage, retries, ok };
 }
 
 describe('tutor gate', () => {
@@ -98,13 +104,21 @@ describe('tutor gate', () => {
 });
 
 describe('tutor lesson', () => {
-  it('walks a bass swap step by step, lets the music breathe, and scores it', () => {
+  it('walks a bass swap step by step, waits for OK on what must be read, and scores it', () => {
     const r = rig(['swop:low']);
+    r.ok.on = false;
     r.tutor.start();
     expect(r.view().text).toBe('Swop! (Lows) The bass swap. Hand the bass line from one track to the other in one move.');
-    // The intro holds for two bars before the first instruction.
-    const intro = r.until((v) => /fader all the way down/.test(v.text));
-    expect(intro).toBeGreaterThanOrEqual(4 - 0.1);
+    expect(r.view().card).toEqual({
+      kind: 'intro', title: 'Swop! (Lows)', term: 'Lesson 1 of 1',
+      text: 'The bass swap. Hand the bass line from one track to the other in one move.',
+    });
+    // The intro waits for OK, however long it takes.
+    r.run(30);
+    expect(r.view().step).toBe(0);
+    r.tutor.dismiss();
+    r.ok.on = true;
+    r.until((v) => /fader all the way down/.test(v.text), 0.2);
 
     r.state.B.volume = 0;
     r.until((v) => /Press play on deck B/.test(v.text));
@@ -114,12 +128,15 @@ describe('tutor lesson', () => {
     r.until((v) => /line the beats up/.test(v.text));
     expect(r.view().hint).toMatch(/Deck B is a long way ahead/);
     r.state.B.position = r.state.A.position;
+    r.ok.on = false;
     r.until((v) => v.tone === 'praise');
-    expect(r.view().text).toMatch(/Locked in/);
-    // A bar of music before the next instruction.
-    const breathe = r.until((v) => /Low all the way down/.test(v.text));
-    expect(breathe).toBeGreaterThan(1.9);
-    expect(breathe).toBeLessThan(2.2);
+    expect(r.view().card).toMatchObject({ kind: 'praise', title: 'Nice!', text: 'Locked in. Have a listen.' });
+    // The praise stays until OK, then the next instruction.
+    r.run(10);
+    expect(r.view().card?.kind).toBe('praise');
+    r.tutor.dismiss();
+    expect(r.view().text).toMatch(/Low all the way down/);
+    r.ok.on = true;
 
     r.state.B.eq.low = -1;
     r.until((v) => /Bring deck B's fader up/.test(v.text));
@@ -135,6 +152,7 @@ describe('tutor lesson', () => {
     r.state.A.volume = 0;
     r.until((v) => v.tone === 'result');
     expect(r.view().text).toMatch(/★★☆ Swop! \(Lows\) landed\. First try\./);
+    expect(r.view().card).toMatchObject({ kind: 'result', title: '★★☆', term: 'Swop! (Lows) landed' });
     expect(r.view().stars).toEqual([2]);
     r.until((v) => v.tone === 'done');
     expect(JSON.parse(r.storage.data.get(STORAGE_KEY)!).results['swop:low'].stars).toBe(2);
@@ -158,9 +176,14 @@ describe('tutor lesson', () => {
     r.state.B.eq.low = 0;
     r.state.B.volume = 1;
     r.until((v) => v.tone === 'fix', 20);
-    expect(r.view().text).toMatch(/Rank!.*Both tracks start again from the top\./);
+    expect(r.view().card).toEqual({ kind: 'fail', nasty: 'rank', title: 'Rank!', term: 'Mud', text: expect.stringMatching(/Swop them/) });
     // The app restarts both tracks: deck A plays from the top, B waits silent.
     expect(r.retries).toEqual(['A']);
+    // The card waits for OK, however long the DJ takes to read it.
+    r.run(30);
+    expect(r.view().card?.title).toBe('Rank!');
+    r.tutor.dismiss();
+    expect(r.view().card).toBeNull();
     // The DJ pulls B back out; the coach goes again.
     r.state.B.volume = 0;
     r.state.B.eq.low = -1;
@@ -185,6 +208,7 @@ describe('tutor lesson', () => {
     r.tutor.note({ t: r.now(), deck: 'B', type: 'sync' });
     expect(r.view().tone).toBe('fix');
     expect(r.view().text).toMatch(/No Sync/);
+    expect(r.view().card).toMatchObject({ nasty: 'minging', term: 'Sync pressed' });
     expect(r.retries).toEqual(['A']);
   });
 
@@ -275,6 +299,23 @@ describe('tutor going back a step', () => {
     r.until((v) => v.stepId === 'kill-in-low');
     expect(r.view().text).toMatch(/^Turn deck B's Low/);
     expect(r.view().tone).toBe('say');
+  });
+
+  it('takes the praise card away when a step comes undone under it', () => {
+    const r = rig(['swop:low']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.until((v) => /Press play on deck B/.test(v.text));
+    r.ok.on = false;
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position + 0.15;
+    r.until((v) => /line the beats up/.test(v.text));
+    r.state.B.position = r.state.A.position;
+    r.until((v) => v.card?.kind === 'praise');
+    r.state.B.playing = false;
+    r.run(0.1);
+    expect(r.view().card).toBeNull();
+    expect(r.view().stepId).toBe('play-in');
   });
 
   it('goes back to the fader when it comes up before deck B plays', () => {

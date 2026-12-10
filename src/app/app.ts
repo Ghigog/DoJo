@@ -69,6 +69,7 @@ export function createApp(root: HTMLElement): void {
     onStop: () => tutor.stop(),
     onSkip: () => tutor.skip(),
     onRestart: () => tutor.restart(),
+    onDismiss: () => tutor.dismiss(),
     onReset: () => {
       // The coach first, so the quiet decks read as a fresh start, not a bail.
       tutor.reset();
@@ -586,5 +587,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el, ...(genres ? [genres.el] : []));
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.card);
 }

@@ -171,3 +171,77 @@
     line-height: 1.1;
   }
 }
+
+/* The coach's card: anything that needs reading (intro, praise, result, a failed try) waits for OK. */
+.dojo-tutorial-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-ink-faint);
+}
+.dojo-tutorial-modal[hidden] { display: none; }
+.dojo-tutorial-card-box {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  width: min(100%, 400px);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-ink);
+  text-align: center;
+  transform: rotate(-1deg);
+  animation: dojo-tutorial-card-in var(--motion-slow) var(--ease-bounce) both;
+}
+.dojo-tutorial-card-box[data-kind='fail'] { box-shadow: 8px 8px 0 var(--color-bad); }
+.dojo-tutorial-card-box[data-kind='praise'],
+.dojo-tutorial-card-box[data-kind='result'] { box-shadow: 8px 8px 0 var(--color-good); }
+.dojo-tutorial-card-icon { display: flex; transform: rotate(-4deg); }
+.dojo-tutorial-card-icon:empty { display: none; }
+.dojo-tutorial-card-icon .dojo-trick-icon { width: clamp(72px, 14dvh, 112px); height: clamp(72px, 14dvh, 112px); object-fit: contain; }
+.dojo-tutorial-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+  font-size: var(--text-7);
+  line-height: var(--line-heading);
+  text-transform: uppercase;
+}
+.dojo-tutorial-card-box[data-kind='fail'] .dojo-tutorial-card-title { color: var(--color-bad); }
+.dojo-tutorial-card-text[hidden],
+.dojo-tutorial-card-note[hidden] { display: none; }
+.dojo-tutorial-card-term {
+  font: 700 var(--text-2) / 1.2 var(--font-mono);
+  color: var(--color-ink-soft);
+  text-transform: uppercase;
+}
+.dojo-tutorial-card-text { margin: 0; font-size: var(--text-4); font-weight: 600; line-height: var(--line-body); }
+.dojo-tutorial-card-note { margin: 0; font: 700 var(--text-2) / var(--line-body) var(--font-mono); color: var(--color-ink-soft); }
+.dojo-tutorial-card-ok {
+  min-width: 120px;
+  min-height: 44px;
+  margin-top: var(--space-2);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-ink);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-on-ink);
+  font: 900 var(--text-4) / 1 var(--font-body);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.dojo-tutorial-card-ok:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--color-ink); }
+.dojo-tutorial-card-ok:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+@keyframes dojo-tutorial-card-in {
+  from { opacity: 0; transform: scale(0.8) rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-tutorial-card-box { animation: none; }
+}

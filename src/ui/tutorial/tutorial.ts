@@ -8,6 +8,8 @@ export interface TutorialOptions {
   onStop: () => void;
   onSkip: () => void;
   onRestart: () => void;
+  /** OK on the coach's card (intro, praise, result or a failed try). */
+  onDismiss: () => void;
   /** Starts the lesson again with both tracks back at the top and every control back where it started. */
   onReset: () => void;
 }
@@ -32,7 +34,7 @@ export function countdownText(beats: number | null): string {
  * instruction at a time, the coach's live read underneath, a count-in to the phrase when it matters, and a
  * star per lesson. Fed by `render(view)`; it never touches the music.
  */
-export function createTutorial({ onStart, onStop, onSkip, onRestart, onReset }: TutorialOptions) {
+export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, onReset }: TutorialOptions) {
   const button = el('button', 'dojo-tutorial-toggle', 'Teach me');
   button.type = 'button';
   button.title = 'The coach walks you through every trick';
@@ -83,12 +85,67 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onReset }: 
   foot.append(stars, again);
   bubble.append(head, text, countdown, hint, foot);
 
+  // Anything the coach needs read: a modal card with a sticker (the nasty on a fail, else the lesson's trick),
+  // the message and an OK. Nothing moves on until it's pressed.
+  const cardEl = el('div', 'dojo-tutorial-modal');
+  cardEl.hidden = true;
+  const cardBox = el('section', 'dojo-tutorial-card-box');
+  cardBox.setAttribute('role', 'alertdialog');
+  cardBox.setAttribute('aria-modal', 'true');
+  cardBox.setAttribute('aria-labelledby', 'dojo-tutorial-card-title');
+  cardBox.setAttribute('aria-describedby', 'dojo-tutorial-card-text');
+  const cardIcon = el('div', 'dojo-tutorial-card-icon');
+  const cardTitle = el('h2', 'dojo-tutorial-card-title');
+  cardTitle.id = 'dojo-tutorial-card-title';
+  const cardTerm = el('div', 'dojo-tutorial-card-term');
+  const cardText = el('p', 'dojo-tutorial-card-text');
+  cardText.id = 'dojo-tutorial-card-text';
+  const cardNote = el('p', 'dojo-tutorial-card-note', 'Both tracks start again from the top.');
+  const ok = el('button', 'dojo-tutorial-card-ok', 'OK');
+  ok.type = 'button';
+  ok.addEventListener('click', () => onDismiss());
+  cardEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onDismiss();
+    }
+  });
+  cardBox.append(cardIcon, cardTitle, cardTerm, cardText, cardNote, ok);
+  cardEl.append(cardBox);
+  let cardKey = '';
+  let returnTo: HTMLElement | null = null;
+
+  function renderCard(f: TutorView['card'], trick: TutorView['trick']) {
+    const key = f ? JSON.stringify([f, trick]) : '';
+    if (key === cardKey) return;
+    const wasOpen = cardKey !== '';
+    cardKey = key;
+    cardEl.hidden = !f;
+    if (!f) {
+      if (wasOpen && cardEl.contains(document.activeElement)) returnTo?.focus();
+      returnTo = null;
+      return;
+    }
+    const band = LESSONS.find((l) => l.trick === trick)?.band;
+    const sticker = f.kind === 'fail' ? f.nasty ?? 'naff' : trick;
+    cardIcon.innerHTML = sticker ? trickIcon(sticker, band).join('') : '';
+    cardBox.dataset.kind = f.kind;
+    cardNote.hidden = f.kind !== 'fail';
+    cardText.hidden = !f.text;
+    cardTitle.textContent = f.title;
+    cardTerm.textContent = f.term;
+    cardText.textContent = f.text;
+    if (!wasOpen) returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ok.focus({ preventScroll: true });
+  }
+
   let lastIcon = '';
 
   function render(v: TutorView) {
     on = v.on;
     button.setAttribute('aria-pressed', String(v.on));
     bubble.hidden = !v.on;
+    renderCard(v.on ? v.card : null, v.trick);
     if (!v.on) return;
     bubble.dataset.tone = v.tone;
     const lesson = LESSONS.find((l) => l.trick === v.trick);
@@ -120,7 +177,7 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onReset }: 
     );
   }
 
-  return { button, bubble, render };
+  return { button, bubble, card: cardEl, render };
 }
 
 export type Tutorial = ReturnType<typeof createTutorial>;

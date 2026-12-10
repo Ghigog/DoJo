@@ -1,4 +1,4 @@
-import { BAILS, MODS, type ModId, type TrickId } from '../tricks/catalog';
+import { BAILS, MODS, type BailId, type ModId, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
   audible, beatSeconds, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
@@ -8,7 +8,7 @@ import { beatsToPhrase, LESSONS, lessonTitle, type Ctx, type Lesson, type Measur
 /**
  * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
  * the music. It reads the same snapshots and engine events as the scoring HUD, says one instruction at a
- * time, waits for it to be met, and lets the music breathe (a bar or two) before the next. A try ends when
+ * time, waits for it to be met, and praises the big steps on a card the DJ dismisses with OK. A try ends when
  * the engine lands or bails the line; the coach scores the lesson (stars) or says what to fix and goes again.
  */
 
@@ -21,6 +21,21 @@ export interface LessonResult {
   mods: ModId[];
   /** 0 to 3: landed, +1 first try, +1 with a modifier (Peng!, Mint!, Banging!). */
   stars: number;
+}
+
+/**
+ * Anything the coach says that used to time out: a lesson's intro, praise after a step, a lesson's result and,
+ * above all, why a try failed. It waits on a card until the DJ presses OK, so there is time to read it.
+ */
+export interface TutorCard {
+  kind: 'intro' | 'praise' | 'result' | 'fail';
+  /** The nasty on a fail card: the bail's own sticker, or the one closest to the miss. */
+  nasty?: BailId;
+  /** "Rank!", the lesson's name, "Nice!" or the stars. */
+  title: string;
+  /** Small print under the title: "Mud", "No Swop! (Lows)", "Lesson 3 of 11". */
+  term: string;
+  text: string;
 }
 
 export interface TutorView {
@@ -43,6 +58,8 @@ export interface TutorView {
   steps: number;
   /** Stars per lesson, or null where not done yet. */
   stars: (number | null)[];
+  /** The card waiting for OK, or null. */
+  card: TutorCard | null;
 }
 
 export type TutorMood = 'cheer' | 'celebrate' | 'hmm';
@@ -60,14 +77,10 @@ export interface TutorOptions {
   lessons?: readonly Lesson[];
 }
 
-/** Bars the coach waits on a lesson's intro, after a landed lesson, and after a bail, before going on. */
-export const INTRO_BARS = 2;
-export const RESULT_BARS = 2;
-export const FIX_BARS = 2;
 const DEFAULT_BEAT = 0.5;
 export const STORAGE_KEY = 'dojo.tutorial.v1';
 
-type Phase = 'off' | 'intro' | 'step' | 'breathe' | 'between' | 'done';
+type Phase = 'off' | 'intro' | 'step' | 'breathe' | 'between' | 'failed' | 'done';
 
 export function starsFor(landed: boolean, tries: number, mods: readonly ModId[]): number {
   if (!landed) return 0;
@@ -97,11 +110,7 @@ export function createTutor({
   let lineOpen = false;
   let text = '';
   let tone: Tone = 'say';
-  let until = 0;
-  /** When the intro may end; null until the first snapshot after it starts. */
-  let introMin: number | null = null;
-  let after: 'next' | 'retry' = 'next';
-  let introBars = 0;
+  let card: TutorCard | null = null;
 
   // The try in progress.
   let out: DeckId = 'A';
@@ -141,7 +150,6 @@ export function createTutor({
 
   const lesson = (): Lesson | null => lessons[index] ?? null;
   const beatNow = (s: Snapshot) => beatSeconds(s.decks[out]) ?? beatSeconds(s.decks[other(out)]) ?? DEFAULT_BEAT;
-  const bars = (s: Snapshot, n: number) => n * 4 * beatNow(s);
 
   function ctx(s: Snapshot): Ctx {
     const incoming = other(out);
@@ -152,6 +160,7 @@ export function createTutor({
   }
 
   function startLesson(again: boolean) {
+    card = null;
     phase = lesson() ? 'intro' : 'done';
     if (phase === 'done') {
       text = doneText();
@@ -164,12 +173,11 @@ export function createTutor({
       tries = 0;
       text = `${lessonTitle(l)} ${l.intro}`;
       tone = 'say';
+      card = { kind: 'intro', title: lessonTitle(l), term: `Lesson ${index + 1} of ${lessons.length}`, text: l.intro };
     } else {
       text = `Let's go again: ${lessonTitle(l)}.`;
       tone = 'say';
     }
-    introBars = again ? 0 : INTRO_BARS;
-    introMin = null;
   }
 
   function beginTry(s: Snapshot) {
@@ -190,6 +198,7 @@ export function createTutor({
 
   function enterStep() {
     phase = 'step';
+    card = null; // a rewind during the praise takes its card away
     metSinceEntry = true;
     holdSince = null;
     const step = lesson()!.steps[stepIndex];
@@ -197,15 +206,8 @@ export function createTutor({
     text = last ? step.say(ctx(last)) : '';
   }
 
-  function between(s: Snapshot, message: string, t: Tone, next: 'next' | 'retry', barsToWait: number) {
-    phase = 'between';
-    text = message;
-    tone = t;
-    after = next;
-    until = s.t + bars(s, barsToWait);
-  }
 
-  function finishLesson(s: Snapshot, landed: boolean, skipped = false) {
+  function finishLesson(landed: boolean, skipped = false) {
     const l = lesson()!;
     const stars = starsFor(landed, tries, mods);
     const prev = results[l.key];
@@ -216,17 +218,26 @@ export function createTutor({
     const modNames = mods.map((m) => MODS[m].name).join(' ');
     const firstTry = tries <= 1 ? ' First try.' : '';
     const star = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-    between(s, `${star} ${lessonTitle(l)} landed.${firstTry}${modNames ? ` With ${modNames}` : ''}`, 'result', 'next', RESULT_BARS);
+    phase = 'between';
+    tone = 'result';
+    text = `${star} ${lessonTitle(l)} landed.${firstTry}${modNames ? ` With ${modNames}` : ''}`;
+    card = {
+      kind: 'result', title: star, term: `${lessonTitle(l)} landed`,
+      text: `${firstTry.trim() || 'Landed.'}${modNames ? ` With ${modNames}` : ''}`,
+    };
   }
 
-  function missTry(s: Snapshot, message: string) {
+  function missTry(nasty: BailId, term: string, message: string) {
     onMood('hmm');
-    failTry(s, message);
+    failTry({ nasty, title: BAILS[nasty].name, term, text: message });
   }
 
-  /** Says what to fix over a fresh start of both tracks, then goes again. */
-  function failTry(s: Snapshot, message: string) {
-    between(s, `${message} Both tracks start again from the top.`, 'fix', 'retry', FIX_BARS);
+  /** Shows what to fix on a card over a fresh start of both tracks; the coach goes again once it's dismissed. */
+  function failTry(f: Omit<TutorCard, 'kind'>) {
+    phase = 'failed';
+    card = { kind: 'fail', ...f };
+    text = `${f.title} ${f.text}`;
+    tone = 'fix';
     onRetry(out);
   }
 
@@ -264,18 +275,21 @@ export function createTutor({
         lineOpen = false;
         if (!running() || !s) break;
         got.add('landed');
-        if (got.has(lesson()!.key)) finishLesson(s, true);
-        else missTry(s, `Landed, but no ${lessonTitle(lesson()!)}. ${lesson()!.miss?.(measure(s)) ?? ''}`.trim());
+        if (got.has(lesson()!.key)) finishLesson(true);
+        else {
+          const title = lessonTitle(lesson()!);
+          missTry('naff', `No ${title}`, `Landed, but no ${title}. ${lesson()!.miss?.(measure(s)) ?? ''}`.trim());
+        }
         break;
       case 'bail':
         lineOpen = false;
         if (!running() || !s) break;
-        failTry(s, `${BAILS[e.id].name} ${BAILS[e.id].tip}`);
+        failTry({ nasty: e.id, title: BAILS[e.id].name, term: BAILS[e.id].term, text: BAILS[e.id].tip });
         break;
       case 'cancel':
         lineOpen = false;
         if (!running() || !s) break;
-        missTry(s, 'The new track went quiet again before the old one left.');
+        missTry('naff', 'Pulled out', 'The new track went quiet again before the old one left.');
         break;
     }
     emit();
@@ -285,7 +299,7 @@ export function createTutor({
   function note(e: ControlEvent) {
     if (e.type !== 'sync' || !running()) return;
     synced = true;
-    if (lesson()?.noSync && last) missTry(last, 'No Sync in this one: your ears do the matching.');
+    if (lesson()?.noSync) missTry('minging', 'Sync pressed', 'No Sync in this one: your ears do the matching.');
     emit();
   }
 
@@ -296,17 +310,8 @@ export function createTutor({
 
     if (running()) track(s, prev);
 
-    if (phase === 'intro') {
-      introMin ??= s.t + bars(s, introBars);
-      if (s.t >= introMin && !gateText(s, lineOpen)) beginTry(s);
-    } else if (phase === 'between') {
-      if (s.t >= until) {
-        if (after === 'next') startLesson(false);
-        else startLesson(true);
-      }
-    } else if (phase === 'breathe') {
-      if (s.t >= until) advance(s);
-    }
+    // The intro, the praise and the result wait on their card's OK.
+    if (phase === 'intro' && !card && !gateText(s, lineOpen)) beginTry(s);
     if (running() && rewind(s)) return emit();
     if (phase === 'step') check(s);
     emit();
@@ -325,6 +330,7 @@ export function createTutor({
     const c = ctx(s);
     if (!c.o.playing) {
       phase = 'step';
+      card = null;
       metSinceEntry = true;
       holdSince = null;
       text = `Deck ${out} stopped. Press play on deck ${out} to carry on.`;
@@ -389,7 +395,7 @@ export function createTutor({
         phase = 'breathe';
         text = step.praise ?? 'Nice.';
         tone = 'praise';
-        until = s.t + bars(s, step.breathe);
+        card = { kind: 'praise', title: 'Nice!', term: lessonTitle(l), text };
         return;
       }
       advance(s);
@@ -428,6 +434,7 @@ export function createTutor({
       step: phase === 'intro' ? 0 : stepIndex + 1,
       steps: l ? l.steps.length : 0,
       stars: lessons.map((x) => results[x.key]?.stars ?? null),
+      card: phase === 'off' ? null : card,
     };
   }
 
@@ -455,10 +462,19 @@ export function createTutor({
       phase = 'off';
       emit();
     },
+    /** OK on the coach's card: after a fail it goes again, after the result the next lesson, else on. */
+    dismiss() {
+      if (!card || phase === 'off') return;
+      card = null;
+      if (phase === 'failed') startLesson(true);
+      else if (phase === 'between') startLesson(false);
+      else if (phase === 'breathe' && last) advance(last);
+      emit();
+    },
     /** Skips the current lesson, unscored. */
     skip() {
       if (phase === 'off' || phase === 'done' || !lesson()) return;
-      if (last) finishLesson(last, false, true);
+      if (last) finishLesson(false, true);
       else {
         index += 1;
         save();
