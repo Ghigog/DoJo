@@ -278,7 +278,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const towardIn = L.in === 'B' ? 1 : -1;
       const xf = (s.crossfader - before.crossfader) * towardIn >= 1.6;
       const vol = inc.volume - before.decks[L.in].volume >= 0.8 || before.decks[L.out].volume - out.volume >= 0.8;
-      const beats = beatAt(out);
+      // Timed at the swap: the first moment in the move when the incoming deck is louder than the outgoing one.
+      const swap = history.find((h) => h.t >= before.t && faderGain(h, L.in) > faderGain(h, L.out)) ?? s;
+      const beats = beatAt(swap.decks[L.out]);
       if ((xf || vol) && beats !== null && offBeat(beats) <= ON_BEAT) {
         L.lastKat = s.t;
         award(s, 'kat', undefined, modsFor(s, 'kat', L.out));

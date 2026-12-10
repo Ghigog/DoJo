@@ -46,15 +46,17 @@ function rig() {
 }
 
 describe('trick engine', () => {
-  it.skip('scores The Blend: Raida! plus a high Swop!, and lands the line', () => {
+  it('scores The Blend: Raida! plus a high Swop!, and lands the line', () => {
     const r = rig();
     r.run(4);
-    // B comes in on the beat grid with its highs down, crossfader still on A's side but cracked open.
-    r.state.B = deck({ playing: true, position: 0, eq: { low: 0, mid: 0, high: -1 } });
+    // B comes in on the beat grid with its lows and highs down, crossfader still on A's side but cracked open.
+    r.state.B = deck({ playing: true, position: 0, eq: { low: -1, mid: 0, high: -1 } });
     r.state.crossfader = -0.6;
     r.run(8, (p) => (r.state.crossfader = -0.6 + 0.8 * p)); // 16 beats of fade to +0.2
-    r.state.A.eq.high = -1; // swap the highs in one move
+    r.state.A.eq.high = -1; // swap the highs and lows in one move
     r.state.B.eq.high = 0;
+    r.state.A.eq.low = -1;
+    r.state.B.eq.low = 0;
     r.run(8, (p) => (r.state.crossfader = 0.2 + 0.8 * p)); // and on to B
     r.run(4);
     expect(r.names()).toEqual(expect.arrayContaining(['raida', 'swop:high', 'combo:the-blend']));
@@ -72,15 +74,26 @@ describe('trick engine', () => {
     expect(r.events.some((e) => e.type === 'bail' && e.id === 'rank')).toBe(true);
   });
 
-  it.skip('scores Kat! for a crossfader slam on the beat', () => {
+  it('scores Kat! for a crossfader slam on the beat', () => {
     const r = rig();
     r.run(2);
     r.state.B = deck({ playing: true, position: 0.0 });
     r.state.crossfader = -0.95;
-    r.run(1.98); // just before a beat
+    r.run(1.9); // just before a beat: the swap lands on it
     r.run(0.1, (p) => (r.state.crossfader = -0.95 + 1.95 * p));
     r.run(3);
     expect(r.names()).toContain('kat');
+  });
+
+  it('gives no Kat! for a slam between beats', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.0 });
+    r.state.crossfader = -0.95;
+    r.run(1.6); // the swap lands a quarter beat off
+    r.run(0.1, (p) => (r.state.crossfader = -0.95 + 1.95 * p));
+    r.run(3);
+    expect(r.names()).not.toContain('kat');
   });
 
   it('scores Drop! when the next track starts from its cue on a beat with its fader open', () => {
@@ -96,16 +109,16 @@ describe('trick engine', () => {
     expect(r.names()).toContain('drop');
   });
 
-  it.skip('keeps the counting free of key presses: Chop! from the knob value alone', () => {
+  it('keeps the counting free of key presses: Chop! from the knob value alone', () => {
     const r = rig();
     r.run(2);
     r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
-    r.run(0.5);
-    // Kill A's lows on four beats in a row (beats fall every 0.5 s).
+    r.run(0.6);
+    // Kill A's lows on four beats in a row (beats fall every 0.5 s; each kill lands just after one).
     for (let i = 0; i < 4; i++) {
-      r.run(0.45, () => (r.state.A.eq.low = 0));
-      r.run(0.05, () => (r.state.A.eq.low = -1));
+      r.run(0.4, () => (r.state.A.eq.low = 0));
+      r.run(0.1, () => (r.state.A.eq.low = -1));
     }
     r.run(0.2);
     expect(r.names()).toContain('chop:low');
