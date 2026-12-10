@@ -3,7 +3,7 @@ import { BANDS, type Band, type BailId, type ComboId, type ModId, type TrickId }
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, tierFor, type LineEntry, type Tier } from './scoring';
 import {
   audible, beatAt, beatSeconds, faderGain, KILLED, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
-  tempoGap, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
+  tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 
 export type TrickEvent =
@@ -293,7 +293,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const down = decks[L.out].downAt[band];
       if (down === null || down < L.start || line.awarded.has(`wosha:${band}`)) continue;
       const from = lastUpBefore(L.out, band, down);
-      if (from === null || down - from < 8 * beat) continue;
+      if (from === null || down - from < WASH_BEATS * beat) continue;
       if (steady(L.out, band, from, down, beat)) once(s, `wosha:${band}`, 'wosha', band);
     }
 
@@ -377,15 +377,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return null;
   }
 
-  /** No drop bigger than 0.3 within any one beat between `from` and `to`. */
+  /** No drop bigger than WASH_JUMP within any one beat between `from` and `to`. */
   function steady(id: DeckId, band: Band, from: number, to: number, beat: number): boolean {
-    const span = history.filter((h) => h.t >= from && h.t <= to);
-    let j = 0;
-    for (let i = 0; i < span.length; i++) {
-      while (j < span.length - 1 && span[j].t < span[i].t + beat) j++;
-      if (span[i].decks[id].eq[band] - span[j].decks[id].eq[band] > 0.3) return false;
-    }
-    return true;
+    const span = history.filter((h) => h.t >= from && h.t <= to).map((h) => ({ t: h.t, v: h.decks[id].eq[band] }));
+    return biggestDrop(span, beat) <= WASH_JUMP;
   }
 
   function bails(s: Snapshot) {

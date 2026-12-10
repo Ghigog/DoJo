@@ -52,6 +52,13 @@ describe('tutorial card', () => {
     expect((t.card.querySelector('.dojo-tutorial-card-note') as HTMLElement).hidden).toBe(true);
   });
 
+  it('shows the landed trick on a result, not the next lesson\'s', () => {
+    const { t } = setup();
+    t.render(view({ trick: 'marsta', card: { kind: 'result', trick: 'wosha', title: '★★☆', term: 'Wosha! (Highs) landed', text: 'First try.' } }));
+    expect(t.card.querySelector('img[data-icon="wosha"]')).not.toBeNull();
+    expect(t.card.querySelector('img[data-icon="marsta"]')).toBeNull();
+  });
+
   it('hides when the lessons stop', () => {
     const { t } = setup();
     t.render(view({ card: { kind: 'fail', nasty: 'naff', title: 'Naff!', term: 'Pulled out', text: 'Went quiet.' } }));

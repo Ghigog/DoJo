@@ -18,7 +18,7 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-type Kit = { st: { crossfader: number }; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+type Kit = { st: { crossfader: number }; o: DeckSnap; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
 
 /** Plays a lesson through. With `scripts`, those steps are played that way, and the first miss is returned. */
 function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
@@ -84,7 +84,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     }
     done.add(id);
     if (scripts[id]) {
-      scripts[id]({ st, run, waitBeat, tick });
+      scripts[id]({ st, o, hint: () => tutor.view().hint, run, waitBeat, tick });
       tick();
       continue;
     }
@@ -184,5 +184,38 @@ describe('a missed Kat! says why', () => {
     });
     expect(v.card?.term).toBe('No Kat!');
     expect(v.text).toMatch(/Quick enough, but about a quarter of a beat late/);
+  });
+});
+
+describe('the wash out coaches a missed try', () => {
+  /** Washes out the given way first, keeps the coach's hint, then turns the High back up and washes it out slowly. */
+  const washAfter = (first: (k: Kit) => void) => {
+    let hint: string | null = null;
+    const v = playThrough('wosha:high', {
+      'do-wosha:high': (k) => {
+        first(k);
+        hint = k.hint();
+        k.o.eq.high = 0;
+        k.tick();
+        k.run(9, (p) => (k.o.eq.high = -p));
+      },
+    });
+    return { v, hint: hint as string | null };
+  };
+
+  it('says a rushed wash was too quick, then lands the slow one', () => {
+    const { v, hint } = washAfter(({ o, run }) => run(2, (p) => (o.eq.high = -p)));
+    expect(hint).toMatch(/^Too quick: 2\.\d beats\. Turn deck A's High back up/);
+    expect(v.tone, v.text).toBe('done');
+  });
+
+  it('says a jump in the wash broke it', () => {
+    const { v, hint } = washAfter(({ o, run }) => {
+      run(5, (p) => (o.eq.high = -0.4 * p));
+      o.eq.high = -0.9;
+      run(0.2);
+    });
+    expect(hint).toMatch(/^That jumped\./);
+    expect(v.tone, v.text).toBe('done');
   });
 });
