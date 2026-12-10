@@ -107,6 +107,11 @@ describe('trick icons', () => {
     }
     // Swop! draws its band; The Blend wears Raida! and the high Swop!.
     expect(trickIcon('swop', 'high')).not.toEqual(trickIcon('swop', 'low'));
-    expect(trickIcon('the-blend')).toEqual([...trickIcon('raida'), ...trickIcon('swop', 'high')]);
+    const plain = (list: string[]) => list.map((x) => x.replace(/dojo-sticker-\d+/g, 'id'));
+    expect(plain(trickIcon('the-blend'))).toEqual(plain([...trickIcon('raida'), ...trickIcon('swop', 'high')]));
+    // Every icon is cut out as a sticker, each with its own filter id.
+    const [a, b] = [trickIcon('kat')[0], trickIcon('kat')[0]];
+    expect(a).toContain('filter="url(#dojo-sticker-');
+    expect(a.match(/dojo-sticker-\d+/)![0]).not.toBe(b.match(/dojo-sticker-\d+/)![0]);
   });
 });
