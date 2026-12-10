@@ -4,7 +4,7 @@ import { createTutorial } from './tutorial';
 
 const view = (v: Partial<TutorView> = {}): TutorView => ({
   on: true, lesson: 0, total: 2, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
-  countdown: null, stepId: null, step: 1, steps: 4, stars: [null, null], card: null, ...v,
+  countdown: null, pulse: null, stepId: null, step: 1, steps: 4, stars: [null, null], card: null, ...v,
 });
 
 const setup = () => {
@@ -15,6 +15,16 @@ const setup = () => {
 };
 
 describe('tutorial card', () => {
+  it('lights the beat square for the beat of the bar on a timed step, and hides them otherwise', () => {
+    const { t } = setup();
+    t.render(view({ countdown: 6, pulse: 2 }));
+    const squares = [...t.bubble.querySelectorAll('.dojo-tutorial-beat')];
+    expect(squares.map((b) => b.hasAttribute('data-on'))).toEqual([false, false, true, false]);
+    expect(t.bubble.querySelector<HTMLElement>('.dojo-tutorial-beats')!.hidden).toBe(false);
+    t.render(view());
+    expect(t.bubble.querySelector<HTMLElement>('.dojo-tutorial-timing')!.hidden).toBe(true);
+  });
+
   it('is hidden until a try fails', () => {
     const { t } = setup();
     t.render(view());

@@ -96,6 +96,20 @@
 }
 .dojo-tutorial-hint[hidden] { display: none; }
 
+.dojo-tutorial-timing { display: flex; align-items: center; gap: var(--space-2); }
+.dojo-tutorial-timing[hidden] { display: none; }
+.dojo-tutorial-beats { display: flex; align-items: center; gap: 6px; }
+.dojo-tutorial-beats[hidden] { display: none; }
+.dojo-tutorial-beat {
+  width: 20px;
+  height: 20px;
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+}
+.dojo-tutorial-beat:first-child { width: 26px; }
+.dojo-tutorial-beat[data-on] { background: var(--color-ink); }
+.dojo-tutorial-beat:first-child[data-on] { background: var(--color-tool-volume); }
+
 .dojo-tutorial-countdown {
   justify-self: start;
   padding: 2px var(--space-2);

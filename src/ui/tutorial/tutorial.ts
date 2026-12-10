@@ -77,6 +77,12 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
   const hint = el('p', 'dojo-tutorial-hint');
   const countdown = el('div', 'dojo-tutorial-countdown');
   countdown.setAttribute('aria-hidden', 'true');
+  // Four squares, one per beat of the bar, lit on the beat as it's heard: when to snap on a timed step.
+  const beats = el('div', 'dojo-tutorial-beats');
+  beats.setAttribute('aria-hidden', 'true');
+  const beatSquares = [0, 1, 2, 3].map(() => beats.appendChild(el('span', 'dojo-tutorial-beat')));
+  const timing = el('div', 'dojo-tutorial-timing');
+  timing.append(countdown, beats);
   const foot = el('div', 'dojo-tutorial-foot');
   const stars = el('ol', 'dojo-tutorial-stars');
   stars.setAttribute('aria-label', 'Lessons');
@@ -87,7 +93,7 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
   const footActions = el('div', 'dojo-tutorial-foot-actions');
   footActions.append(reset, again);
   foot.append(stars, footActions);
-  bubble.append(head, text, countdown, hint, foot);
+  bubble.append(head, text, timing, hint, foot);
 
   // Anything the coach needs read: a modal card with a sticker (the nasty on a fail, else the lesson's trick),
   // the message and an OK. Nothing moves on until it's pressed.
@@ -172,6 +178,10 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
     countdown.textContent = cd;
     countdown.hidden = !cd;
     countdown.dataset.final = String(v.countdown !== null && v.countdown <= 4);
+    const pulse = v.pulse ?? null;
+    beats.hidden = pulse === null;
+    beatSquares.forEach((b, i) => b.toggleAttribute('data-on', i === pulse));
+    timing.hidden = countdown.hidden && beats.hidden;
     stars.replaceChildren(
       ...v.stars.map((s, i) => {
         const li = el('li', 'dojo-tutorial-star');
