@@ -24,6 +24,9 @@ import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
 import { createArtistGenres } from '../library/genre-lookup/artist-genres';
 import { createMusicBrainzLookup } from '../library/genre-lookup/musicbrainz';
 import { unlockOnFirstGesture } from './unlock';
+import { createTrickEngine } from '../game/tricks/engine';
+import { startSampler, tapPlayer } from '../game/tricks/sampler';
+import { createTricks } from '../ui/tricks/tricks';
 
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
@@ -45,6 +48,17 @@ export function createApp(root: HTMLElement): void {
   const players = {
     A: createDeckPlayer(ctx, mixer.channel('A').input),
     B: createDeckPlayer(ctx, mixer.channel('B').input),
+  };
+  // Trick scoring: the engine watches control values (never key presses) and the HUD shows what it scores.
+  // The coach is made further down; the closure reaches it once it exists.
+  // eslint-disable-next-line prefer-const
+  let coach: ReturnType<typeof createCharacter>;
+  const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood) });
+  const engine = createTrickEngine((e) => tricks.handle(e));
+  const clock = () => performance.now() / 1000;
+  const sampled = {
+    A: tapPlayer(players.A, 'A', engine.note, clock),
+    B: tapPlayer(players.B, 'B', engine.note, clock),
   };
   // Decks report clicks before `shortcuts` exists; the closure resolves it later.
   // eslint-disable-next-line prefer-const
@@ -199,16 +213,19 @@ export function createApp(root: HTMLElement): void {
     player: players.A,
     onActivate: () => shortcuts.activate('A'),
     onBrowse: () => browse('A'),
+    onSync: () => engine.note({ t: clock(), deck: 'A', type: 'sync' }),
   });
   const deckB = createDeck({
     id: 'B',
     player: players.B,
     onActivate: () => shortcuts.activate('B'),
     onBrowse: () => browse('B'),
+    onSync: () => engine.note({ t: clock(), deck: 'B', type: 'sync' }),
   });
   decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
+  startSampler(engine, { players: sampled, decks, mixer }, clock);
 
   /** The other deck's BPM as it plays now (tempo included), for the crate's chips. */
   const playingBpm = (deck: typeof deckA): number | null => {
@@ -479,8 +496,8 @@ export function createApp(root: HTMLElement): void {
   const subtitle = document.createElement('p');
   subtitle.className = 'app-subtitle';
   subtitle.innerHTML = 'DJ trainer<br>Free play';
-  brand.append(mark, subtitle);
-  const coach = createCharacter({
+  brand.append(mark, subtitle, tricks.board);
+  coach = createCharacter({
     getLevel: () => mixer.getLevel(),
     isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
   });
@@ -490,7 +507,7 @@ export function createApp(root: HTMLElement): void {
   const tools = document.createElement('div');
   tools.className = 'app-tools';
   tools.append(allKeys, hintsButton.el, sounds.el);
-  header.append(brand, coachSlot, tools);
+  header.append(brand, coachSlot, tools, tricks.pops);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';

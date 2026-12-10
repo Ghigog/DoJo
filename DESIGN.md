@@ -91,6 +91,16 @@ Every component defines all of these; a component missing one is not done.
 - Touch and mouse: every hover effect has a touch equivalent via pressed state; no feature is hover-only.
 - Accessibility: contrast at least 4.5:1, visible focus, full keyboard operation of decks, labels on every icon-only control.
 
+## Tricks and heat
+
+Free play scores transitions as tricks (approved design: Dylan's "DoJo tricks: transition scoring design"). Scoring is always on.
+
+- **Board:** score (mono) and a heat meter in the header's brand column, always visible. The meter fills with the tier's colour (`--color-heat-cold`, `-warm`, `-hot`, `-fire`) and its label names the tier and multiplier ("Hot ×2"), so colour never stands alone.
+- **Popups:** each trick is a card-white sticker (icon, slang name, band, points, modifier tag) tilted ±2°, stacked under the header over the top of the stage; named combos are star-yellow. They never take a pointer and fade after the line lands. At most four show at once.
+- **Bail card:** the bail's name and plain term, the tip in the coach's voice, and the points the line lost on a red tag. It stays 4 s.
+- **Coach:** cheer on a landed line, celebrate on reaching On fire, hmm on a bail; back to neutral after 2.5 s.
+- Reduced motion: popups fade in at `--motion-fast` instead of bouncing.
+
 ## Track picker: the crate
 
 Choosing the next track is the heart of the flow, so it is fast, visual and tactile: you flick through albums like a deck of cards and pull one out. Approved design: the "Screens" row of the "DoJo UI Revamp" canvas (https://claude.ai/artifact/F6xvrGr4m1rsLJpxSXSvwG), artboards "Trainer · albums for deck A / B" and the interactive "Crate · thumb through, pull out a tape" part.
