@@ -5,6 +5,8 @@
  * A minor), where neighbours on the wheel mix well.
  */
 
+import { runAll, runSliced } from '../sliced';
+
 export type Mode = 'major' | 'minor';
 
 export interface MusicalKey {
@@ -50,6 +52,11 @@ export function keyFromChroma(chroma: number[]): (MusicalKey & { score: number }
     }
   }
   return best;
+}
+
+function* keySteps(buffer: KeyBuffer): Generator<void, (MusicalKey & { score: number }) | null> {
+  const { samples, sampleRate } = yield* monoSteps(buffer);
+  return keyFromChroma(yield* chromagramSteps(samples, sampleRate));
 }
 
 // ---- Camelot wheel ----
@@ -146,6 +153,11 @@ const HIGH_HZ = 2100;
  * loud passages don't drown quiet ones.
  */
 export function chromagram(samples: Float32Array, sampleRate: number, maxFrames = 160): number[] {
+  return runAll(chromagramSteps(samples, sampleRate, maxFrames));
+}
+
+/** `chromagram`, one FFT frame per step. */
+export function* chromagramSteps(samples: Float32Array, sampleRate: number, maxFrames = 160): Generator<void, number[]> {
   const chroma = new Array<number>(12).fill(0);
   const frames = Math.floor(samples.length / FRAME);
   if (!frames) return chroma;
@@ -173,15 +185,22 @@ export function chromagram(samples: Float32Array, sampleRate: number, maxFrames 
     for (let k = lo; k <= hi; k++) frameChroma[pcOf[k]] += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
     const total = frameChroma.reduce((s, x) => s + x, 0);
     if (total > 1e-9) for (let p = 0; p < 12; p++) chroma[p] += frameChroma[p] / total;
+    yield;
   }
   return chroma;
 }
 
 /** Mono, downsampled to about 11 kHz by averaging (enough below 2.1 kHz, and 4× less work). */
-export function monoDownsampled(buffer: Pick<AudioBuffer, 'numberOfChannels' | 'getChannelData' | 'sampleRate' | 'length'>): {
-  samples: Float32Array;
-  sampleRate: number;
-} {
+export function monoDownsampled(buffer: KeyBuffer): { samples: Float32Array; sampleRate: number } {
+  return runAll(monoSteps(buffer));
+}
+
+type KeyBuffer = Pick<AudioBuffer, 'numberOfChannels' | 'getChannelData' | 'sampleRate' | 'length'>;
+
+const MONO_STEP = 1 << 14;
+
+/** `monoDownsampled`, a few thousand output samples per step. */
+export function* monoSteps(buffer: KeyBuffer): Generator<void, { samples: Float32Array; sampleRate: number }> {
   const factor = Math.max(1, Math.floor(buffer.sampleRate / 11025));
   const out = new Float32Array(Math.floor(buffer.length / factor));
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
@@ -191,15 +210,18 @@ export function monoDownsampled(buffer: Pick<AudioBuffer, 'numberOfChannels' | '
     const base = i * factor;
     for (const data of channels) for (let j = 0; j < factor; j++) sum += data[base + j];
     out[i] = sum * scale;
+    if (i % MONO_STEP === MONO_STEP - 1) yield;
   }
   return { samples: out, sampleRate: buffer.sampleRate / factor };
 }
 
-/** A track's key as a Camelot code ("8A"), or null when there's no clear tonal content. */
+/**
+ * A track's key as a Camelot code ("8A"), or null when there's no clear tonal content.
+ * Runs a few ms at a time so the playing deck never misses its audio.
+ */
 export async function analyseKey(buffer: AudioBuffer): Promise<string | null> {
   try {
-    const { samples, sampleRate } = monoDownsampled(buffer);
-    const key = keyFromChroma(chromagram(samples, sampleRate));
+    const key = await runSliced(keySteps(buffer));
     // A weak fit (drum tools, noise) says nothing useful.
     return key && key.score >= 0.5 ? camelot(key) : null;
   } catch {

@@ -6,7 +6,7 @@ import { createButton, createSlider } from '../controls';
 import { keyCap } from '../key-hints/key-hints';
 import { playBlip } from '../ui-sounds';
 import { createDisc } from '../disc/disc';
-import { computePeaks } from '../waveform/peaks';
+import { computePeaksSliced } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
 import './deck.css';
 
@@ -496,7 +496,12 @@ export function createDeck({
         const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
           buffer.getChannelData(i),
         );
-        waveform.setPeaks(computePeaks(channels, PEAK_BUCKETS), buffer.duration);
+        // A slice at a time: done in one go it holds the main thread ~200 ms on a long track,
+        // and the other deck's audio, filled on the main thread, would skip.
+        waveform.setPeaks(new Float32Array(0), buffer.duration);
+        void computePeaksSliced(channels, PEAK_BUCKETS).then((peaks) => {
+          if (peaksFor === buffer) waveform.setPeaks(peaks, buffer.duration);
+        });
       }
     } else {
       peaksFor = null;
