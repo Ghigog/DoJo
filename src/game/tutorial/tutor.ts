@@ -1,4 +1,4 @@
-import { BAILS, MODS, TRICKS, type ModId, type TrickId } from '../tricks/catalog';
+import { BAILS, MODS, type ModId, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
   audible, beatSeconds, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
@@ -50,6 +50,12 @@ export type TutorMood = 'cheer' | 'celebrate' | 'hmm';
 export interface TutorOptions {
   onChange?: (view: TutorView) => void;
   onMood?: (mood: TutorMood) => void;
+  /**
+   * A try failed (a bail, a miss, Sync in a by-ear lesson): set the decks up fresh for the next try. The app
+   * restarts both tracks from the top: `out` plays with its fader up, the other waits at its start, faders
+   * down, EQs flat, crossfader centred. The only time the tutor changes what the room hears.
+   */
+  onRetry?: (out: DeckId) => void;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   lessons?: readonly Lesson[];
 }
@@ -79,7 +85,9 @@ export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
   return null;
 }
 
-export function createTutor({ onChange = () => {}, onMood = () => {}, storage, lessons = LESSONS }: TutorOptions = {}) {
+export function createTutor({
+  onChange = () => {}, onMood = () => {}, onRetry = () => {}, storage, lessons = LESSONS,
+}: TutorOptions = {}) {
   const saved = load();
   let index = Math.min(saved.lesson, lessons.length);
   const results: Record<string, LessonResult> = saved.results;
@@ -152,7 +160,7 @@ export function createTutor({ onChange = () => {}, onMood = () => {}, storage, l
     const l = lesson()!;
     if (!again) {
       tries = 0;
-      text = `Lesson ${index + 1} of ${lessons.length}: ${lessonTitle(l)}, ${TRICKS[l.trick].term.toLowerCase()}. ${l.intro}`;
+      text = `${lessonTitle(l)} ${l.intro}`;
       tone = 'say';
     } else {
       text = `Let's go again: ${lessonTitle(l)}.`;
@@ -210,7 +218,13 @@ export function createTutor({ onChange = () => {}, onMood = () => {}, storage, l
 
   function missTry(s: Snapshot, message: string) {
     onMood('hmm');
-    between(s, message, 'fix', 'retry', FIX_BARS);
+    failTry(s, message);
+  }
+
+  /** Says what to fix over a fresh start of both tracks, then goes again. */
+  function failTry(s: Snapshot, message: string) {
+    between(s, `${message} Both tracks start again from the top.`, 'fix', 'retry', FIX_BARS);
+    onRetry(out);
   }
 
   function measure(s: Snapshot): Measure {
@@ -253,12 +267,12 @@ export function createTutor({ onChange = () => {}, onMood = () => {}, storage, l
       case 'bail':
         lineOpen = false;
         if (!running() || !s) break;
-        between(s, `${BAILS[e.id].name} ${BAILS[e.id].tip} Let's set it up again.`, 'fix', 'retry', FIX_BARS);
+        failTry(s, `${BAILS[e.id].name} ${BAILS[e.id].tip}`);
         break;
       case 'cancel':
         lineOpen = false;
         if (!running() || !s) break;
-        missTry(s, 'The new track went quiet again before the old one left. Let\'s go again.');
+        missTry(s, 'The new track went quiet again before the old one left.');
         break;
     }
     emit();
@@ -268,7 +282,7 @@ export function createTutor({ onChange = () => {}, onMood = () => {}, storage, l
   function note(e: ControlEvent) {
     if (e.type !== 'sync' || !running()) return;
     synced = true;
-    if (lesson()?.noSync && last) missTry(last, 'No Sync in this one: your ears do the matching. Let\'s go again.');
+    if (lesson()?.noSync && last) missTry(last, 'No Sync in this one: your ears do the matching.');
     emit();
   }
 

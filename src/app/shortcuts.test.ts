@@ -120,7 +120,7 @@ describe('createShortcuts', () => {
     centre: vi.fn(),
   };
   const sheet = { toggle: vi.fn(), close: vi.fn(), isOpen: () => false };
-  const channel = () => ({ nudgeEq: vi.fn(), killEq: vi.fn(), resetEq: vi.fn(), nudgeVolume: vi.fn() });
+  const channel = () => ({ nudgeEq: vi.fn(), killEq: vi.fn(), resetEq: vi.fn(), nudgeVolume: vi.fn(), reset: vi.fn() });
   const mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
   const frame = (ms: number) => {
     now += ms;

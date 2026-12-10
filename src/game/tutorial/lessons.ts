@@ -214,7 +214,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'raida',
     key: 'raida',
-    intro: 'The fader ride: fade one track into the next, slow and smooth.',
+    intro: 'The fader ride. Fade one track into the next, slow and smooth.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
       awaits('raida', (c) => `Ride it: over two bars, bring deck ${c.in}'s fader up while deck ${c.out}'s comes down. No turning back.`, {
@@ -229,7 +229,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'blenda',
     key: 'blenda',
-    intro: 'The long blend: two tracks playing together, locked, for 8 bars.',
+    intro: 'The long blend. Two tracks playing together, locked, for 8 bars.',
     steps: [
       faderDown, playIn, sync, align, killInLow, { ...bringInUp, breathe: 0 },
       awaits('blenda', () => 'Keep both playing together. Ride it out for 32 beats.', {
@@ -244,7 +244,7 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'swop',
     band: 'low',
     key: 'swop:low',
-    intro: 'The bass swap: hand the bass line from one track to the other in one move.',
+    intro: 'The bass swap. Hand the bass line from one track to the other in one move.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
       { ...bringInUp, praise: 'Hear them together. The basses wait their turn.' },
@@ -261,7 +261,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'drop',
     key: 'drop',
-    intro: 'The drop-in: start the new track from its cue, right on the beat.',
+    intro: 'The drop-in. Start the new track from its cue, right on the beat.',
     steps: [
       cueIn(), sync, killInLow, openPausedFader,
       awaits('drop', (c) => `Press play on deck ${c.in} right on a beat. On the phrase start for a Peng!`, {
@@ -275,7 +275,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'kat',
     key: 'kat',
-    intro: 'The quick cut: switch tracks in one snap of the crossfader.',
+    intro: 'The quick cut. Switch tracks in one snap of the crossfader.',
     steps: [
       {
         id: 'xfade-out',
@@ -300,7 +300,7 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'wosha',
     band: 'high',
     key: 'wosha:high',
-    intro: 'The wash out: let the old track fade away one band at a time.',
+    intro: 'The wash out. Let the old track fade away one band at a time.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
       awaits('wosha:high', (c) => `Wash deck ${c.out}'s Highs out: turn its High down slowly and steadily, over two bars or more.`, {
@@ -314,7 +314,7 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'marsta',
     key: 'marsta',
     noSync: true,
-    intro: 'Beatmatch by ear, like on vinyl. No Sync this time.',
+    intro: 'The beatmatch by ear. Match the tempo like on vinyl, no Sync this time.',
     steps: [
       faderDown,
       {
@@ -341,7 +341,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'backwud',
     key: 'backwud',
-    intro: 'The rewind: spin the old track back and it\'s gone.',
+    intro: 'The rewind. Spin the old track back and it\'s gone.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
       awaits('backwud', (c) => `Spin deck ${c.out} back: drag its record hard backwards, then pull its fader straight down.`, {
@@ -355,7 +355,7 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'chop',
     band: 'low',
     key: 'chop:low',
-    intro: 'The chop: cut a band in and out, on the beat.',
+    intro: 'The chop. Cut a band in and out, on the beat.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
       awaits('chop:low', (c) => `Chop deck ${c.out}'s Low: kill it and bring it back on the beat, four times in two bars (Shift+N kills, Shift+M brings it back).`, {
@@ -368,7 +368,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'scratcha',
     key: 'scratcha',
-    intro: 'The scratch-in: bring the new track in with your hand on the record.',
+    intro: 'The scratch-in. Bring the new track in with your hand on the record.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
       awaits('scratcha', (c) => `Open deck ${c.in}'s fader and scratch its record back and forth, then let go so it lands on the beat.`, {
@@ -381,7 +381,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'dabbul',
     key: 'dabbul',
-    intro: 'The double drop: both tracks hit a phrase at once, basses and all.',
+    intro: 'The double drop. Both tracks hit a phrase at once, basses and all.',
     steps: [
       faderDown, cueIn(true), sync, openPausedFader,
       {
