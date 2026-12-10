@@ -249,3 +249,70 @@ describe('lesson helpers', () => {
     ]);
   });
 });
+
+describe('tutor going back a step', () => {
+  /** A bass swap set up to the Low kill: B playing, synced and locked, fader down. */
+  function setUp() {
+    const r = rig(['swop:low']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.until((v) => /Press play on deck B/.test(v.text));
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position;
+    r.until((v) => /Low all the way down/.test(v.text));
+    return r;
+  }
+
+  it('goes back to Play when the incoming track is stopped, then flows forward again', () => {
+    const r = setUp();
+    r.state.B.playing = false;
+    r.run(0.1);
+    expect(r.view().stepId).toBe('play-in');
+    expect(r.view().text).toMatch(/^Deck B stopped\. Press play on deck B/);
+    expect(r.view().tone).toBe('fix');
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position;
+    r.until((v) => v.stepId === 'kill-in-low');
+    expect(r.view().text).toMatch(/^Turn deck B's Low/);
+    expect(r.view().tone).toBe('say');
+  });
+
+  it('goes back to the fader when it comes up before deck B plays', () => {
+    const r = rig(['swop:low']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.until((v) => /Press play on deck B/.test(v.text));
+    r.state.B.volume = 1;
+    r.run(0.1);
+    expect(r.view().stepId).toBe('fader-down');
+    expect(r.view().text).toMatch(/fader came up\. Pull deck B's fader/);
+  });
+
+  it('goes back to Sync when the tempo is moved off', () => {
+    const r = setUp();
+    r.state.B.tempo = 5;
+    r.run(0.1);
+    expect(r.view().stepId).toBe('sync');
+    expect(r.view().text).toMatch(/^Deck B's tempo moved\./);
+  });
+
+  it('waits when the playing deck is stopped, and carries on from the same step', () => {
+    const r = setUp();
+    r.state.A.playing = false;
+    r.run(0.1);
+    expect(r.view().text).toBe('Deck A stopped. Press play on deck A to carry on.');
+    r.state.A.playing = true;
+    r.state.B.position = r.state.A.position;
+    r.run(0.1);
+    expect(r.view().stepId).toBe('kill-in-low');
+  });
+
+  it("doesn't go back for what a later step undoes on purpose", () => {
+    const r = setUp();
+    r.state.B.eq.low = -1;
+    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.state.B.volume = 1;
+    r.until((v) => /swap the basses/.test(v.text));
+    expect(r.view().stepId).toBe('do-swop:low');
+  });
+});
