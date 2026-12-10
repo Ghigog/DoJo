@@ -221,6 +221,14 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     select,
     setBypass,
     moveTo,
+    /** No effect, the puck centred, Wet full, Bypass off: how the pad starts. */
+    reset() {
+      wet.setValue(100);
+      fx.setWet(1);
+      fx.setXY(0.5, 0.5);
+      setBypass(false);
+      select(null);
+    },
   };
 }
 

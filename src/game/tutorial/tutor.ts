@@ -427,6 +427,12 @@ export function createTutor({
       startLesson(false);
       emit();
     },
+    /** Starts the current lesson again from its intro, as new (the app puts the decks back at the top). */
+    reset() {
+      if (phase === 'off') return;
+      startLesson(false);
+      emit();
+    },
     /** Starts over from the first lesson, keeping the best stars. */
     restart() {
       index = 0;

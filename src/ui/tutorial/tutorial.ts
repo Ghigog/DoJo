@@ -8,6 +8,8 @@ export interface TutorialOptions {
   onStop: () => void;
   onSkip: () => void;
   onRestart: () => void;
+  /** Starts the lesson again with both tracks back at the top and every control back where it started. */
+  onReset: () => void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) => {
@@ -30,7 +32,7 @@ export function countdownText(beats: number | null): string {
  * instruction at a time, the coach's live read underneath, a count-in to the phrase when it matters, and a
  * star per lesson. Fed by `render(view)`; it never touches the music.
  */
-export function createTutorial({ onStart, onStop, onSkip, onRestart }: TutorialOptions) {
+export function createTutorial({ onStart, onStop, onSkip, onRestart, onReset }: TutorialOptions) {
   const button = el('button', 'dojo-tutorial-toggle', 'Teach me');
   button.type = 'button';
   button.title = 'The coach walks you through every trick';
@@ -53,13 +55,18 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart }: TutorialO
   skip.title = 'Skip this lesson';
   skip.addEventListener('mousedown', (e) => e.preventDefault());
   skip.addEventListener('click', () => onSkip());
+  const reset = el('button', 'dojo-tutorial-action', 'Reset');
+  reset.type = 'button';
+  reset.title = 'Start this lesson again: both tracks back to the top, every knob and fader back to its start';
+  reset.addEventListener('mousedown', (e) => e.preventDefault());
+  reset.addEventListener('click', () => onReset());
   const close = el('button', 'dojo-tutorial-action is-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Stop the lessons');
   close.title = 'Stop the lessons (progress is kept)';
   close.addEventListener('mousedown', (e) => e.preventDefault());
   close.addEventListener('click', () => onStop());
-  head.append(icon, label, skip, close);
+  head.append(icon, label, reset, skip, close);
 
   const text = el('p', 'dojo-tutorial-text');
   text.setAttribute('aria-live', 'polite');
