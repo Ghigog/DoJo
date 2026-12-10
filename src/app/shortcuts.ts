@@ -13,6 +13,7 @@ export type ShortcutAction =
   | { type: 'togglePlay' }
   | { type: 'sync' }
   | { type: 'crossfade'; direction: -1 | 1 }
+  | { type: 'snap'; direction: -1 | 1 }
   | { type: 'centre' }
   | { type: 'nudge'; direction: -1 | 1 }
   /** EQ band of the selected deck; Shift turns down into kill and up into Flat. */
@@ -44,6 +45,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['T'], action: 'Sync tempo to the other deck' },
   { keys: ['A'], action: 'Fade toward Deck A (tap again: faster; D slows, then reverses)' },
   { keys: ['D'], action: 'Fade toward Deck B (tap again: faster; A slows, then reverses)' },
+  { keys: ['⇧A', '⇧D'], action: 'Snap the crossfader all the way to Deck A / B (or click its A / D end)' },
   { keys: ['C'], action: 'Centre the crossfader' },
   { keys: [',', '.'], action: 'Hold to nudge slower / faster' },
   { keys: ['U', 'I'], action: 'High down / up on the selected deck' },
@@ -80,8 +82,8 @@ function actionForKey(key: string, shift = false): ShortcutAction | null {
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
     case 't': return { type: 'sync' };
-    case 'a': return { type: 'crossfade', direction: -1 };
-    case 'd': return { type: 'crossfade', direction: 1 };
+    case 'a': return shift ? { type: 'snap', direction: -1 } : { type: 'crossfade', direction: -1 };
+    case 'd': return shift ? { type: 'snap', direction: 1 } : { type: 'crossfade', direction: 1 };
     case 'c': return { type: 'centre' };
     case ',': return { type: 'nudge', direction: -1 };
     case '.': return { type: 'nudge', direction: 1 };
@@ -248,6 +250,12 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
       case 'sync': deck.sync(); break;
       case 'crossfade':
         if (!e.repeat) crossfadeTap(action.direction);
+        break;
+      case 'snap':
+        if (!e.repeat) {
+          stopFade();
+          crossfader.snap(action.direction);
+        }
         break;
       case 'centre':
         stopFade();

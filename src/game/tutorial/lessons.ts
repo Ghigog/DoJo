@@ -108,7 +108,7 @@ const ON_BEAT = 1 / 8;
 /** Why a snap of the crossfader wasn't a Kat!. */
 export function katMiss(m: Measure): string {
   if (m.cutSeconds !== null && m.cutSeconds > KAT_SECONDS) {
-    return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the far end of the crossfader instead of dragging it.`;
+    return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the A or D at the crossfader's end (or press Shift+A / Shift+D) instead of dragging it.`;
   }
   if (m.cutSeconds !== null && m.cutBeats !== null && Math.abs(m.cutBeats) > ON_BEAT) {
     const off = Math.abs(m.cutBeats);
@@ -370,7 +370,7 @@ export const LESSONS: readonly Lesson[] = [
     steps: [
       xfadeOut, inFaderUp,
       playIn, sync, align,
-      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat: click its far end, don't drag.`, {
+      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat: click the ${c.in === 'A' ? 'A' : 'D'} at its end or press Shift+${c.in === 'A' ? 'A' : 'D'}. Don't drag.`, {
         countdown: true,
         praise: `${name('kat')} Sharp.`,
       }),
