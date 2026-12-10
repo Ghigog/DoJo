@@ -162,7 +162,7 @@ describe("deck", () => {
     vi.mocked(player.getCuePoint).mockReturnValue(72);
     const { el } = createDeck({ id: "A", player });
     set("ready");
-    expect(el.querySelector(".dojo-deck-cue-time")!.textContent).toBe("Cue 1:12");
+    expect(el.querySelector(".dojo-deck-cue-time")!.textContent).toBe("1:12");
     expect(el.querySelector<HTMLElement>(".dojo-deck-cue")!.title).toBe(CUE_HELP);
   });
 
@@ -388,7 +388,7 @@ describe("deck cue while paused", () => {
       new PointerEvent("pointerdown", { bubbles: true }),
     );
     expect(player.setCue).toHaveBeenCalledOnce();
-    expect(el.querySelector(".dojo-deck-cue-time")!.textContent).toBe("Cue 1:35");
+    expect(el.querySelector(".dojo-deck-cue-time")!.textContent).toBe("1:35");
   });
 });
 
@@ -440,11 +440,11 @@ describe("deck shortcut actions", () => {
     expect(btn(deck, "play").classList.contains("is-pressed")).toBe(false);
   });
 
-  it("jumpToCue and a click on the cue readout jump without playing or pausing", async () => {
+  it("jumpToCue and a click on the To cue button jump without playing or pausing", async () => {
     const { deck, player } = setup();
     await player.load(file("a.mp3"));
     deck.jumpToCue();
-    btn(deck, "cue-time").click();
+    btn(deck, "jump").click();
     expect(player.jumpToCue).toHaveBeenCalledTimes(2);
     expect(player.play).not.toHaveBeenCalled();
     expect(player.pause).not.toHaveBeenCalled();

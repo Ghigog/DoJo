@@ -61,6 +61,9 @@ export const CUE_HELP =
 /** The cue readout's tooltip: clicking it jumps back to the cue point. */
 export const JUMP_HELP = 'Jump to cue (X): back to the cue point, still playing or paused.';
 
+/** A curved arrow back to a flag: jump to the cue point. */
+const JUMP_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19v-6a5 5 0 0 0-5-5H5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M9 3.5L4.5 8 9 12.5" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
 const PLAY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
 const PAUSE_ICON =
@@ -228,19 +231,9 @@ export function createDeck({
   platter.append(stage, disc.el);
   const elapsed = text('span', '', '');
   const remaining = text('span', '', '');
-  // The cue readout is also the way back: click it to jump to the cue point.
-  const cueTime = document.createElement('button');
-  cueTime.type = 'button';
-  cueTime.className = 'dojo-deck-cue-time';
-  cueTime.title = JUMP_HELP;
-  cueTime.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
-  cueTime.addEventListener('click', () => jumpToCue());
   const time = document.createElement('div');
   time.className = 'dojo-deck-time';
-  const cueSpot = document.createElement('span');
-  cueSpot.className = 'dojo-deck-cue-spot';
-  cueSpot.append(cueTime, keyCap('X'));
-  time.append(elapsed, cueSpot, remaining);
+  time.append(elapsed, remaining);
 
   // Transport
   const play = createButton({
@@ -261,6 +254,26 @@ export function createDeck({
     },
   });
   cue.el.classList.add('dojo-deck-cue');
+
+  // Jump to cue: a paper block beside Cue that shows where it goes back to.
+  const jump = document.createElement('button');
+  jump.type = 'button';
+  jump.className = 'dojo-control dojo-button dojo-deck-jump';
+  jump.dataset.tool = 'cue';
+  jump.title = JUMP_HELP;
+  jump.setAttribute('aria-label', 'Jump to cue');
+  const jumpIcon = document.createElement('span');
+  jumpIcon.className = 'dojo-deck-jump-icon';
+  jumpIcon.setAttribute('aria-hidden', 'true');
+  jumpIcon.innerHTML = JUMP_ICON;
+  const jumpText = document.createElement('span');
+  jumpText.className = 'dojo-deck-jump-text';
+  const jumpLabel = text('span', 'dojo-deck-jump-label', 'To cue');
+  const cueTime = text('span', 'dojo-deck-cue-time', '0:00');
+  jumpText.append(jumpLabel, cueTime);
+  jump.append(jumpIcon, jumpText, keyCap('X', { corner: true }));
+  jump.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
+  jump.addEventListener('click', () => jumpToCue());
   cue.el.title = CUE_HELP;
   cue.el.append(keyCap('S', { corner: true }));
 
@@ -343,7 +356,7 @@ export function createDeck({
 
   const transport = document.createElement('div');
   transport.className = 'dojo-deck-transport';
-  transport.append(play.el, cue.el);
+  transport.append(play.el, cue.el, jump);
   tempoHead.append(syncRow);
 
   const body = document.createElement('div');
@@ -458,8 +471,8 @@ export function createDeck({
   /** Back to the cue point, playing or paused as before; the readout flashes. */
   function jumpToCue() {
     if (cue.el.disabled) return;
-    cueTime.classList.add('is-pressed');
-    setTimeout(() => cueTime.classList.remove('is-pressed'), 120);
+    jump.classList.add('is-pressed');
+    setTimeout(() => jump.classList.remove('is-pressed'), 120);
     playBlip('press');
     player.jumpToCue();
     sync();
@@ -475,7 +488,7 @@ export function createDeck({
     waveform.setProgress(position);
     waveform.setCue(player.getCuePoint());
     elapsed.textContent = formatTime(position);
-    cueTime.textContent = `Cue ${formatTime(player.getCuePoint())}`;
+    cueTime.textContent = formatTime(player.getCuePoint());
     remaining.textContent = `−${formatTime(player.getDuration() - position)}`;
     disc.setPosition(position);
     disc.setPlaying(player.state === 'playing');
@@ -540,7 +553,7 @@ export function createDeck({
     disc.setDisabled(!loaded);
     play.setDisabled(!loaded);
     cue.setDisabled(!loaded);
-    cueTime.disabled = !loaded;
+    jump.disabled = !loaded;
     setPlayIcon(state === 'playing');
     sync();
     if (state === 'playing' && !frame) frame = requestAnimationFrame(tick);
