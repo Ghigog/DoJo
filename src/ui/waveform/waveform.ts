@@ -112,7 +112,9 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     if (beats && step > 0) {
       const period = 60 / beats.bpm;
       ctx.fillStyle = faint;
-      for (let n = 0, t = beats.offset; t <= duration; n += step, t = beats.offset + n * period) {
+      // The grid runs back into the intro too: the first beat is where the music starts.
+      const n0 = -Math.floor(beats.offset / period / step) * step;
+      for (let n = n0, t = beats.offset + n0 * period; t <= duration; n += step, t = beats.offset + n * period) {
         const x = Math.round((t / duration) * w);
         const len = n % (step * 4) === 0 ? 7 : 4;
         ctx.fillRect(x, 0, 1, len);

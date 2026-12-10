@@ -2,7 +2,10 @@ import { guess } from 'web-audio-beat-detector';
 import { MAX_TEMPO_PERCENT } from '../deck/tempo';
 import { runSliced } from '../sliced';
 
-/** A track's tempo and beat grid: `offset` is the first beat, in seconds of track. */
+/**
+ * A track's tempo and beat grid: `offset` is the first beat, in seconds of track: the beat where the
+ * music starts (beat 1 of bar 1 and of the first phrase), which can be several beats in.
+ */
 export interface BeatGrid {
   bpm: number;
   offset: number;
@@ -44,7 +47,8 @@ export function preciseBpm(found: { bpm: number; tempo?: number }): number {
 /**
  * Where the beats fall, from low-passed audio: every bass onset (a rise in energy) votes for its
  * place within the beat, over the whole track, and the place with the most votes is the beat.
- * Returns the first beat in seconds, 0 ≤ offset < one beat. Stepped for `runSliced`.
+ * Returns where the beats fall within one beat, in seconds, 0 ≤ phase < one beat (`firstBeat` then
+ * finds the first one that sounds). Stepped for `runSliced`.
  */
 export function* beatPhase(bass: Float32Array, rate: number, bpm: number): Generator<void, number> {
   const period = 60 / bpm;
@@ -78,6 +82,53 @@ export function* beatPhase(bass: Float32Array, rate: number, bpm: number): Gener
   return (best / bins) * period;
 }
 
+/** A window this many dB below the track's average level is silence (or hiss): the music hasn't started. */
+const SILENCE_DB = -30;
+/** Windows for finding where the music starts, in seconds (10 ms). */
+const START_WINDOW = 0.01;
+
+/**
+ * Where the music starts, in seconds: the first 10 ms window within 30 dB of the track's average
+ * level, so leading silence and hiss don't count. 0 for a track that is silent throughout.
+ * Stepped for `runSliced`.
+ */
+export function* soundStart(channels: Float32Array[], rate: number): Generator<void, number> {
+  const length = channels[0]?.length ?? 0;
+  if (!length) return 0;
+  // The average level, from every 16th sample: plenty for a loudness reference.
+  let sum = 0;
+  let count = 0;
+  for (const ch of channels) {
+    for (let i = 0; i < length; i += 16) {
+      sum += ch[i] * ch[i];
+      if (++count % 65536 === 0) yield;
+    }
+  }
+  const meanSquare = sum / Math.max(1, count);
+  const threshold = Math.max(meanSquare * 10 ** (SILENCE_DB / 10), 1e-10);
+  const win = Math.max(1, Math.round(START_WINDOW * rate));
+  for (let start = 0; start < length; start += win) {
+    const end = Math.min(length, start + win);
+    let e = 0;
+    for (const ch of channels) for (let i = start; i < end; i++) e += ch[i] * ch[i];
+    if (e / ((end - start) * channels.length) >= threshold) return start / rate;
+    if ((start / win) % 256 === 255) yield;
+  }
+  return 0;
+}
+
+/**
+ * The grid's first beat: the beat nearest where the music starts, so beat 1, bar 1 and the first
+ * phrase are where the track starts playing, not in the silence before it. `phase` is where the
+ * beats fall within one beat (`beatPhase`). A beat a few ms before 0:00 counts as 0:00.
+ */
+export function firstBeat(phase: number, bpm: number, start: number): number {
+  const period = 60 / bpm;
+  let beat = phase + Math.round((start - phase) / period) * period;
+  if (beat < 0) beat = beat > -period / 8 ? 0 : beat + period;
+  return beat;
+}
+
 /** The track's bass at GRID_RATE, mono, rendered off the main thread. */
 async function renderBass(buffer: AudioBuffer): Promise<Float32Array | null> {
   if (typeof OfflineAudioContext !== 'function') return null;
@@ -103,7 +154,9 @@ export async function analyseBeat(buffer: AudioBuffer): Promise<BeatGrid | null>
     let offset = Number.isFinite(found.offset) && found.offset >= 0 ? found.offset : 0;
     try {
       const bass = await renderBass(buffer);
-      if (bass) offset = await runSliced(beatPhase(bass, GRID_RATE, bpm));
+      const phase = bass ? await runSliced(beatPhase(bass, GRID_RATE, bpm)) : offset;
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+      offset = firstBeat(phase, bpm, await runSliced(soundStart(channels, buffer.sampleRate)));
     } catch {
       // keep the detector's offset
     }
