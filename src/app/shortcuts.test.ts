@@ -11,7 +11,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('S'))).toEqual({ type: 'cue' });
     expect(resolveShortcut(key('X'))).toEqual({ type: 'jumpToCue' });
     expect(resolveShortcut(key('p'))).toEqual({ type: 'togglePlay' });
-    expect(resolveShortcut(key('t'))).toEqual({ type: 'sync' });
+    expect(resolveShortcut(key('-'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'crossfade', direction: -1 });
     expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
     expect(resolveShortcut(key('d'))).toEqual({ type: 'crossfade', direction: 1 });
@@ -47,7 +47,7 @@ describe('resolveShortcut', () => {
   });
 
   it('ignores repeats of one-shot keys but not of sweep or nudge keys', () => {
-    for (const k of [' ', 's', 'x', 'p', 't', '1', '2', 'c']) {
+    for (const k of [' ', 's', 'x', 'p', '-', '1', '2', 'c']) {
       expect(resolveShortcut(key(k, { repeat: true }))).toBeNull();
     }
     expect(resolveShortcut(key('d', { repeat: true }))).not.toBeNull();
@@ -228,7 +228,7 @@ describe('createShortcuts', () => {
 
   it('X jumps the active deck to its cue, Space and P toggle play, T syncs', () => {
     press('2');
-    press('x'); press(' '); press('p'); press('t');
+    press('x'); press(' '); press('p'); press('-');
     expect(B.jumpToCue).toHaveBeenCalledOnce();
     expect(B.togglePlay).toHaveBeenCalledTimes(2);
     expect(B.sync).toHaveBeenCalledOnce();

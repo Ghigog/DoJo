@@ -3,6 +3,7 @@ import { EFFECTS, describe, effectInfo, type EffectId } from '../../audio/fx/par
 import { createButton, createKnob } from '../controls';
 import { playBlip } from '../ui-sounds';
 import { effectIcon } from './icons';
+import { keyCap } from '../key-hints/key-hints';
 import './fx-pad.css';
 
 export interface FxPadOptions {
@@ -17,6 +18,26 @@ const KEY_STEP = 0.05;
 
 export const NO_EFFECT_TEXT = 'Pick an effect';
 
+/** Side of the floating grid that a held FX key shows under the mouse, in CSS px. */
+export const FLOAT_SIZE = 180;
+
+/**
+ * Where the floating grid goes so the puck at (x, y) sits under the pointer, kept inside the
+ * window. Pure: left/top in CSS px.
+ */
+export function floatPlacement(
+  pointer: { x: number; y: number },
+  puck: { x: number; y: number },
+  view: { width: number; height: number },
+  size = FLOAT_SIZE,
+): { left: number; top: number } {
+  const clamp = (v: number, max: number) => Math.min(Math.max(0, max), Math.max(0, v));
+  return {
+    left: clamp(pointer.x - puck.x * size, view.width - size),
+    top: clamp(pointer.y - (1 - puck.y) * size, view.height - size),
+  };
+}
+
 /**
  * The deck FX pad: an XY square that drives the chosen effect's two settings, six effect
  * buttons, Wet (how much of the effect you hear) and Bypass (the clean track alone).
@@ -24,6 +45,10 @@ export const NO_EFFECT_TEXT = 'Pick an effect';
 export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   const el = document.createElement('section');
   el.className = 'dojo-fx';
+  /** Bypass as the DJ set it. A throw (holding the pad or an FX key) plays the effect through it. */
+  let bypassed = false;
+  let throws = 0;
+  const applyBypass = () => fx.setBypass(bypassed && throws === 0);
   el.setAttribute('aria-label', `Deck ${deck} effects`);
 
   // Head: FX chip, the readout, Wet and Bypass.
@@ -54,7 +79,6 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   wetBox.className = 'dojo-fx-wet-box';
   wetBox.append(wet.el, wetLabel);
 
-  let bypassed = false;
   const bypass = createButton({
     label: 'Bypass',
     tool: 'fx',
@@ -64,9 +88,12 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   bypass.el.setAttribute('aria-pressed', 'false');
   bypass.el.title = 'Bypass: hear the clean track, keep the effect set up';
 
+  // Hold T / Y for this deck's effect under the mouse; tap for Bypass.
+  const fxKey = keyCap(deck === 'A' ? 'T' : 'Y', { always: true });
+  fxKey.title = `Hold ${deck === 'A' ? 'T' : 'Y'}: this deck's effect under the mouse. Tap: Bypass`;
   const head = document.createElement('div');
   head.className = 'dojo-fx-head';
-  head.append(chip, readout, wetBox, bypass.el);
+  head.append(chip, fxKey, readout, wetBox, bypass.el);
 
   // The XY pad.
   const pad = document.createElement('div');
@@ -118,6 +145,26 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   body.append(pad, grid);
   el.append(head, body);
 
+  // The floating grid a held FX key shows under the mouse: the same pad, fixed over the page.
+  const floatEl = document.createElement('div');
+  floatEl.className = 'dojo-fx-float';
+  floatEl.dataset.deck = deck;
+  floatEl.hidden = true;
+  floatEl.setAttribute('aria-hidden', 'true');
+  const floatPad = document.createElement('div');
+  floatPad.className = 'dojo-fx-pad is-dragging';
+  const floatLineX = document.createElement('span');
+  floatLineX.className = 'dojo-fx-line is-x';
+  const floatLineY = document.createElement('span');
+  floatLineY.className = 'dojo-fx-line is-y';
+  const floatPuck = document.createElement('span');
+  floatPuck.className = 'dojo-fx-puck';
+  const floatLabel = document.createElement('span');
+  floatLabel.className = 'dojo-fx-float-label';
+  floatPad.append(floatLineX, floatLineY, floatPuck);
+  floatEl.append(floatLabel, floatPad);
+  let floatAt: { left: number; top: number } | null = null;
+
   function render() {
     const s = fx.getState();
     el.dataset.effect = s.effect ?? '';
@@ -127,14 +174,21 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    bypass.el.classList.toggle('is-on', s.bypass);
-    bypass.el.setAttribute('aria-pressed', String(s.bypass));
+    bypass.el.classList.toggle('is-on', bypassed);
+    bypass.el.setAttribute('aria-pressed', String(bypassed));
     const left = `${s.x * 100}%`;
     const top = `${(1 - s.y) * 100}%`;
     lineX.style.top = top;
     lineY.style.left = left;
+    floatEl.dataset.effect = s.effect ?? '';
+    floatEl.toggleAttribute('data-bypass', s.bypass);
+    floatLineX.style.top = top;
+    floatLineY.style.left = left;
+    floatPuck.style.left = left;
+    floatPuck.style.top = top;
     puck.style.left = left;
     puck.style.top = top;
+    floatLabel.textContent = s.effect ? `${deck} · ${effectInfo(s.effect).name}` : `${deck} · ${NO_EFFECT_TEXT}`;
     if (!s.effect) {
       readout.textContent = NO_EFFECT_TEXT;
       axisX.textContent = '';
@@ -160,7 +214,19 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
 
   function setBypass(on: boolean) {
     bypassed = on;
-    fx.setBypass(on);
+    applyBypass();
+    render();
+  }
+
+  /** A throw starts: the effect plays even while bypassed, until the last throw ends. */
+  function throwOn() {
+    throws++;
+    applyBypass();
+    render();
+  }
+  function throwOff() {
+    throws = Math.max(0, throws - 1);
+    applyBypass();
     render();
   }
 
@@ -183,6 +249,7 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     pad.setPointerCapture?.(e.pointerId);
     pad.classList.add('is-dragging');
     fromPointer(e);
+    throwOn();
   });
   pad.addEventListener('pointermove', (e) => {
     if (e.pointerId === dragging) fromPointer(e);
@@ -191,6 +258,7 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     if (e.pointerId !== dragging) return;
     dragging = null;
     pad.classList.remove('is-dragging');
+    throwOff();
   };
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
@@ -221,6 +289,39 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     select,
     setBypass,
     moveTo,
+    /**
+     * Holds the FX key: shows the floating grid with the puck under the pointer and plays the
+     * effect (through Bypass) until `release`.
+     */
+    hold(pointer: { x: number; y: number }) {
+      if (floatAt) return;
+      if (!floatEl.isConnected) document.body.append(floatEl);
+      const s = fx.getState();
+      floatAt = floatPlacement(pointer, s, { width: window.innerWidth, height: window.innerHeight });
+      floatEl.style.left = `${floatAt.left}px`;
+      floatEl.style.top = `${floatAt.top}px`;
+      floatEl.style.setProperty('--fx-float', `${FLOAT_SIZE}px`);
+      floatEl.hidden = false;
+      throwOn();
+    },
+    /** The pointer moved while the FX key is held: the puck follows it over the floating grid. */
+    follow(pointer: { x: number; y: number }) {
+      if (!floatAt) return;
+      moveTo((pointer.x - floatAt.left) / FLOAT_SIZE, 1 - (pointer.y - floatAt.top) / FLOAT_SIZE);
+    },
+    /** Lets go of the FX key: the grid goes and Bypass is as it was. */
+    release() {
+      if (!floatAt) return;
+      floatAt = null;
+      floatEl.hidden = true;
+      throwOff();
+    },
+    /** Toggles Bypass (a tap on the FX key). */
+    toggleBypass() {
+      setBypass(!bypassed);
+      playBlip('press');
+    },
+    isHeld: () => floatAt !== null,
     /** No effect, the puck centred, Wet full, Bypass off: how the pad starts. */
     reset() {
       wet.setValue(100);

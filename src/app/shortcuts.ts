@@ -42,7 +42,8 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['Space', 'P'], action: 'Play / pause' },
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
-  { keys: ['T'], action: 'Sync tempo to the other deck' },
+  { keys: ['-'], action: 'Sync tempo to the other deck' },
+  { keys: ['T', 'Y'], action: 'Hold: Deck A / B effect under the mouse (move to play it). Tap: Bypass on / off' },
   { keys: ['A'], action: 'Fade toward Deck A (tap again: faster; D slows, then reverses)' },
   { keys: ['D'], action: 'Fade toward Deck B (tap again: faster; A slows, then reverses)' },
   { keys: ['⇧A', '⇧D'], action: 'Snap the crossfader all the way to Deck A / B (or click its A / D end)' },
@@ -60,7 +61,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
 
-const NO_REPEAT = new Set([' ', 's', 'x', 'p', 't', '1', '2', 'c', 'g', 'h', '?']);
+const NO_REPEAT = new Set([' ', 's', 'x', 'p', '-', '1', '2', 'c', 'g', 'h', '?']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const EQ_KEYS: Record<string, { band: EqBand; direction: -1 | 1 }> = {
   u: { band: 'high', direction: -1 }, i: { band: 'high', direction: 1 },
@@ -81,7 +82,7 @@ function actionForKey(key: string, shift = false): ShortcutAction | null {
     case ' ': case 'p': return { type: 'togglePlay' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
-    case 't': return { type: 'sync' };
+    case '-': return { type: 'sync' };
     case 'a': return shift ? { type: 'snap', direction: -1 } : { type: 'crossfade', direction: -1 };
     case 'd': return shift ? { type: 'snap', direction: 1 } : { type: 'crossfade', direction: 1 };
     case 'c': return { type: 'centre' };

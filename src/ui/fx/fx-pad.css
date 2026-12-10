@@ -183,9 +183,44 @@
   .dojo-fx-head,
   .dojo-fx-body { display: contents; }
   .dojo-fx-chip,
-  .dojo-fx-readout { display: none; }
+  .dojo-fx-readout,
+  .dojo-fx-head > .dojo-key { display: none; }
   .dojo-fx-pad { grid-column: 1; grid-row: 1 / 3; }
   .dojo-fx-grid { grid-column: 2; grid-row: 1 / 3; }
   .dojo-fx-wet-box { grid-column: 3; grid-row: 1; align-self: center; }
   .dojo-fx .dojo-fx-bypass { grid-column: 3; grid-row: 2; align-self: center; }
 }
+
+/* The floating grid a held FX key shows under the mouse. It never takes the pointer. */
+.dojo-fx-float {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: var(--space-1);
+  width: var(--fx-float, 180px);
+  pointer-events: none;
+}
+.dojo-fx-float[hidden] { display: none; }
+.dojo-fx-float .dojo-fx-pad {
+  width: var(--fx-float, 180px);
+  height: var(--fx-float, 180px);
+  box-shadow: var(--shadow-md);
+  cursor: none;
+}
+.dojo-fx-float-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: var(--space-1);
+  padding: 2px 6px;
+  background: var(--color-tool-fx);
+  color: var(--color-on-fx);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dojo-fx-float[data-effect=''] .dojo-fx-line,
+.dojo-fx-float[data-bypass] .dojo-fx-line { background: var(--color-ink-faint); }
+.dojo-fx-float[data-effect=''] .dojo-fx-puck,
+.dojo-fx-float[data-bypass] .dojo-fx-puck { background: var(--color-card); }

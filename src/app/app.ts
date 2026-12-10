@@ -17,6 +17,7 @@ import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds
 import { createShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
 import { createKeyHints, keyCap } from '../ui/key-hints/key-hints';
 import { createShortcuts, SHORTCUTS } from './shortcuts';
+import { createFxKeys } from '../ui/fx/fx-keys';
 import { createCrateRegistry } from './crates';
 import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
@@ -544,6 +545,10 @@ export function createApp(root: HTMLElement): void {
     onHints: () => hints.toggle(),
   });
   shortcuts.install();
+  // Hold T / Y: deck A / B's effect under the mouse; tap: Bypass.
+  if (deckA.fxPad && deckB.fxPad) {
+    createFxKeys({ pads: { A: deckA.fxPad, B: deckB.fxPad }, keys: { A: 't', B: 'y' } }).install();
+  }
 
   // Key hints: caps on the controls naming their keys. H or the header button hides them.
   const hints = createKeyHints(root);

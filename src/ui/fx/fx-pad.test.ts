@@ -69,3 +69,37 @@ describe('createFxPad', () => {
     expect(bypass.getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('FX throws', () => {
+  it('holding the pad while bypassed plays the effect until let go', () => {
+    const { fx, state } = fakeFx();
+    const pad = createFxPad({ deck: 'A', fx });
+    pad.select('echo');
+    pad.setBypass(true);
+    const square = pad.el.querySelector<HTMLElement>('.dojo-fx-pad')!;
+    square.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }));
+    expect(state.bypass).toBe(false);
+    expect(pad.el.querySelector('.dojo-fx-bypass')!.getAttribute('aria-pressed')).toBe('true');
+    square.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }));
+    expect(state.bypass).toBe(true);
+  });
+
+  it('a held key shows the floating grid, moves the puck and restores Bypass', () => {
+    const { fx, state } = fakeFx();
+    const pad = createFxPad({ deck: 'B', fx });
+    pad.select('filter');
+    pad.setBypass(true);
+    pad.hold({ x: 400, y: 300 });
+    const float = document.querySelector<HTMLElement>('.dojo-fx-float[data-deck=B]')!;
+    expect(float.hidden).toBe(false);
+    expect(state.bypass).toBe(false);
+    expect(float.textContent).toContain('Filter');
+    pad.follow({ x: 400 + 18, y: 300 });
+    expect(state.x).toBeCloseTo(0.6);
+    pad.release();
+    expect(float.hidden).toBe(true);
+    expect(state.bypass).toBe(true);
+    pad.toggleBypass();
+    expect(state.bypass).toBe(false);
+  });
+});

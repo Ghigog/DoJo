@@ -189,7 +189,7 @@ const playIn: Step = {
 
 const sync: Step = {
   id: 'sync',
-  say: (c) => `Press Sync on deck ${c.in} (T) to match its tempo to deck ${c.out}.`,
+  say: (c) => `Press Sync on deck ${c.in} (-) to match its tempo to deck ${c.out}.`,
   done: (c) => matched(c.o, c.i),
   undone: (c) => `Deck ${c.in}'s tempo moved.`,
   hint: matchHint,
