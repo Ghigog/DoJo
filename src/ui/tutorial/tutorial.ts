@@ -68,7 +68,7 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
   close.title = 'Stop the lessons (progress is kept)';
   close.addEventListener('mousedown', (e) => e.preventDefault());
   close.addEventListener('click', () => onStop());
-  head.append(icon, label, reset, skip, close);
+  head.append(icon, label, skip, close);
 
   const text = el('p', 'dojo-tutorial-text');
   text.setAttribute('aria-live', 'polite');
@@ -82,7 +82,9 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
   again.type = 'button';
   again.addEventListener('mousedown', (e) => e.preventDefault());
   again.addEventListener('click', () => onRestart());
-  foot.append(stars, again);
+  const footActions = el('div', 'dojo-tutorial-foot-actions');
+  footActions.append(reset, again);
+  foot.append(stars, footActions);
   bubble.append(head, text, countdown, hint, foot);
 
   // Anything the coach needs read: a modal card with a sticker (the nasty on a fail, else the lesson's trick),
@@ -158,6 +160,7 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
     count.textContent = done ? 'Lessons' : `Lesson ${v.lesson + 1}/${v.total}`;
     title.textContent = done ? 'All done' : v.title;
     skip.hidden = done;
+    reset.hidden = done;
     again.hidden = !done && !v.stars.every((s) => s !== null);
     text.textContent = v.text;
     hint.textContent = v.hint ?? '';
