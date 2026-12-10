@@ -585,7 +585,7 @@ export function createApp(root: HTMLElement): void {
   const tools = document.createElement('div');
   tools.className = 'app-tools';
   tools.append(tutorial.button, allKeys, hintsButton.el, sounds.el);
-  header.append(brand, coachSlot, tools, tricks.pops);
+  header.append(brand, coachSlot, tools);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';
