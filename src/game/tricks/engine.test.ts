@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { createTrickEngine, type TrickEvent } from './engine';
+import type { DeckSnap, Snapshot } from './signals';
+
+const BPM = 120; // a beat every 0.5 s
+const STEP = 1 / 30;
+
+function deck(over: Partial<DeckSnap> = {}): DeckSnap {
+  return {
+    playing: true, position: 0, cue: 0, bpm: BPM, beatOffset: 0, tempo: 0, key: null,
+    volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
+  };
+}
+
+/** Drives an engine through time; `set` changes the controls from now on. */
+function rig() {
+  const events: TrickEvent[] = [];
+  const engine = createTrickEngine((e) => events.push(e));
+  let t = 0;
+  const state = {
+    A: deck({ playing: true }),
+    B: deck({ playing: false }),
+    crossfader: -1,
+    level: 0.3,
+  };
+  const snap = (): Snapshot => ({
+    t,
+    decks: { A: { ...state.A, eq: { ...state.A.eq } }, B: { ...state.B, eq: { ...state.B.eq } } },
+    crossfader: state.crossfader,
+    level: state.level,
+  });
+  /** Runs `seconds`, calling `each(progress 0..1)` before every sample. */
+  const run = (seconds: number, each?: (p: number) => void) => {
+    const end = t + seconds;
+    const start = t;
+    while (t < end - 1e-9) {
+      t += STEP;
+      state.A.position += state.A.playing ? STEP : 0;
+      state.B.position += state.B.playing ? STEP : 0;
+      each?.(Math.min(1, (t - start) / seconds));
+      engine.sample(snap());
+    }
+  };
+  const names = () => events.filter((e) => e.type === 'trick').flatMap((e) => (e.type === 'trick' ? e.entries.map((x) => x.key) : []));
+  return { engine, events, state, run, names, now: () => t };
+}
+
+describe('trick engine', () => {
+  it.skip('scores The Blend: Raida! plus a high Swop!, and lands the line', () => {
+    const r = rig();
+    r.run(4);
+    // B comes in on the beat grid with its highs down, crossfader still on A's side but cracked open.
+    r.state.B = deck({ playing: true, position: 0, eq: { low: 0, mid: 0, high: -1 } });
+    r.state.crossfader = -0.6;
+    r.run(8, (p) => (r.state.crossfader = -0.6 + 0.8 * p)); // 16 beats of fade to +0.2
+    r.state.A.eq.high = -1; // swap the highs in one move
+    r.state.B.eq.high = 0;
+    r.run(8, (p) => (r.state.crossfader = 0.2 + 0.8 * p)); // and on to B
+    r.run(4);
+    expect(r.names()).toEqual(expect.arrayContaining(['raida', 'swop:high', 'combo:the-blend']));
+    const land = r.events.find((e) => e.type === 'land');
+    expect(land?.type).toBe('land');
+    if (land?.type === 'land') expect(land.total).toBeGreaterThan(0);
+  });
+
+  it('bails with Rank! when both basses play together for four bars', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true });
+    r.state.crossfader = 0;
+    r.run(10);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'rank')).toBe(true);
+  });
+
+  it.skip('scores Kat! for a crossfader slam on the beat', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.0 });
+    r.state.crossfader = -0.95;
+    r.run(1.98); // just before a beat
+    r.run(0.1, (p) => (r.state.crossfader = -0.95 + 1.95 * p));
+    r.run(3);
+    expect(r.names()).toContain('kat');
+  });
+
+  it('scores Drop! when the next track starts from its cue on a beat with its fader open', () => {
+    const r = rig();
+    r.run(1.98);
+    r.state.crossfader = 0;
+    r.state.A.eq.low = -1;
+    r.state.B = deck({ playing: false, position: 0, cue: 0 });
+    r.run(0.02);
+    r.state.B.playing = true;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'play' });
+    r.run(1);
+    expect(r.names()).toContain('drop');
+  });
+
+  it.skip('keeps the counting free of key presses: Chop! from the knob value alone', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(0.5);
+    // Kill A's lows on four beats in a row (beats fall every 0.5 s).
+    for (let i = 0; i < 4; i++) {
+      r.run(0.45, () => (r.state.A.eq.low = 0));
+      r.run(0.05, () => (r.state.A.eq.low = -1));
+    }
+    r.run(0.2);
+    expect(r.names()).toContain('chop:low');
+  });
+
+  it('cools heat only after the 64-bar hold', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: -1 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    r.state.A.eq.high = -1;
+    r.state.B.eq.high = 0;
+    r.state.A.eq.low = -1;
+    r.state.B.eq.low = 0;
+    r.run(1);
+    r.state.crossfader = 1;
+    r.run(4);
+    const heat = r.engine.getState().heat;
+    expect(heat).toBeGreaterThan(0);
+    r.run(60 * 2); // 60 bars at 2 s a bar: still holding
+    expect(r.engine.getState().heat).toBe(heat);
+    r.run(10 * 2);
+    expect(r.engine.getState().heat).toBeLessThan(heat);
+  });
+});

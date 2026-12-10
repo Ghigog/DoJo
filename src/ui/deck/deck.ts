@@ -1,5 +1,5 @@
 import type { DeckPlayer, DeckState } from '../../audio/deck/deck';
-import { analyseBpm, rawSyncPercent, syncTempoPercent } from '../../audio/beat/beat';
+import { analyseBeat, rawSyncPercent, syncTempoPercent, type BeatGrid } from '../../audio/beat/beat';
 import { analyseKey as defaultAnalyseKey } from '../../audio/key/key';
 import { MAX_TEMPO_PERCENT } from '../../audio/deck/tempo';
 import { createButton, createSlider } from '../controls';
@@ -22,8 +22,10 @@ export interface DeckOptions {
    * replacing 'Choose a track' and 'From cloud'. Dropping a file still loads it directly.
    */
   onBrowse?: () => void;
-  /** Finds a track's BPM; defaults to web-audio-beat-detector. */
-  analyse?: (buffer: AudioBuffer) => Promise<number | null>;
+  /** Finds a track's BPM (or BPM and first beat); defaults to web-audio-beat-detector. */
+  analyse?: (buffer: AudioBuffer) => Promise<number | BeatGrid | null>;
+  /** Called whenever Sync (the button, T, or auto-sync on load) sets this deck's tempo. */
+  onSync?: () => void;
   /** Finds a track's key as a Camelot code ("8A"); defaults to the chroma key finder. */
   analyseKey?: (buffer: AudioBuffer) => Promise<string | null>;
 }
@@ -93,7 +95,8 @@ export function createDeck({
   onActivate,
   onFromCloud,
   onBrowse,
-  analyse = analyseBpm,
+  onSync,
+  analyse = analyseBeat,
   analyseKey = defaultAnalyseKey,
 }: DeckOptions) {
   const el = document.createElement('section');
@@ -106,6 +109,8 @@ export function createDeck({
   let peaksFor: AudioBuffer | null = null;
   let frame = 0;
   let bpm: number | null = null;
+  /** The first beat of the loaded track, in seconds of track (0 when the analyser gave none). */
+  let beatOffset = 0;
   let bpmFor: AudioBuffer | null = null;
   /** Camelot key of the loaded track, once found. */
   let musicKey: string | null = null;
@@ -341,6 +346,7 @@ export function createDeck({
     applyTempo(target);
     tooFar = Math.abs(rawSyncPercent(...args)) > MAX_TEMPO_PERCENT;
     renderSync();
+    onSync?.();
     return true;
   }
   syncButton.el.setAttribute('aria-label', `Sync deck ${id} to the other deck`);
@@ -389,6 +395,7 @@ export function createDeck({
     if (buffer === bpmFor) return;
     bpmFor = buffer;
     bpm = null;
+    beatOffset = 0;
     musicKey = null;
     tooFar = false;
     autoSyncPending = !!buffer;
@@ -398,7 +405,8 @@ export function createDeck({
     void analyse(buffer)
       .then((found) => {
         if (bpmFor !== buffer) return; // a newer track replaced it
-        bpm = found;
+        bpm = typeof found === 'number' ? found : (found?.bpm ?? null);
+        beatOffset = typeof found === 'number' || !found ? 0 : found.offset;
         // Auto-sync the new track to the other deck. No BPM on either side: tempo stays as it is.
         const synced = autoSyncPending && syncToPeer();
         autoSyncPending = false;
@@ -592,6 +600,8 @@ export function createDeck({
   return {
     el,
     getBpm: () => bpm,
+    /** Where the loaded track's first beat falls, in seconds of track; with the BPM it is the beat grid. */
+    getBeatOffset: () => beatOffset,
     /** The loaded track's key as a Camelot code, once found. */
     getKey: () => musicKey,
     /** Loads a local file, like a drop (cancels a pending remote download). */
