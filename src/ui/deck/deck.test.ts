@@ -237,6 +237,36 @@ describe("deck", () => {
     expect(player.pause).toHaveBeenCalledOnce();
   });
 
+  it("reset pauses at the top, cues 0:00, zeroes the tempo and clears the FX pad", () => {
+    const { player, set } = fakePlayer();
+    Object.assign(player, { setNudge: vi.fn() });
+    const fx = {
+      input: {} as AudioNode,
+      select: vi.fn(),
+      setXY: vi.fn(),
+      setWet: vi.fn(),
+      setBypass: vi.fn(),
+      setBpm: vi.fn(),
+      getState: () => ({ effect: null, x: 0.5, y: 0.5, wet: 1, bypass: false }),
+    };
+    const deck = createDeck({ id: "A", player, fx });
+    set("playing");
+    const slider = deck.el.querySelector<HTMLInputElement>("input[type=range]")!;
+    slider.value = "6";
+    slider.dispatchEvent(new Event("input"));
+    deck.reset();
+    expect(player.pause).toHaveBeenCalled();
+    expect(player.seek).toHaveBeenLastCalledWith(0);
+    expect(player.setCue).toHaveBeenCalled();
+    expect(player.setTempo).toHaveBeenLastCalledWith(0);
+    expect(deck.getTempoPercent()).toBe(0);
+    expect(slider.value).toBe("0");
+    expect(fx.select).toHaveBeenLastCalledWith(null);
+    expect(fx.setBypass).toHaveBeenLastCalledWith(false);
+    expect(fx.setWet).toHaveBeenLastCalledWith(1);
+    expect(fx.setXY).toHaveBeenLastCalledWith(0.5, 0.5);
+  });
+
   it("sets tempo from the slider and Reset springs it back to 0.0%", () => {
     const { player, set } = fakePlayer();
     const { el } = createDeck({ id: "A", player });

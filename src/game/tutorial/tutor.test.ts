@@ -188,6 +188,25 @@ describe('tutor lesson', () => {
     expect(r.retries).toEqual(['A']);
   });
 
+  it('reset starts the same lesson again from its intro, without a retry', () => {
+    const r = rig(['raida', 'blenda']);
+    r.tutor.start();
+    r.run(6);
+    expect(r.view().stepId).not.toBeNull();
+    r.tutor.reset();
+    expect(r.view().lesson).toBe(0);
+    expect(r.view().stepId).toBeNull();
+    expect(r.view().text).toMatch(/^Raida!/);
+    // The app pauses both decks at the top: the quiet that follows is not a bail.
+    r.state.A.playing = false;
+    r.state.A.position = 0;
+    r.run(4);
+    expect(r.retries).toEqual([]);
+    expect(r.view().lesson).toBe(0);
+    expect(r.view().stepId).toBeNull();
+    expect(r.view().hint).toMatch(/Press play/);
+  });
+
   it('skips a lesson unscored and resumes where it stopped', () => {
     const storage = memoryStorage();
     const r = rig(['raida', 'blenda'], storage);

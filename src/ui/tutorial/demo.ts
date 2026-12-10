@@ -27,7 +27,7 @@ const views: Partial<TutorView>[] = [
 for (const v of views) {
   const slot = document.createElement('div');
   slot.style.cssText = 'position:relative;width:80px;height:96px;margin-bottom:120px;background:var(--color-ink-faint)';
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {} });
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {} });
   t.render({ ...base, ...v });
   slot.append(t.bubble);
   root.append(slot);

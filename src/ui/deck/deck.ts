@@ -639,6 +639,16 @@ export function createDeck({
     if (file) void loadFile(file);
   });
 
+  function nudge(direction: -1 | 0 | 1) {
+    player.setNudge(direction * NUDGE_PERCENT);
+    tempo.setHeld(direction !== 0);
+    // Show the bend while it is held: the readout gives the tempo heard, the key looks pressed.
+    tempoReadout.textContent = formatTempo(nudgedTempo(tempoPercent, direction));
+    tempoReadout.classList.toggle('is-nudged', direction !== 0);
+    nudgeSlower.classList.toggle('is-pressed', direction < 0);
+    nudgeFaster.classList.toggle('is-pressed', direction > 0);
+  }
+
   const unsubscribe = player.onChange(render);
   render();
 
@@ -695,14 +705,17 @@ export function createDeck({
       syncButton.release();
     },
     /** Holds the tempo nudge while direction is -1 or 1; 0 lets go. */
-    nudge(direction: -1 | 0 | 1) {
-      player.setNudge(direction * NUDGE_PERCENT);
-      tempo.setHeld(direction !== 0);
-      // Show the bend while it is held: the readout gives the tempo heard, the key looks pressed.
-      tempoReadout.textContent = formatTempo(nudgedTempo(tempoPercent, direction));
-      tempoReadout.classList.toggle('is-nudged', direction !== 0);
-      nudgeSlower.classList.toggle('is-pressed', direction < 0);
-      nudgeFaster.classList.toggle('is-pressed', direction > 0);
+    nudge,
+    /** Back to how a fresh load starts: paused at the top, cue at 0:00, tempo 0, no nudge, effects off. */
+    reset() {
+      nudge(0);
+      player.pause();
+      player.seek(0);
+      player.setCue();
+      autoSyncPending = false;
+      tempo.setValue(0);
+      applyTempo(0);
+      fxPad?.reset();
     },
     destroy() {
       unsubscribePeer();
