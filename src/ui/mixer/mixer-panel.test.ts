@@ -22,23 +22,30 @@ const key = (el: HTMLElement, k: string) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 
 describe('mixer panel', () => {
-  it('keyboard handles step, kill and reset the EQ and step the volume', () => {
+  it('key controls move the EQ and the fader, with their stops', () => {
     const { channels, find, panel } = setup();
-    const high = panel.channels.B;
-    high.nudgeEq('high', 1);
-    high.nudgeEq('high', 1);
+    const high = panel.channels.B.eq.high;
+    expect(high.stops).toEqual([-1, 0, 1]);
+    high.setValue(0.2);
     expect(channels.B.setEq).toHaveBeenLastCalledWith('high', 0.2);
     expect(find('Deck B High').getAttribute('aria-valuenow')).toBe('0.2');
-    high.killEq('high');
+    high.jump(-1);
     expect(channels.B.setEq).toHaveBeenLastCalledWith('high', -1);
-    high.nudgeEq('high', -1);
-    expect(channels.B.setEq).toHaveBeenLastCalledWith('high', -1);
-    high.resetEq('high');
-    expect(channels.B.setEq).toHaveBeenLastCalledWith('high', 0);
-    panel.channels.A.nudgeVolume(-1);
+    expect(high.getValue()).toBe(-1);
+    const fader = panel.channels.A.volume;
+    expect(fader.stops).toEqual([0, 0.8, 1]);
+    fader.setValue(0.75);
     expect(channels.A.setVolume).toHaveBeenLastCalledWith(0.75);
     expect((find('Deck A Fader') as HTMLInputElement).value).toBe('0.75');
     expect(channels.B.setVolume).not.toHaveBeenCalledWith(0.75);
+  });
+
+  it('shows Q / E on both strips, whichever deck is selected', () => {
+    const { el } = setup();
+    const cap = (id: string) => el.querySelector(`.dojo-mixer-channel[data-deck="${id}"] .dojo-mixer-toggle-key`)!;
+    expect(cap('A').textContent).toBe('Q');
+    expect(cap('B').textContent).toBe('E');
+    expect(cap('A').classList.contains('is-always')).toBe(true);
   });
 
   it('a press on a strip selects that deck', () => {
@@ -97,7 +104,8 @@ describe('mixer panel', () => {
     expect(tools('volume')).toBe(2);
     expect(tools('crossfader')).toBe(1);
     expect(tools('eq-low') + tools('eq-mid') + tools('eq-high')).toBe(6);
-    const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck')].map((n) => n.textContent);
+    // The strip letters carry the (aria-hidden) Q / E cap: read them without it.
+    const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck')].map((n) => n.firstChild?.textContent);
     expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Low', 'Mid', 'High', 'Fader', 'Crossfader']));
   });
 
