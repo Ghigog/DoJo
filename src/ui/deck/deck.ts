@@ -709,6 +709,14 @@ export function createDeck({
     },
     /** Holds the tempo nudge while direction is -1 or 1; 0 lets go. */
     nudge,
+    /** Moves the tempo slider for the DJ (the coach's detune), heard and noted like a hand move. */
+    setTempo(percent: number) {
+      autoSyncPending = false;
+      const clamped = Math.max(-MAX_TEMPO_PERCENT, Math.min(MAX_TEMPO_PERCENT, Math.round(percent * 10) / 10));
+      tempo.setValue(clamped);
+      applyTempo(clamped);
+      onTempo?.();
+    },
     /** Back to how a fresh load starts: paused at the top, cue at 0:00, tempo 0, no nudge, effects off. */
     reset() {
       nudge(0);
