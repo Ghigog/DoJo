@@ -309,11 +309,12 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
       if (!floatAt) return;
       moveTo((pointer.x - floatAt.left) / FLOAT_SIZE, 1 - (pointer.y - floatAt.top) / FLOAT_SIZE);
     },
-    /** Lets go of the FX key: the grid goes and Bypass is as it was. */
+    /** Lets go of the FX key: the grid goes and the effect goes off (Bypass on), whatever it was before. */
     release() {
       if (!floatAt) return;
       floatAt = null;
       floatEl.hidden = true;
+      bypassed = true;
       throwOff();
     },
     /** Toggles Bypass (a tap on the FX key). */
