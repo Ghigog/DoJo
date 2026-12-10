@@ -108,6 +108,28 @@ describe("deck", () => {
     expect(onBrowse).toHaveBeenCalledTimes(2);
   });
 
+  it("opens the crate from a click anywhere in the empty drop zone, not once loaded", async () => {
+    const { player } = fakePlayer();
+    const onBrowse = vi.fn();
+    const deck = createDeck({ id: "A", player, onBrowse });
+    const zone = deck.el.querySelector<HTMLElement>(".dojo-deck-zone")!;
+    zone.querySelector<HTMLElement>(".dojo-deck-message")!.click();
+    expect(onBrowse).toHaveBeenCalledTimes(1);
+    await deck.load(file("a.mp3"));
+    await vi.waitFor(() => expect(deck.el.dataset.state).toBe("ready"));
+    zone.click();
+    expect(onBrowse).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the file picker from the empty drop zone when there is no crate", () => {
+    const { player } = fakePlayer();
+    const deck = createDeck({ id: "A", player });
+    const input = deck.el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picked = vi.spyOn(input, "click");
+    deck.el.querySelector<HTMLElement>(".dojo-deck-zone")!.click();
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
   it("puts the FX pad under the tempo slider when given an effects unit", () => {
     const { player } = fakePlayer();
     const fx = {
