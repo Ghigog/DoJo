@@ -1,5 +1,6 @@
 import processorUrl from './platter-processor.ts?worker&url';
 import { positionAfter } from './platter';
+import { copySteps, runSliced } from '../sliced';
 import type { PlatterCommand, PlatterCommandBody, PlatterReport } from './platter-messages';
 
 /**
@@ -47,16 +48,26 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
   let node: AudioWorkletNode | null = null;
   const queue: [PlatterCommand, Transferable[]][] = [];
   let seq = 0;
+  let loads = 0;
   let report: PlatterReport | null = null;
   let grabSeq = 0;
   let releaseSeq = Infinity;
   let grabPosition = 0;
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // While a track is being copied for the worklet, commands wait behind its 'load'.
+  let copying = 0;
+  const post = (command: PlatterCommand, transfer: Transferable[]) => {
+    if (node && !copying) node.port.postMessage(command, transfer);
+    else queue.push([command, transfer]);
+  };
+  const flush = () => {
+    if (!node || copying) return;
+    for (const [command, transfer] of queue.splice(0)) node.port.postMessage(command, transfer);
+  };
   const send = (body: PlatterCommandBody, transfer: Transferable[] = []) => {
     const command = { ...body, seq: ++seq } as PlatterCommand;
-    if (node) node.port.postMessage(command, transfer);
-    else queue.push([command, transfer]);
+    post(command, transfer);
     return command.seq;
   };
 
@@ -71,7 +82,7 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
         report = e.data;
       };
       node.connect(gain);
-      for (const [command, transfer] of queue.splice(0)) node.port.postMessage(command, transfer);
+      flush();
     })
     .catch(() => {
       // No AudioWorklet (very old browser): scratching moves the playhead silently.
@@ -83,10 +94,23 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
   return {
     load(buffer) {
       report = null;
-      const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
-        buffer.getChannelData(c).slice(),
-      );
-      send({ type: 'load', channels }, channels.map((c) => c.buffer));
+      // The worklet gets its own copy of the track. Copied a slice at a time: one big copy
+      // would hold the main thread long enough to glitch the other, playing deck.
+      const id = ++loads;
+      copying = id;
+      // Its place in line: after what was sent before, before what is sent while copying.
+      const at = queue.length;
+      const loadSeq = ++seq;
+      void (async () => {
+        const channels: Float32Array[] = [];
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          channels.push(await runSliced(copySteps(buffer.getChannelData(c))));
+          if (loads !== id) return; // a newer track replaced this one
+        }
+        queue.splice(at, 0, [{ type: 'load', channels, seq: loadSeq }, channels.map((ch) => ch.buffer)]);
+        copying = 0;
+        flush();
+      })();
     },
     grab(position) {
       clearTimeout(stopTimer);
