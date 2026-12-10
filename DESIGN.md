@@ -93,13 +93,14 @@ Every component defines all of these; a component missing one is not done.
 
 ## Tricks and heat
 
-Free play scores transitions as tricks (approved design: Dylan's "DoJo tricks: transition scoring design"). Scoring is always on.
+Free play scores transitions as tricks, after Dylan's "DoJo tricks: transition scoring design" and its prototype. Scoring is always on.
 
-- **Board:** score (mono) and a heat meter in the header's brand column, always visible. The meter fills with the tier's colour (`--color-heat-cold`, `-warm`, `-hot`, `-fire`) and its label names the tier and multiplier ("Hot ×2"), so colour never stands alone.
-- **Popups:** each trick is a card-white sticker (icon, slang name, band, points, modifier tag) tilted ±2°, stacked under the header over the top of the stage; named combos are star-yellow. They never take a pointer and fade after the line lands. At most four show at once.
-- **Bail card:** the bail's name and plain term, the tip in the coach's voice, and the points the line lost on a red tag. It stays 4 s.
+- **Board (header):** SET SCORE in mono, a paper heat card (ink band "HEAT 40 / 100", an ink bar split into four tiers) and a round sticker tilted 8° with the multiplier and tier ("×1.5 WARM"). Tier colours borrow tool hues (`--color-heat-cold` ink-soft, `-warm` volume yellow, `-hot` EQ pink, `-fire` crossfader red), so the sticker always names the tier. On fire adds halftone to the bar and a flickering flame on the sticker.
+- **Trick cards:** paper cards over the top of the stage, tilted −2° / 1.5°, with an 8 px stripe in the colour of the tool the trick is mostly about (Swop! EQ pink, Marsta! tempo blue, Backwud! ink…), the icon on the left, a kind label (TRICK, LOWS/MIDS/HIGHS, NAMED COMBO), the name, mono points, "again · half" on repeats, and modifiers as yellow tags ("PENG! +50%"). Named combos have a yellow stripe. At most four show; they never take a pointer.
+- **Running total:** an ink strip with a red shadow, "sum × combo COMBO × heat HEAT", and NOT BANKED YET while the line is open.
+- **Land:** a green LANDED stamp with the payout and the heat gained. **Bail:** a paper card with a red shadow, the bail's icon and name in red, its plain term, the coach's fix and what it cost. Both fade (2.2 s, 4 s).
 - **Coach:** cheer on a landed line, celebrate on reaching On fire, hmm on a bail; back to neutral after 2.5 s.
-- Reduced motion: popups fade in at `--motion-fast` instead of bouncing.
+- Reduced motion drops the pop, stamp and flame animations for `--motion-fast` fades.
 
 ## Track picker: the crate
 

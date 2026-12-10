@@ -26,9 +26,10 @@ let heat = 0;
 let score = 0;
 const land = () => {
   const total = line.reduce((s, e) => s + e.points, 0) * new Set(line.map((e) => e.key)).size * tierFor(heat).mult;
-  heat = Math.min(100, heat + 10 * new Set(line.map((e) => e.key)).size);
+  const heatGain = 10 * new Set(line.map((e) => e.key)).size;
+  heat = Math.min(100, heat + heatGain);
   score += total;
-  tricks.handle({ type: 'land', line, total, heatGain: 0, heat, tier: tierFor(heat), score });
+  tricks.handle({ type: 'land', line, total, heatGain, heat, tier: tierFor(heat), score });
   line = [];
 };
 const trick = (id: TrickId, band?: 'low' | 'mid' | 'high') => {
@@ -48,19 +49,25 @@ buttons.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--space-2);justify-
 const add = (label: string, onPress: () => void) => buttons.append(createButton({ label, onPress, tool: 'cue' }).el);
 for (const id of Object.keys(TRICKS) as TrickId[]) add(TRICKS[id].name, () => trick(id, TRICKS[id].banded ? 'high' : undefined));
 add('Swop! Lows', () => trick('swop', 'low'));
+add('Swop! Mids', () => trick('swop', 'mid'));
 add('Land line', land);
 for (const id of Object.keys(BAILS) as BailId[]) add(BAILS[id].name, () => bail(id));
 
 const sheet = document.createElement('div');
 sheet.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--space-4);justify-content:center;max-width:900px';
-for (const id of ICON_IDS) {
+function iconCell(markup: string, caption: string) {
   const cell = document.createElement('figure');
   cell.style.cssText = 'margin:0;display:grid;justify-items:center;gap:var(--space-1);font-size:var(--text-1)';
-  cell.innerHTML = trickIcon(id).replace('width="24" height="24"', 'width="48" height="48"');
+  cell.innerHTML = `<div style="display:flex">${markup}</div>`;
   const cap = document.createElement('figcaption');
-  cap.textContent = id;
+  cap.textContent = caption;
   cell.append(cap);
-  sheet.append(cell);
+  return cell;
+}
+for (const id of ICON_IDS) {
+  if (id === 'swop') {
+    for (const band of ['low', 'mid', 'high'] as const) sheet.append(iconCell(trickIcon(id, band).join(''), `swop ${band}`));
+  } else sheet.append(iconCell(trickIcon(id).join(''), id));
 }
 
 root.append(header, buttons, sheet);

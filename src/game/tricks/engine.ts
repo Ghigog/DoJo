@@ -35,6 +35,7 @@ const GRACE_SECONDS = 1;
 const DEFAULT_BEAT = 0.5;
 const REWIND_SECONDS = 1.5;
 const NARSTY_LEVEL = 0.7;
+const NAFF_LEVEL = 0.02;
 
 type BandTimes = Record<Band, number | null>;
 const bandTimes = (): BandTimes => ({ low: null, mid: null, high: null });
@@ -246,11 +247,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const beat = beatOf(s, L.in);
     const both = audible(s, L.out) && audible(s, L.in);
 
-    // Swop!: out's band goes down and in's comes up within a beat of each other.
+    // Swop!: out's band goes down and in's comes up within a beat of each other, both heard, and the
+    // two bands never both sat above −0.3 for more than a beat on the way.
     for (const band of BANDS) {
       const down = decks[L.out].downAt[band];
       const up = decks[L.in].upAt[band];
-      if (down !== null && up !== null && down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat) {
+      if (down !== null && up !== null && down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat &&
+        !L.awarded.has(`swop:${band}`) && both && !overlapped(L, band, beat)) {
         once(s, `swop:${band}`, 'swop', band);
       }
     }
@@ -323,6 +326,18 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     }
   }
 
+  /** Whether out's and in's band both sat above −0.3 for more than a beat since the line opened. */
+  function overlapped(L: Line, band: Band, beat: number): boolean {
+    let since: number | null = null;
+    for (const h of history) {
+      if (h.t < L.start) continue;
+      const over = h.decks[L.out].eq[band] > -0.3 && h.decks[L.in].eq[band] > -0.3;
+      since = over ? (since ?? h.t) : null;
+      if (since !== null && h.t - since > beat) return true;
+    }
+    return false;
+  }
+
   /** Last time a deck's band was up, at or before `t`. */
   function lastUpBefore(id: DeckId, band: Band, t: number): number | null {
     for (let i = history.length - 1; i >= 0; i--) {
@@ -360,13 +375,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     L.driftSince = drifting ? (L.driftSince ?? s.t) : null;
     if (L.driftSince !== null && s.t - L.driftSince >= 2 * beat) return bail(s, 'minging');
 
-    // Rank!: both basses up and heard for four bars (not right after a double drop).
+    // Rank!: both basses up and heard for more than two bars (not right after a double drop).
     const mud = both && out.eq.low > -0.3 && inc.eq.low > -0.3 && s.t - L.dabbulAt > 32 * beat;
     L.mudSince = mud ? (L.mudSince ?? s.t) : null;
-    if (L.mudSince !== null && s.t - L.mudSince >= 16 * beat) return bail(s, 'rank');
+    if (L.mudSince !== null && s.t - L.mudSince > 8 * beat) return bail(s, 'rank');
 
-    // Naff!: neither deck heard for a second.
-    const none = !audible(s, L.out) && !audible(s, L.in);
+    // Naff!: the room goes quiet (master under 0.02) for over a second.
+    const none = s.level < NAFF_LEVEL;
     L.noneSince = none ? (L.noneSince ?? s.t) : null;
     if (L.noneSince !== null && s.t - L.noneSince >= 1) return bail(s, 'naff');
 

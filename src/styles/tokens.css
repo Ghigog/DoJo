@@ -33,11 +33,12 @@
   --color-bad: #c21807;
   --color-star: #ffd000;
 
-  /* Trick heat tiers (Cold, Warm, Hot, On fire): the meter's fill; the label always names the tier. */
-  --color-heat-cold: var(--color-on-ink-soft);
-  --color-heat-warm: var(--color-star);
-  --color-heat-hot: #ff8a00;
-  --color-heat-fire: var(--color-bad);
+  /* Trick heat tiers (Cold, Warm, Hot, On fire), as in Dylan's prototype: they borrow tool hues, so the
+     meter always names its tier and multiplier beside the colour. */
+  --color-heat-cold: var(--color-ink-soft);
+  --color-heat-warm: var(--color-tool-volume);
+  --color-heat-hot: var(--color-tool-eq);
+  --color-heat-fire: var(--color-tool-crossfader);
 
   /* Decoration */
   --halftone: radial-gradient(var(--color-ink) 1.2px, transparent 1.6px) 0 0 / 9px 9px;

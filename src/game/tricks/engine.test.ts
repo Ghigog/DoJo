@@ -124,6 +124,29 @@ describe('trick engine', () => {
     expect(r.names()).toContain('chop:low');
   });
 
+  it('gives no Swop! when both bands sat up together for more than a beat first', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1.5); // both highs up for three beats
+    r.state.A.eq.high = -1;
+    r.state.B.eq.high = 0;
+    r.run(1);
+    expect(r.names()).not.toContain('swop:high');
+  });
+
+  it('bails with Naff! when the room goes quiet for over a second', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    r.state.level = 0.01;
+    r.run(1.2);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'naff')).toBe(true);
+  });
+
   it('cools heat only after the 64-bar hold', () => {
     const r = rig();
     r.run(2);

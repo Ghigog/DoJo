@@ -24,7 +24,8 @@ describe('trick HUD', () => {
     expect(t.board.querySelector('output')!.textContent).toBe('0');
     const meter = t.board.querySelector('[role=meter]')!;
     expect(meter.getAttribute('aria-valuenow')).toBe('0');
-    expect(meter.textContent).toContain('Cold ×1');
+    expect(meter.getAttribute('aria-valuetext')).toBe('Cold, points ×1');
+    expect(t.board.querySelector('.dojo-tricks-sticker')!.textContent).toBe('×1Cold');
     expect(t.pops.dataset.state).toBe('idle');
   });
 
@@ -36,11 +37,12 @@ describe('trick HUD', () => {
     const second = addTrick(first, 'raida', undefined, []);
     t.handle({ type: 'trick', entries: second, line: [...first, ...second], pending: 0 });
     const pops = [...t.pops.querySelectorAll('.dojo-trick-pop')].map((p) => p.textContent);
-    expect(pops[0]).toContain('Swop! Highs');
-    expect(pops[0]).toContain('+600');
-    expect(pops[0]).toContain('Peng!');
-    expect(pops).toContainEqual(expect.stringContaining('The Blend'));
-    expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('1,250 × 3 combo × 1');
+    expect(pops[0]).toBe('HighsSwop!+600Peng! +50%');
+    expect(pops).toContain('Named comboThe Blend+400');
+    const blend = [...t.pops.querySelectorAll<HTMLElement>('.dojo-trick-pop')].find((p) => p.textContent!.includes('The Blend'))!;
+    expect(blend.querySelectorAll('svg').length).toBe(2); // skateboard and cymbals
+    expect(blend.style.getPropertyValue('--stripe')).toBe('var(--color-star)');
+    expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('1,250××3Combo××1HeatNot banked yet');
   });
 
   it('keeps only the last few popups', () => {
@@ -52,6 +54,7 @@ describe('trick HUD', () => {
       t.handle({ type: 'trick', entries: next, line, pending: 0 });
     }
     expect(t.pops.querySelectorAll('.dojo-trick-pop').length).toBe(MAX_POPS);
+    expect(t.pops.querySelector('.dojo-trick-note')!.textContent).toBe('again · quarter');
   });
 
   it('banks a landed line: score, heat, a cheer, then fades', () => {
@@ -61,7 +64,8 @@ describe('trick HUD', () => {
     t.handle({ type: 'land', line, total: 300, heatGain: 20, heat: 30, tier: tierFor(30), score: 1300 });
     expect(t.board.querySelector('output')!.textContent).toBe('1,300');
     expect(t.board.dataset.tier).toBe('warm');
-    expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('Landed +300');
+    expect(t.pops.querySelector('.dojo-tricks-stamp')!.textContent).toBe('Landed+300Heat +20 · Warm');
+    expect(t.pops.querySelector('.dojo-tricks-unbanked')).toBeNull();
     expect(onMood).toHaveBeenLastCalledWith('cheer');
     expect(timers.some((x) => x.ms === LAND_MS)).toBe(true);
     expect(timers.some((x) => x.ms === MOOD_MS)).toBe(true);
@@ -80,10 +84,8 @@ describe('trick HUD', () => {
   it('shows a bail card with the tip, what was lost, and a hmm', () => {
     const { t, onMood } = rig();
     t.handle({ type: 'bail', id: 'rank', lost: 450, heat: 0, tier: tierFor(0) });
-    const card = t.pops.querySelector('.dojo-trick-bail')!;
-    expect(card.textContent).toContain('Rank! Mud');
-    expect(card.textContent).toContain('Swop them.');
-    expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('Line lost −450');
+    const card = t.pops.querySelector('.dojo-tricks-stamp.is-bail')!;
+    expect(card.textContent).toBe('Rank!MudTwo bass lines at once. Swop them.450 points lost · heat −35');
     expect(onMood).toHaveBeenLastCalledWith('hmm');
   });
 
@@ -98,10 +100,13 @@ describe('trick HUD', () => {
 describe('trick icons', () => {
   it('draws every trick and bail with tokens only, never raw hex', () => {
     for (const id of ICON_IDS) {
-      const svg = trickIcon(id);
-      expect(svg).toMatch(/^<svg[^>]+aria-hidden="true"/);
-      expect(svg).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+      for (const svg of trickIcon(id)) {
+        expect(svg).toMatch(/^<svg[^>]+aria-hidden="true"/);
+        expect(svg).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+      }
     }
-    expect(trickIcon('the-blend')).toBe(trickIcon('combo'));
+    // Swop! draws its band; The Blend wears Raida! and the high Swop!.
+    expect(trickIcon('swop', 'high')).not.toEqual(trickIcon('swop', 'low'));
+    expect(trickIcon('the-blend')).toEqual([...trickIcon('raida'), ...trickIcon('swop', 'high')]);
   });
 });
