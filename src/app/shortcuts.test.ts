@@ -15,6 +15,8 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('a'))).toEqual({ type: 'crossfade', direction: -1 });
     expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
     expect(resolveShortcut(key('d'))).toEqual({ type: 'crossfade', direction: 1 });
+    expect(resolveShortcut(key('A', { shiftKey: true }))).toEqual({ type: 'snap', direction: -1 });
+    expect(resolveShortcut(key('D', { shiftKey: true }))).toEqual({ type: 'snap', direction: 1 });
     expect(resolveShortcut(key('ArrowRight'))).toEqual({ type: 'selectDeck', deck: 'B' });
     expect(resolveShortcut(key('ArrowUp'))).toEqual({ type: 'volume', direction: 1 });
     expect(resolveShortcut(key('ArrowDown'))).toEqual({ type: 'volume', direction: -1 });
@@ -118,6 +120,7 @@ describe('createShortcuts', () => {
     setValue: vi.fn((v: number) => { value = Math.max(-1, Math.min(1, Math.round(v * 100) / 100)); }),
     setHeld: vi.fn(),
     centre: vi.fn(),
+    snap: vi.fn((side: -1 | 1) => { value = side; }),
   };
   const sheet = { toggle: vi.fn(), close: vi.fn(), isOpen: () => false };
   const channel = () => ({ nudgeEq: vi.fn(), killEq: vi.fn(), resetEq: vi.fn(), nudgeVolume: vi.fn(), reset: vi.fn(), resetEqs: vi.fn() });
@@ -300,6 +303,17 @@ describe('createShortcuts', () => {
     expect(crossfader.centre).toHaveBeenCalled();
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
     expect(queue).toHaveLength(0);
+  });
+
+  it('Shift+A / Shift+D stop the fade and snap to that end at once', () => {
+    press('d'); press('d', 'keyup');
+    run(500);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(crossfader.snap).toHaveBeenLastCalledWith(-1);
+    expect(value).toBe(-1);
+    expect(queue).toHaveLength(0);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(crossfader.snap).toHaveBeenLastCalledWith(1);
   });
 
   it('stops and leaves the value alone when it was changed from outside', () => {

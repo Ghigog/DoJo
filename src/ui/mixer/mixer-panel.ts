@@ -18,6 +18,8 @@ export interface CrossfaderHandle {
   setHeld(held: boolean): void;
   /** Snaps to Centre with the reset blip. */
   centre(): void;
+  /** Jumps all the way to one end in one move: −1 deck A, 1 deck B (a click on an end, Shift+A / Shift+D). */
+  snap(side: -1 | 1): void;
 }
 
 /** One channel strip, driven from the keyboard shortcuts. */
@@ -199,19 +201,24 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
   const track = document.createElement('div');
   track.className = 'dojo-mixer-cross-track';
   // Each end names its deck; with key hints on it shows the key that fades there instead (A / D).
-  const end = (letter: string, key: string) => {
-    const node = document.createElement('span');
+  // A click on an end snaps the crossfader all the way there, in one move (a Kat!).
+  const end = (letter: 'A' | 'B', key: string, value: -1 | 1) => {
+    const node = document.createElement('button');
+    node.type = 'button';
     node.className = 'dojo-mixer-cross-end';
-    node.setAttribute('aria-hidden', 'true');
+    node.setAttribute('aria-label', `Snap the crossfader to deck ${letter}`);
+    node.title = `Snap to deck ${letter} (Shift+${key})`;
     const deck = document.createElement('span');
     deck.className = 'dojo-mixer-cross-letter';
     deck.textContent = letter;
     const cap = keyCap(key, { always: true });
     cap.classList.add('dojo-mixer-cross-key');
     node.append(deck, cap);
+    node.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
+    node.addEventListener('click', () => crossfade.snap(value));
     return node;
   };
-  track.append(end('A', 'A'), crossfader.el, end('B', 'D'));
+  track.append(end('A', 'A', -1), crossfader.el, end('B', 'D', 1));
   cross.append(head, track);
 
   el.append(bar, channels, cross);
@@ -227,9 +234,14 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
       crossfade.setValue(0);
       playBlip('reset');
     },
+    snap(side) {
+      if (crossfader.getValue() === side) return;
+      crossfade.setValue(side);
+      playBlip('press');
+    },
   };
 
-  crossfader.el.title = 'Crossfader: A / D fade, C centre';
+  crossfader.el.title = 'Crossfader: A / D fade, Shift+A / Shift+D snap, C centre';
 
   return {
     el,

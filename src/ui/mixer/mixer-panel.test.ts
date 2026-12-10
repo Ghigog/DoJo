@@ -139,6 +139,17 @@ describe('mixer panel', () => {
     expect(fader.getAttribute('aria-valuetext')).toBe('B 1%');
   });
 
+  it('snaps the crossfader to an end when that end is clicked', () => {
+    const { mixer, el, crossfader } = setup();
+    const ends = el.querySelectorAll<HTMLButtonElement>('.dojo-mixer-cross-end');
+    ends[1].click();
+    expect(crossfader.getValue()).toBe(1);
+    expect(mixer.setCrossfader).toHaveBeenLastCalledWith(1);
+    ends[0].click();
+    expect(crossfader.getValue()).toBe(-1);
+    expect(ends[0].getAttribute('aria-label')).toBe('Snap the crossfader to deck A');
+  });
+
   it('sets the crossfader from code and centres it', () => {
     const { mixer, find, crossfader, el } = setup();
     crossfader.setValue(0.6);
