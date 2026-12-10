@@ -224,6 +224,15 @@ export function createDeck({
   actions.append(pick, cloud);
   actions.hidden = !!onBrowse;
   zone.append(arrow, message, actions, input);
+  // Empty (or failed): a click anywhere in the drop zone browses, like the deck bar's Browse button.
+  zone.addEventListener('click', (e) => {
+    if (player.state !== 'empty' && player.state !== 'error') return;
+    if (e.target instanceof Element && e.target.closest('button, input')) return;
+    if (onBrowse) {
+      playBlip('press');
+      onBrowse();
+    } else input.click();
+  });
 
   // Remote download status: the current track keeps playing while this shows.
   const remoteText = text('p', 'dojo-deck-remote-text', '');
