@@ -395,7 +395,7 @@ export function createDeck({
   syncButton.el.classList.add('is-ghost');
   const target = text('span', 'dojo-deck-sync-target', `→ ${id === 'A' ? 'B' : 'A'}`);
   target.setAttribute('aria-hidden', 'true');
-  syncButton.el.append(target, keyCap('T', { corner: true }));
+  syncButton.el.append(target, keyCap('-', { corner: true }));
   const syncNote = text('p', 'dojo-deck-sync-note', '');
   syncNote.setAttribute('role', 'status');
   const syncRow = document.createElement('div');
@@ -732,6 +732,8 @@ export function createDeck({
     resetFx() {
       fxPad?.reset();
     },
+    /** The deck's FX pad (null without an effects unit), for the hold-a-key FX throws. */
+    fxPad,
     destroy() {
       unsubscribePeer();
       unsubscribe();

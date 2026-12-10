@@ -50,7 +50,8 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['Space', 'P'], action: 'Play / pause' },
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
-  { keys: ['T'], action: 'Sync tempo to the other deck' },
+  { keys: ['-'], action: 'Sync tempo to the other deck' },
+  { keys: ['T', 'Y'], action: 'Hold: Deck A / B effect under the mouse (move to play it). Tap: Bypass on / off' },
   { keys: ['A', 'D'], action: 'Fade toward Deck A / B (tap again: faster; the other key slows, then reverses)' },
   { keys: [altKey('A'), altKey('D')], action: 'Snap the crossfader all the way to Deck A / B (or click its A / D end)' },
   { keys: ['C'], action: 'Centre the crossfader' },
@@ -69,7 +70,7 @@ export const SHORTCUTS: ShortcutRow[] = [
 ];
 
 /** Glide keys only act on the first keydown: a tap, not a hold, speeds them up. */
-const NO_REPEAT = new Set([' ', 's', 'x', 'p', 't', '1', '2', 'c', 'g', 'h', '?', 'q', 'e']);
+const NO_REPEAT = new Set([' ', 's', 'x', 'p', '-', '1', '2', 'c', 'g', 'h', '?', 'q', 'e']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const GLIDE_KEYS: Record<string, { target: GlideTarget; direction: -1 | 1 }> = {
   a: { target: 'crossfader', direction: -1 }, d: { target: 'crossfader', direction: 1 },
@@ -104,7 +105,7 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
     case ' ': case 'p': return { type: 'togglePlay' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
-    case 't': return { type: 'sync' };
+    case '-': return { type: 'sync' };
     case 'c': return { type: 'centre' };
     case ',': return { type: 'nudge', direction: -1 };
     case '.': return { type: 'nudge', direction: 1 };
