@@ -223,7 +223,18 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     cap.classList.add('dojo-mixer-cross-key');
     node.append(deck, cap);
     node.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
-    node.addEventListener('click', () => crossfade.snap(value));
+    // Snap as the button goes down, not on the click (the release), which comes ~100 ms later and would land
+    // a Kat! late. A click with no press before it (Enter / Space on a focused end) still snaps.
+    let pressed = false;
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      pressed = true;
+      crossfade.snap(value);
+    });
+    node.addEventListener('click', () => {
+      if (!pressed) crossfade.snap(value);
+      pressed = false;
+    });
     return node;
   };
   track.append(end('A', 'A', -1), crossfader.el, end('B', 'D', 1));

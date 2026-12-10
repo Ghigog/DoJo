@@ -1,7 +1,7 @@
 import { altKey } from '../../ui/key-hints/modifier';
 import { BAND_LABEL, TRICKS, type Band, type TrickId } from '../tricks/catalog';
 import {
-  AUDIBLE_GAIN, WASH_BEATS, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
+  AUDIBLE_GAIN, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
   type Snapshot,
 } from '../tricks/signals';
 
@@ -100,21 +100,22 @@ export interface Measure {
   cutSeconds: number | null;
   /** Beats off the beat when the incoming deck got louder on that trip (negative: early). */
   cutBeats: number | null;
+  /** Seconds per beat of the outgoing deck as it plays now. */
+  beatSeconds: number;
 }
 
 /** A Kat! is a crossfader move under 150 ms; one sample (30 a second) of slack for how it was measured. */
 const KAT_SECONDS = 0.15 + 1 / 30;
-const ON_BEAT = 1 / 8;
 
 /** Why a snap of the crossfader wasn't a Kat!. */
 export function katMiss(m: Measure): string {
   if (m.cutSeconds !== null && m.cutSeconds > KAT_SECONDS) {
     return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the A or D at the crossfader's end (or press ${altKey('A')} / ${altKey('D')}) instead of dragging it.`;
   }
-  if (m.cutSeconds !== null && m.cutBeats !== null && Math.abs(m.cutBeats) > ON_BEAT) {
-    const off = Math.abs(m.cutBeats);
-    const much = off >= 0.375 ? 'nearly half a beat' : off >= 0.2 ? 'about a quarter of a beat' : 'a touch';
-    return `Quick enough, but ${much} ${m.cutBeats < 0 ? 'early' : 'late'}. Snap right on the beat.`;
+  if (m.cutSeconds !== null && m.cutBeats !== null && Math.abs(m.cutBeats) > katWindowBeats(m.beatSeconds)) {
+    const ms = Math.round(Math.abs(m.cutBeats) * m.beatSeconds * 1000);
+    const window = Math.round(katWindowBeats(m.beatSeconds) * m.beatSeconds * 1000);
+    return `Quick enough, but ${ms} ms ${m.cutBeats < 0 ? 'early' : 'late'} (a Kat! has ${window} ms either side). Watch the beat squares and snap as one lights.`;
   }
   return 'Snap it all the way across in one go, on a beat, with the tempos matched.';
 }

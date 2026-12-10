@@ -155,6 +155,9 @@ describe('mixer panel', () => {
     expect(mixer.setCrossfader).toHaveBeenLastCalledWith(1);
     ends[0].click();
     expect(crossfader.getValue()).toBe(-1);
+    // A mouse press snaps on the way down, before the release.
+    ends[1].dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(crossfader.getValue()).toBe(1);
     expect(ends[0].getAttribute('aria-label')).toBe('Snap the crossfader to deck A');
   });
 
