@@ -728,6 +728,10 @@ export function createDeck({
       applyTempo(0);
       fxPad?.reset();
     },
+    /** The FX pad back to its start (no effect), leaving the track playing: the tutorial's next lesson. */
+    resetFx() {
+      fxPad?.reset();
+    },
     destroy() {
       unsubscribePeer();
       unsubscribe();

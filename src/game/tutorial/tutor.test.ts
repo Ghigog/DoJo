@@ -27,9 +27,11 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
   const ok = { on: true, fail: false };
   const views: TutorView[] = [];
   const retries: string[] = [];
+  const fresh = { n: 0 };
   const tutor = createTutor({
     onChange: (v) => views.push(v),
     onRetry: (out) => retries.push(out),
+    onNextLesson: () => (fresh.n += 1),
     storage,
     lessons: LESSONS.filter((l) => lessonKeys.includes(l.key)),
   });
@@ -70,7 +72,7 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     if (!match(view())) throw new Error(`Timed out at: ${view().text}`);
     return t - start;
   };
-  return { tutor, engine, state, run, view, views, until, now: () => t, storage, retries, ok };
+  return { tutor, engine, state, run, view, views, until, now: () => t, storage, retries, ok, fresh };
 }
 
 describe('tutor gate', () => {
@@ -239,11 +241,37 @@ describe('tutor lesson', () => {
     r.tutor.skip();
     expect(r.view().lesson).toBe(1);
     expect(r.view().stars).toEqual([null, null]);
+    // The next lesson starts clean: the app puts the EQs and FX back.
+    expect(r.fresh.n).toBe(1);
     r.tutor.stop();
     expect(r.view().on).toBe(false);
     const again = rig(['raida', 'blenda'], storage);
     again.tutor.start();
     expect(again.view().title).toBe('Blenda!');
+  });
+
+  it('puts the knobs back when the next lesson opens after a landed one, not after the last', () => {
+    const r = rig(['swop:low', 'drop']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.until((v) => /Press play on deck B/.test(v.text));
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position;
+    r.until((v) => /Low all the way down/.test(v.text));
+    r.state.B.eq.low = -1;
+    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.state.B.volume = 1;
+    r.until((v) => /swap the basses/.test(v.text));
+    r.state.A.eq.low = -1;
+    r.state.B.eq.low = 0;
+    r.until((v) => /Fade deck A out/.test(v.text));
+    expect(r.fresh.n).toBe(0);
+    r.state.A.volume = 0;
+    r.until((v) => v.lesson === 1 && v.card?.kind === 'intro');
+    expect(r.fresh.n).toBe(1);
+    r.tutor.skip();
+    expect(r.view().tone).toBe('done');
+    expect(r.fresh.n).toBe(1);
   });
 
   it('marks a skipped lesson and jumps back to it', () => {

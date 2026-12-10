@@ -90,6 +90,8 @@ export function createApp(root: HTMLElement): void {
     onAct: (act, side) => {
       if (act === 'detune-in') detune(side);
     },
+    // A new lesson after a landed or skipped one: the music keeps going, but EQs go flat and FX off.
+    onNextLesson: () => resetKnobs(),
     storage: (() => {
       try {
         return localStorage;
@@ -514,6 +516,13 @@ export function createApp(root: HTMLElement): void {
     let sign = Math.random() < 0.5 ? -1 : 1;
     if (Math.abs(match + sign * amount) > MAX_TEMPO_PERCENT) sign = -sign;
     deck.setTempo(match + sign * amount);
+  }
+  /** Between lessons: every EQ flat and every FX pad off; tracks, faders, tempo and crossfader stay. */
+  function resetKnobs() {
+    for (const side of ['A', 'B'] as const) {
+      (side === 'A' ? deckA : deckB).resetFx();
+      mixerPanel.channels[side].resetEqs();
+    }
   }
   /** The tutorial's Reset: both tracks paused at the top, every deck, FX and mixer control back to its start. */
   function resetDecks() {
