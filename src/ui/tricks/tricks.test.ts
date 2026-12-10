@@ -45,6 +45,11 @@ describe('trick HUD', () => {
     expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('1,250××3Combo××1HeatNot banked yet');
   });
 
+  it('lays the popups over the board, not over the stage', () => {
+    const { t } = rig();
+    expect(t.pops.parentElement).toBe(t.board);
+  });
+
   it('keeps only the last few popups', () => {
     const { t } = rig();
     let line = addTrick([], 'kat', undefined, []);

@@ -54,6 +54,12 @@ describe('trick sampler', () => {
     expect(s.decks.B).toMatchObject({ playing: false, bpm: null, tempo: 2, volume: 1 });
   });
 
+  it('reads a playing deck back by the output latency, at its tempo, so beats are judged as heard', () => {
+    const s = snapshotOf({ ...sources(), latency: () => 0.1 }, 7);
+    expect(s.decks.A.position).toBeCloseTo(30 - 0.1 * 1.05); // tempo 2% + nudge 3%
+    expect(s.decks.B.position).toBe(30); // paused: where it stands
+  });
+
   it('taps a player: load, play, scratch and let-go reach the engine, and the nudge is kept', () => {
     const player = fakePlayer();
     const play = player.play;

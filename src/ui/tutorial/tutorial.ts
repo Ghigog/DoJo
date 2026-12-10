@@ -12,6 +12,8 @@ export interface TutorialOptions {
   onDismiss: () => void;
   /** Starts the lesson again with both tracks back at the top and every control back where it started. */
   onReset: () => void;
+  /** A lesson square was clicked: jump to that lesson. */
+  onGoTo?: (lesson: number) => void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) => {
@@ -34,7 +36,7 @@ export function countdownText(beats: number | null): string {
  * instruction at a time, the coach's live read underneath, a count-in to the phrase when it matters, and a
  * star per lesson. Fed by `render(view)`; it never touches the music.
  */
-export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, onReset }: TutorialOptions) {
+export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, onReset, onGoTo }: TutorialOptions) {
   const button = el('button', 'dojo-tutorial-toggle', 'Teach me');
   button.type = 'button';
   button.title = 'The coach walks you through every trick';
@@ -173,9 +175,22 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
     stars.replaceChildren(
       ...v.stars.map((s, i) => {
         const li = el('li', 'dojo-tutorial-star');
+        const skipped = s === null && !!v.skipped?.[i];
         li.dataset.stars = s === null ? 'none' : String(s);
-        if (i === v.lesson && !done) li.dataset.current = 'true';
-        li.title = `${LESSONS[i] ? lessonTitle(LESSONS[i]) : ''}: ${s === null ? 'not yet' : `${s} of 3 stars`}`;
+        if (skipped) li.dataset.skipped = 'true';
+        const current = i === v.lesson && !done;
+        if (current) li.dataset.current = 'true';
+        const name = LESSONS[i] ? lessonTitle(LESSONS[i]) : `Lesson ${i + 1}`;
+        const state = skipped ? 'skipped' : s === null ? 'not yet' : `${s} of 3 stars`;
+        const go = el('button', 'dojo-tutorial-star-go');
+        go.type = 'button';
+        go.title = current ? `${name}: ${state}` : `${name}: ${state}. Click to go to this lesson`;
+        go.setAttribute('aria-label', go.title);
+        if (current) go.setAttribute('aria-current', 'step');
+        go.disabled = current || !onGoTo;
+        go.addEventListener('mousedown', (e) => e.preventDefault());
+        go.addEventListener('click', () => onGoTo?.(i));
+        li.append(go);
         return li;
       }),
     );

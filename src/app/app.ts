@@ -75,6 +75,10 @@ export function createApp(root: HTMLElement): void {
       tutor.reset();
       resetDecks();
     },
+    onGoTo: (lesson) => {
+      tutor.goTo(lesson);
+      resetDecks();
+    },
   });
   const tutor = createTutor({
     onChange: (view) => tutorial.render(view),
@@ -278,7 +282,7 @@ export function createApp(root: HTMLElement): void {
         tutor.sample(snap);
       },
     },
-    { players: sampled, decks, mixer },
+    { players: sampled, decks, mixer, latency: () => (ctx.baseLatency || 0) + (ctx.outputLatency || 0) },
     clock,
   );
 
@@ -581,7 +585,7 @@ export function createApp(root: HTMLElement): void {
   const tools = document.createElement('div');
   tools.className = 'app-tools';
   tools.append(tutorial.button, allKeys, hintsButton.el, sounds.el);
-  header.append(brand, coachSlot, tools, tricks.pops);
+  header.append(brand, coachSlot, tools);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';

@@ -1,7 +1,8 @@
 import { BAILS, MODS, type BailId, type ModId, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatSeconds, biggestDrop, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
+  audible, beatAt, beatSeconds, biggestDrop, faderGain, matched, other, phaseGap, type ControlEvent, type DeckId,
+  type Snapshot,
 } from '../tricks/signals';
 import { beatsToPhrase, LESSONS, type Wash, lessonTitle, type Ctx, type Lesson, type Measure, type Step } from './lessons';
 
@@ -60,6 +61,8 @@ export interface TutorView {
   steps: number;
   /** Stars per lesson, or null where not done yet. */
   stars: (number | null)[];
+  /** Per lesson, true where it was skipped and not landed since. */
+  skipped?: boolean[];
   /** The card waiting for OK, or null. */
   card: TutorCard | null;
 }
@@ -106,6 +109,7 @@ export function createTutor({
   const saved = load();
   let index = Math.min(saved.lesson, lessons.length);
   const results: Record<string, LessonResult> = saved.results;
+  const skippedKeys = new Set<string>(Array.isArray(saved.skipped) ? saved.skipped : []);
 
   let phase: Phase = 'off';
   let last: Snapshot | null = null;
@@ -131,11 +135,16 @@ export function createTutor({
   /** The outgoing band since it was last up (its first sample), and whether it has reached the bottom. */
   let washSamples: { t: number; v: number }[] = [];
   let washDown = false;
+  /** Last time the crossfader sat at the outgoing deck's end, while it's on its way over. */
+  let xfFrom: number | null = null;
+  /** Beats off the outgoing deck's beat when the incoming deck got louder in that move (negative: early). */
+  let xfSwapBeats: number | null = null;
+  let cut: { seconds: number; beats: number | null } | null = null;
   let lastView = '';
   /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
   let backNote: string | null = null;
 
-  function load(): { lesson: number; results: Record<string, LessonResult> } {
+  function load(): { lesson: number; results: Record<string, LessonResult>; skipped?: string[] } {
     try {
       const raw = storage?.getItem(STORAGE_KEY);
       const data = raw ? JSON.parse(raw) : null;
@@ -147,7 +156,7 @@ export function createTutor({
   }
   function save() {
     try {
-      storage?.setItem(STORAGE_KEY, JSON.stringify({ lesson: index, results }));
+      storage?.setItem(STORAGE_KEY, JSON.stringify({ lesson: index, results, skipped: [...skippedKeys] }));
     } catch {
       // Private mode or full storage: progress just isn't kept.
     }
@@ -206,6 +215,9 @@ export function createTutor({
     bandUp = null;
     washSamples = [];
     washDown = false;
+    xfFrom = null;
+    xfSwapBeats = null;
+    cut = null;
     backNote = null;
     enterStep();
   }
@@ -226,6 +238,8 @@ export function createTutor({
     const stars = starsFor(landed, tries, mods);
     const prev = results[l.key];
     if (!skipped && (!prev || stars >= prev.stars)) results[l.key] = { key: l.key, tries, landed, mods: [...mods], stars };
+    if (skipped && !results[l.key]) skippedKeys.add(l.key);
+    if (!skipped) skippedKeys.delete(l.key);
     index += 1;
     save();
     if (skipped) return;
@@ -239,6 +253,13 @@ export function createTutor({
       kind: 'result', trick: l.trick, title: star, term: `${lessonTitle(l)} landed`,
       text: `${firstTry.trim() || 'Landed.'}${modNames ? ` With ${modNames}` : ''}`,
     };
+  }
+
+  /** The mix ended without the lesson's trick: say why, from what was measured. */
+  function missLesson(s: Snapshot) {
+    const l = lesson()!;
+    const title = lessonTitle(l);
+    missTry('naff', `No ${title}`, `Landed, but no ${title}. ${l.miss?.(measure(s)) ?? ''}`.trim());
   }
 
   function missTry(nasty: BailId, term: string, message: string) {
@@ -260,6 +281,8 @@ export function createTutor({
     return {
       rideBeats: lineStart !== null && outGoneAt !== null ? (outGoneAt - lineStart) / beat : null,
       bandGapBeats: bandDown !== null && bandUp !== null ? Math.abs(bandDown - bandUp) / beat : null,
+      cutSeconds: cut?.seconds ?? null,
+      cutBeats: cut?.beats ?? null,
     };
   }
 
@@ -290,10 +313,7 @@ export function createTutor({
         if (!running() || !s) break;
         got.add('landed');
         if (got.has(lesson()!.key)) finishLesson(true);
-        else {
-          const title = lessonTitle(lesson()!);
-          missTry('naff', `No ${title}`, `Landed, but no ${title}. ${lesson()!.miss?.(measure(s)) ?? ''}`.trim());
-        }
+        else missLesson(s);
         break;
       case 'bail':
         lineOpen = false;
@@ -303,7 +323,9 @@ export function createTutor({
       case 'cancel':
         lineOpen = false;
         if (!running() || !s) break;
-        missTry('naff', 'Pulled out', 'The new track went quiet again before the old one left.');
+        // The old track left with no trick at all: that's a miss of this lesson's trick, not a pull-out.
+        if (e.empty) missLesson(s);
+        else missTry('naff', 'Pulled out', 'The new track went quiet again before the old one left.');
         break;
     }
     emit();
@@ -373,6 +395,21 @@ export function createTutor({
       blendBeats += (s.t - prev.t) / c.beat;
     }
     if (lineOpen && lineStart !== null && outGoneAt === null && !audible(s, out)) outGoneAt = s.t;
+    // The crossfader's last trip from the outgoing deck's end to the incoming deck's, for Kat!'s notes.
+    const toward = (c.in === 'B' ? 1 : -1) * s.crossfader;
+    if (toward <= -0.95) {
+      xfFrom = s.t;
+      xfSwapBeats = null;
+    } else if (xfFrom !== null) {
+      if (xfSwapBeats === null && faderGain(s, c.in) > faderGain(s, out)) {
+        const b = beatAt(c.o);
+        if (b !== null) xfSwapBeats = b - Math.round(b);
+      }
+      if (toward >= 0.95) {
+        cut = { seconds: s.t - xfFrom, beats: xfSwapBeats };
+        xfFrom = null;
+      }
+    }
     const band = lesson()?.band;
     if (band) {
       if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;
@@ -456,6 +493,7 @@ export function createTutor({
       step: phase === 'intro' ? 0 : stepIndex + 1,
       steps: l ? l.steps.length : 0,
       stars: lessons.map((x) => results[x.key]?.stars ?? null),
+      skipped: lessons.map((x) => skippedKeys.has(x.key)),
       card: phase === 'off' ? null : card,
     };
   }
@@ -498,6 +536,7 @@ export function createTutor({
       if (phase === 'off' || phase === 'done' || !lesson()) return;
       if (last) finishLesson(false, true);
       else {
+        if (!results[lesson()!.key]) skippedKeys.add(lesson()!.key);
         index += 1;
         save();
       }
@@ -507,6 +546,14 @@ export function createTutor({
     /** Starts the current lesson again from its intro, as new (the app puts the decks back at the top). */
     reset() {
       if (phase === 'off') return;
+      startLesson(false);
+      emit();
+    },
+    /** Jumps to a lesson (a skipped one, or one to try again) from its intro, as new; the app resets the decks. */
+    goTo(lessonIndex: number) {
+      if (phase === 'off' || lessonIndex < 0 || lessonIndex >= lessons.length) return;
+      index = lessonIndex;
+      save();
       startLesson(false);
       emit();
     },

@@ -88,6 +88,27 @@ export interface Measure {
   rideBeats: number | null;
   /** Beats between the outgoing band going down and the incoming band coming up. */
   bandGapBeats: number | null;
+  /** Seconds the crossfader's last trip from the outgoing end to the incoming end took. */
+  cutSeconds: number | null;
+  /** Beats off the beat when the incoming deck got louder on that trip (negative: early). */
+  cutBeats: number | null;
+}
+
+/** A Kat! is a crossfader move under 150 ms; one sample (30 a second) of slack for how it was measured. */
+const KAT_SECONDS = 0.15 + 1 / 30;
+const ON_BEAT = 1 / 8;
+
+/** Why a snap of the crossfader wasn't a Kat!. */
+export function katMiss(m: Measure): string {
+  if (m.cutSeconds !== null && m.cutSeconds > KAT_SECONDS) {
+    return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the far end of the crossfader instead of dragging it.`;
+  }
+  if (m.cutSeconds !== null && m.cutBeats !== null && Math.abs(m.cutBeats) > ON_BEAT) {
+    const off = Math.abs(m.cutBeats);
+    const much = off >= 0.375 ? 'nearly half a beat' : off >= 0.2 ? 'about a quarter of a beat' : 'a touch';
+    return `Quick enough, but ${much} ${m.cutBeats < 0 ? 'early' : 'late'}. Snap right on the beat.`;
+  }
+  return 'Snap it all the way across in one go, on a beat, with the tempos matched.';
 }
 
 const UP = -0.1;
@@ -342,13 +363,13 @@ export const LESSONS: readonly Lesson[] = [
     steps: [
       xfadeOut, inFaderUp,
       playIn, sync, align,
-      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat.`, {
+      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat: click its far end, don't drag.`, {
         countdown: true,
         praise: `${name('kat')} Sharp.`,
       }),
       landIt((c) => `Leave deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Snap it all the way across in one go, on a beat, with the tempos matched.',
+    miss: katMiss,
   },
   {
     trick: 'wosha',

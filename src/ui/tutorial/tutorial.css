@@ -125,6 +125,24 @@
 .dojo-tutorial-star[data-stars='1'],
 .dojo-tutorial-star[data-stars='2'] { background: var(--color-tool-volume); }
 .dojo-tutorial-star[data-stars='3'] { background: var(--color-good); }
+.dojo-tutorial-star[data-skipped='true'] {
+  /* Skipped: struck through, so it reads apart from 'not yet' and from a pass. */
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--color-ink) calc(50% - 1px),
+    var(--color-ink) calc(50% + 1px), transparent calc(50% + 1px)), var(--color-card);
+}
+.dojo-tutorial-star-go {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.dojo-tutorial-star-go:disabled { cursor: default; }
+.dojo-tutorial-star:has(.dojo-tutorial-star-go:not(:disabled)):hover { outline: var(--line-thin) solid var(--color-ink-faint); outline-offset: 2px; }
+.dojo-tutorial-star-go:focus-visible { outline: var(--line-thin) solid var(--color-ink); outline-offset: 3px; }
 .dojo-tutorial-star[data-current='true'] { outline: var(--line-thin) solid var(--color-ink); outline-offset: 2px; }
 
 @keyframes dojo-tutorial-in {

@@ -18,7 +18,10 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-function playThrough(key: string, washFirst?: (o: DeckSnap, run: (seconds: number, each?: (p: number) => void) => void) => void, hints: (string | null)[] = []) {
+type Kit = { st: { crossfader: number }; o: DeckSnap; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+
+/** Plays a lesson through. With `scripts`, those steps are played that way, and the first miss is returned. */
+function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
   const tutor = createTutor({ lessons: LESSONS.filter((l) => l.key === key) });
   const engine = createTrickEngine((e) => tutor.trick(e));
   let t = 0;
@@ -57,7 +60,10 @@ function playThrough(key: string, washFirst?: (o: DeckSnap, run: (seconds: numbe
   tutor.start();
   for (let n = 0; n < 4000 && tutor.view().tone !== 'done'; n++) {
     const v = tutor.view();
-    if (v.tone === 'fix') throw new Error(`${key}: ${v.text}`);
+    if (v.tone === 'fix') {
+      if (Object.keys(scripts).length) return v;
+      throw new Error(`${key}: ${v.text}`);
+    }
     if (v.card) {
       run(2 * 4 * BEAT); // a couple of bars to read the coach's card, then OK
       tutor.dismiss();
@@ -69,6 +75,11 @@ function playThrough(key: string, washFirst?: (o: DeckSnap, run: (seconds: numbe
       continue;
     }
     done.add(id);
+    if (scripts[id]) {
+      scripts[id]({ st, o, hint: () => tutor.view().hint, run, waitBeat, tick });
+      tick();
+      continue;
+    }
     switch (id) {
       case 'fader-down': i.volume = 0; break;
       case 'play-in': i.playing = true; i.position = o.position; break;
@@ -88,15 +99,7 @@ function playThrough(key: string, washFirst?: (o: DeckSnap, run: (seconds: numbe
       case 'do-swop:low': waitBeat(); o.eq.low = -1; i.eq.low = 0; break;
       case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;
       case 'do-kat': waitBeat(); st.crossfader = 1; break;
-      case 'do-wosha:high':
-        if (washFirst) {
-          washFirst(o, run);
-          hints.push(tutor.view().hint);
-          o.eq.high = 0;
-          tick();
-        }
-        run(9, (p) => (o.eq.high = -p));
-        break;
+      case 'do-wosha:high': run(9, (p) => (o.eq.high = -p)); break;
       case 'do-marsta': i.volume = 1; break;
       case 'do-backwud':
         for (let k = 0; k < 4; k++) {
@@ -151,22 +154,60 @@ describe('every lesson can be finished', () => {
   }
 });
 
+describe('a missed Kat! says why', () => {
+  it('a drag that takes too long', () => {
+    const v = playThrough('kat', {
+      'do-kat': ({ st, run }) => {
+        run(0.4, (p) => { st.crossfader = 2 * p - 1; });
+        st.crossfader = 1;
+      },
+    });
+    expect(v.card?.term).toBe('No Kat!');
+    expect(v.text).toMatch(/took 0\.4 s.*click the far end/);
+  });
+
+  it('a snap off the beat', () => {
+    const v = playThrough('kat', {
+      'do-kat': ({ st, waitBeat, run }) => {
+        waitBeat();
+        run(0.12); // about a quarter of a beat at 120 BPM
+        st.crossfader = 1;
+      },
+    });
+    expect(v.card?.term).toBe('No Kat!');
+    expect(v.text).toMatch(/Quick enough, but about a quarter of a beat late/);
+  });
+});
+
 describe('the wash out coaches a missed try', () => {
+  /** Washes out the given way first, keeps the coach's hint, then turns the High back up and washes it out slowly. */
+  const washAfter = (first: (k: Kit) => void) => {
+    let hint: string | null = null;
+    const v = playThrough('wosha:high', {
+      'do-wosha:high': (k) => {
+        first(k);
+        hint = k.hint();
+        k.o.eq.high = 0;
+        k.tick();
+        k.run(9, (p) => (k.o.eq.high = -p));
+      },
+    });
+    return { v, hint: hint as string | null };
+  };
+
   it('says a rushed wash was too quick, then lands the slow one', () => {
-    const hints: (string | null)[] = [];
-    const v = playThrough('wosha:high', (o, run) => run(2, (p) => (o.eq.high = -p)), hints);
-    expect(hints[0]).toMatch(/^Too quick: 2\.\d beats\. Turn deck A's High back up/);
+    const { v, hint } = washAfter(({ o, run }) => run(2, (p) => (o.eq.high = -p)));
+    expect(hint).toMatch(/^Too quick: 2\.\d beats\. Turn deck A's High back up/);
     expect(v.tone, v.text).toBe('done');
   });
 
   it('says a jump in the wash broke it', () => {
-    const hints: (string | null)[] = [];
-    const v = playThrough('wosha:high', (o, run) => {
+    const { v, hint } = washAfter(({ o, run }) => {
       run(5, (p) => (o.eq.high = -0.4 * p));
       o.eq.high = -0.9;
       run(0.2);
-    }, hints);
-    expect(hints[0]).toMatch(/^That jumped\./);
+    });
+    expect(hint).toMatch(/^That jumped\./);
     expect(v.tone, v.text).toBe('done');
   });
 });

@@ -10,16 +10,15 @@ import { ICON_IDS, trickIcon } from './icons';
 const root = document.getElementById('demo')!;
 root.style.cssText = 'display:grid;justify-items:center;gap:var(--space-5);padding:var(--space-5) var(--space-4)';
 
-// A header-like strip: the board on the left, popups hanging from its bottom edge.
+// A header-like strip: the board on the left; popups lie over the board itself.
 const header = document.createElement('header');
 header.style.cssText =
-  'position:relative;display:flex;align-items:flex-end;gap:var(--space-4);width:min(900px,100%);padding-bottom:var(--space-3);border-bottom:var(--line-rule) solid var(--color-ink);min-height:200px';
+  'position:relative;display:flex;align-items:flex-end;gap:var(--space-4);width:min(900px,100%);padding-bottom:var(--space-3);border-bottom:var(--line-rule) solid var(--color-ink);min-height:96px';
 const mood = document.createElement('span');
 mood.style.cssText = 'margin-left:auto;font-family:var(--font-mono);font-size:var(--text-2)';
 mood.textContent = 'coach: neutral';
 const tricks = createTricks({ onMood: (m) => (mood.textContent = `coach: ${m}`) });
-header.append(tricks.board, mood, tricks.pops);
-header.style.marginBottom = '200px';
+header.append(tricks.board, mood);
 
 let line: LineEntry[] = [];
 let heat = 0;

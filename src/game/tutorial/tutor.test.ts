@@ -245,6 +245,20 @@ describe('tutor lesson', () => {
     again.tutor.start();
     expect(again.view().title).toBe('Blenda!');
   });
+
+  it('marks a skipped lesson and jumps back to it', () => {
+    const storage = memoryStorage();
+    const r = rig(['raida', 'blenda'], storage);
+    r.tutor.start();
+    r.run(0.1);
+    r.tutor.skip();
+    expect(r.view().skipped).toEqual([true, false]);
+    r.tutor.goTo(0);
+    expect(r.view().lesson).toBe(0);
+    expect(r.view().card?.kind).toBe('intro');
+    const again = rig(['raida', 'blenda'], storage);
+    expect(again.view().skipped).toEqual([true, false]);
+  });
 });
 
 describe('lesson helpers', () => {

@@ -1,5 +1,5 @@
 /* Trick scoring HUD, after Dylan's prototype: set score, heat meter and multiplier sticker in the
-   header; trick cards, the running total and the LANDED / bail stamps over the top of the stage. */
+   header; trick cards, the running total and the LANDED / bail stamps lie over the board itself. */
 
 .dojo-tricks-board {
   --tier-color: var(--color-heat-cold);
@@ -118,64 +118,153 @@
   animation: dojo-tricks-flicker 700ms steps(2) infinite;
 }
 
-/* Popups: cards in a row under the header's centre, over the top of the stage. */
+/* Popups lie over the board itself (score, heat, sticker), never over the stage, so every deck
+   and mixer control stays in reach. One compact paper card: the latest trick, the running total
+   and NOT BANKED YET; the LANDED stamp or the bail card replace it. */
+.dojo-tricks-board { position: relative; }
 .dojo-tricks-pops {
   position: absolute;
-  top: calc(100% + var(--space-4));
-  left: 50%;
+  top: 50%;
+  left: calc(-1 * var(--space-1));
   z-index: 20;
+  /* Two rows: the newest card (or the stamp) with NOT BANKED YET at its end, the total under it. */
   display: grid;
-  justify-items: center;
-  gap: var(--space-4);
-  width: min(760px, 96vw);
-  transform: translateX(-50%);
+  grid-template-columns: auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 3px;
+  box-sizing: border-box;
+  min-width: calc(100% + 2 * var(--space-1));
+  min-height: calc(100% + 2 * var(--space-1));
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  background: var(--color-card);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-md);
+  color: var(--color-ink);
+  transform: translateY(-50%);
   pointer-events: none;
   transition: opacity 300ms var(--ease-out);
+  animation: dojo-tricks-in var(--motion-base) var(--ease-bounce) both;
 }
 .dojo-tricks-pops[data-state='idle'] { display: none; }
 .dojo-tricks-pops[data-fading='true'] { opacity: 0; }
-.dojo-tricks-stack {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-}
+.dojo-tricks-pops[data-state='land'] { background: var(--color-good); }
+.dojo-tricks-pops[data-state='bail'] { box-shadow: 6px 6px 0 var(--color-bad); padding-left: var(--space-2); }
 .dojo-tricks-stack:empty,
 .dojo-tricks-total:empty,
 .dojo-tricks-result:empty { display: none; }
+/* Landed: the stamp and the banked total; the cards have had their moment. */
+.dojo-tricks-pops[data-state='land'] .dojo-tricks-stack { display: none; }
+.dojo-tricks-result { grid-column: 1 / -1; grid-row: 1; }
+.dojo-tricks-pops[data-state='land'] .dojo-tricks-result { padding-left: var(--space-2); }
+
+/* The stack keeps the last few cards, but only the newest shows. */
+.dojo-tricks-stack { grid-column: 1; grid-row: 1; display: flex; min-width: 0; }
+.dojo-trick-pop:not(:last-child) { display: none; }
 
 .dojo-trick-pop {
   --tilt: -2deg;
   --stripe: var(--color-tool-eq);
   display: grid;
-  grid-template-columns: auto 1fr;
-  min-width: 170px;
-  max-width: 300px;
-  background: var(--color-card);
-  border: var(--line) solid var(--color-ink);
-  box-shadow: var(--shadow-md);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
   color: var(--color-ink);
-  transform: rotate(var(--tilt));
   animation: dojo-trick-in var(--motion-base) var(--ease-bounce) both;
 }
-.dojo-trick-stripe {
-  grid-column: 1 / -1;
-  height: 8px;
-  background: var(--stripe);
-  border-bottom: var(--line-thin) solid var(--color-ink);
+/* The newest card's tool stripe runs down the popup's left edge (tricks.ts copies --stripe up). */
+.dojo-trick-stripe { display: none; }
+.dojo-tricks-pops[data-state='line'] { padding-left: calc(8px + var(--line-thin)); }
+.dojo-tricks-pops[data-state='line']::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  background: var(--stripe, var(--color-tool-eq));
+  border-right: var(--line-thin) solid var(--color-ink);
 }
-.dojo-trick-icons { display: flex; padding: var(--space-2) 0 var(--space-2) var(--space-1); }
-.dojo-trick-icon { flex: none; width: 48px; height: 48px; object-fit: contain; user-select: none; }
-.dojo-trick-icons .dojo-trick-icon + .dojo-trick-icon { margin-left: -14px; }
-.dojo-trick-body { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); }
+.dojo-trick-icons { display: flex; padding: 0 var(--space-1) 0 var(--space-2); transform: rotate(var(--tilt)); }
+.dojo-trick-icon { flex: none; width: 30px; height: 30px; object-fit: contain; user-select: none; }
+.dojo-trick-icons .dojo-trick-icon + .dojo-trick-icon { margin-left: -10px; }
+.dojo-trick-body { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+/* The band (Highs, Lows...) is in the icon; Named combo shows as the star stripe. */
 .dojo-trick-kind {
+  display: none;
   font-size: var(--text-1);
   font-weight: 800;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
+  line-height: 1.1;
   color: var(--color-ink-soft);
 }
 .dojo-trick-name {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+  font-size: var(--text-5);
+  line-height: var(--line-heading);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-trick-pts-row { display: flex; align-items: baseline; gap: var(--space-1); }
+.dojo-trick-pts { font-family: var(--font-mono); font-size: var(--text-3); font-weight: 700; }
+.dojo-trick-note { font-size: var(--text-1); font-weight: 700; color: var(--color-ink-soft); white-space: nowrap; }
+.dojo-trick-mods { display: flex; gap: var(--space-1); align-self: center; }
+.dojo-trick-mod {
+  padding: 0 4px;
+  background: var(--color-star);
+  border: var(--line-thin) solid var(--color-ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Running total: an ink strip with a red shadow, NOT BANKED YET under it while the line is open. */
+/* Its children join the card's grid: the strip on the second row, NOT BANKED YET at the first's end. */
+.dojo-tricks-total { display: contents; }
+.dojo-tricks-strip { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin-left: var(--space-2); }
+.dojo-tricks-pops[data-state='bail'] .dojo-tricks-strip { display: none; }
+.dojo-tricks-unbanked { grid-column: 2; grid-row: 1; justify-self: end; }
+.dojo-tricks-strip {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  margin-bottom: 3px;
+  box-shadow: 3px 3px 0 var(--color-brand);
+  white-space: nowrap;
+}
+.dojo-tricks-num { font-family: var(--font-mono); font-size: var(--text-4); font-weight: 700; }
+.dojo-tricks-num.is-hot { color: var(--color-star); }
+.dojo-tricks-x { font-size: var(--text-3); font-weight: 900; }
+.dojo-tricks-unit,
+.dojo-tricks-unbanked {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.dojo-tricks-unit { color: var(--color-on-ink-soft); }
+.dojo-tricks-unbanked { color: var(--color-ink-soft); white-space: nowrap; }
+
+/* LANDED stamp (on the green card) and the bail card: one line of title and points, then a note. */
+.dojo-tricks-stamp {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: baseline;
+  justify-content: start;
+  column-gap: var(--space-2);
+  color: var(--color-ink);
+  animation: dojo-tricks-stamp var(--motion-slow) var(--ease-bounce) both;
+}
+.dojo-tricks-stamp-title {
   font-family: var(--font-display);
   font-stretch: var(--stretch-display);
   font-weight: 900;
@@ -184,94 +273,35 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-.dojo-trick-pts-row { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-1); }
-.dojo-trick-pts { font-family: var(--font-mono); font-size: var(--text-4); font-weight: 700; }
-.dojo-trick-note { font-size: var(--text-1); font-weight: 700; color: var(--color-ink-soft); }
-.dojo-trick-mods { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
-.dojo-trick-mod {
-  padding: 1px 6px;
-  background: var(--color-star);
-  border: var(--line-thin) solid var(--color-ink);
+.dojo-tricks-stamp-pts { font-family: var(--font-mono); font-size: var(--text-5); font-weight: 700; }
+.dojo-tricks-stamp-note,
+.dojo-tricks-stamp-kind {
   font-size: var(--text-1);
   font-weight: 800;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  transform: rotate(-2deg);
 }
-
-/* Running total: an ink strip with a red shadow, and NOT BANKED YET while the line is open. */
-.dojo-tricks-total { display: flex; align-items: center; gap: var(--space-3); }
-.dojo-tricks-strip {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding: 6px var(--space-3);
-  background: var(--color-ink);
-  color: var(--color-on-ink);
-  box-shadow: 5px 5px 0 var(--color-brand);
-  white-space: nowrap;
-}
-.dojo-tricks-num { font-family: var(--font-mono); font-size: var(--text-5); font-weight: 700; }
-.dojo-tricks-num.is-hot { color: var(--color-star); }
-.dojo-tricks-x { font-size: var(--text-4); font-weight: 900; }
-.dojo-tricks-unit,
-.dojo-tricks-unbanked {
+/* The bail card: its sticker on the left, name and term, the tip, and what it cost. */
+.dojo-tricks-stamp.is-bail { grid-template-columns: auto auto minmax(0, 1fr); align-items: center; animation-name: dojo-trick-fade; }
+.is-bail .dojo-trick-icons { grid-row: 1 / span 3; grid-column: 1; padding: 0 var(--space-2) 0 0; transform: rotate(-4deg); }
+.is-bail .dojo-trick-icon { width: 48px; height: 48px; }
+.is-bail .dojo-tricks-stamp-title { grid-row: 1; grid-column: 2; font-size: var(--text-5); color: var(--color-bad); }
+.is-bail .dojo-tricks-stamp-kind { grid-row: 1; grid-column: 3; align-self: baseline; }
+.is-bail .dojo-tricks-stamp-tip { grid-row: 2; grid-column: 2 / -1; }
+.is-bail .dojo-tricks-stamp-cost { grid-row: 3; grid-column: 2 / -1; }
+.dojo-tricks-stamp-tip {
+  max-width: 340px;
+  margin: 2px 0 0;
   font-size: var(--text-2);
-  font-weight: 800;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  line-height: 1.25;
+  white-space: normal;
 }
-.dojo-tricks-unit { color: var(--color-on-ink-soft); }
-.dojo-tricks-unbanked {
-  padding: 2px var(--space-2);
-  background: var(--color-card);
-  border: var(--line-thin) solid var(--color-ink);
-  color: var(--color-ink-soft);
-  white-space: nowrap;
-}
+.dojo-tricks-stamp-cost { font-family: var(--font-mono); font-size: var(--text-1); color: var(--color-ink-soft); }
 
-/* LANDED stamp (green) and the bail card (paper with a red shadow). */
-.dojo-tricks-stamp {
-  display: grid;
-  justify-items: center;
-  max-width: 440px;
-  padding: var(--space-3) var(--space-6);
-  border: var(--line) solid var(--color-ink);
-  box-shadow: var(--shadow-lg);
-  color: var(--color-ink);
-  text-align: center;
-  transform: rotate(-2deg);
-  animation: dojo-tricks-stamp var(--motion-slow) var(--ease-bounce) both;
+@keyframes dojo-tricks-in {
+  from { opacity: 0; transform: translateY(-50%) scale(0.85); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
 }
-.dojo-tricks-stamp.is-landed { background: var(--color-good); }
-.dojo-tricks-stamp.is-bail {
-  padding: var(--space-3) var(--space-5);
-  background: var(--color-card);
-  box-shadow: 8px 8px 0 var(--color-bad);
-}
-.dojo-tricks-stamp-title {
-  font-family: var(--font-display);
-  font-stretch: var(--stretch-display);
-  font-weight: 900;
-  font-size: var(--text-7);
-  line-height: var(--line-heading);
-  text-transform: uppercase;
-}
-.is-bail .dojo-tricks-stamp-title { color: var(--color-bad); }
-.is-bail .dojo-trick-icons { padding: 0; transform: rotate(-4deg); }
-.is-bail .dojo-trick-icon { width: 64px; height: 64px; }
-.dojo-tricks-stamp-pts { margin-top: var(--space-1); font-family: var(--font-mono); font-size: var(--text-6); font-weight: 700; }
-.dojo-tricks-stamp-note,
-.dojo-tricks-stamp-kind {
-  margin-top: var(--space-1);
-  font-size: var(--text-2);
-  font-weight: 800;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-.dojo-tricks-stamp-tip { margin: var(--space-2) 0 0; font-size: var(--text-3); line-height: var(--line-body); }
-.dojo-tricks-stamp-cost { margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--text-2); color: var(--color-ink-soft); }
-
 @keyframes dojo-trick-in {
   from { opacity: 0; transform: rotate(var(--tilt, 0deg)) scale(0.6); }
   to { opacity: 1; transform: rotate(var(--tilt, 0deg)) scale(1); }
@@ -287,6 +317,7 @@
 
 /* Reduced motion drops the pop and stamp animations (design doc) and the flicker. */
 @media (prefers-reduced-motion: reduce) {
+  .dojo-tricks-pops,
   .dojo-trick-pop,
   .dojo-tricks-stamp { animation: dojo-trick-fade var(--motion-fast) linear both; }
   .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame { animation: none; }
@@ -294,12 +325,6 @@
 }
 @keyframes dojo-trick-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* Short screens: smaller cards so they stay over the top of the stage. */
-@media (max-height: 760px) {
-  .dojo-trick-name { font-size: var(--text-5); }
-  .dojo-trick-icon { width: 40px; height: 40px; }
-  .dojo-tricks-stamp-title { font-size: var(--text-6); }
-}
 /* Narrow screens: the board is one line under the wordmark (see layout.css). */
 @media (max-width: 759px) {
   .dojo-tricks-score .dojo-tricks-label { display: none; }
@@ -310,11 +335,23 @@
   .dojo-tricks-sticker { width: 40px; height: 40px; }
   .dojo-tricks-sticker-mult { font-size: var(--text-2); }
   .dojo-tricks-sticker-tier { font-size: 7px; }
-  .dojo-trick-pop { min-width: 0; }
-  .dojo-trick-name { font-size: var(--text-4); }
-  .dojo-trick-icon { width: 32px; height: 32px; }
-  .dojo-tricks-num { font-size: var(--text-3); }
-  .dojo-tricks-unbanked { display: none; }
+  .dojo-tricks-pops { column-gap: var(--space-2); row-gap: 2px; }
+  .dojo-trick-mods { display: none; }
+  .dojo-trick-name { font-size: var(--text-3); }
+  .dojo-trick-pts { font-size: var(--text-2); }
+  .dojo-trick-icon { width: 24px; height: 24px; }
+  .dojo-tricks-num { font-size: var(--text-2); }
+  .dojo-tricks-x { font-size: var(--text-1); }
+  .dojo-tricks-unit { display: none; }
+  .dojo-tricks-unbanked { font-size: 9px; }
+  .dojo-tricks-stamp-title { font-size: var(--text-4); }
+  .dojo-tricks-stamp-pts { font-size: var(--text-3); }
+  .dojo-tricks-stamp-note { font-size: 9px; }
+  .is-bail .dojo-trick-icon { width: 28px; height: 28px; }
+  .is-bail .dojo-tricks-stamp-title { font-size: var(--text-3); }
+  .is-bail .dojo-tricks-stamp-cost,
+  .is-bail .dojo-tricks-stamp-kind { display: none; }
+  .dojo-tricks-stamp-tip { font-size: var(--text-1); max-width: 260px; }
 }
 @media (max-width: 380px) {
   .dojo-tricks-board { gap: var(--space-2); }
