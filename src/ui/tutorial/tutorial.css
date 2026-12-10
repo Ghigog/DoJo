@@ -24,6 +24,9 @@
   left: calc(100% + var(--space-4));
   z-index: 25;
   display: grid;
+  /* One column that never grows past the bubble: without it the foot's widest row (eleven lesson squares,
+     Reset and Start over) widens the column and the text runs out past the bubble's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   /* Fits between the coach and the header's tools. */
   width: min(380px, calc(50vw - 400px));
@@ -88,9 +91,10 @@
 .dojo-tutorial-action[hidden] { display: none; }
 .dojo-tutorial-action:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
-.dojo-tutorial-text { margin: 0; font-size: var(--text-3); font-weight: 600; line-height: var(--line-body); }
+.dojo-tutorial-text { margin: 0; font-size: var(--text-3); font-weight: 600; line-height: var(--line-body); overflow-wrap: break-word; }
 .dojo-tutorial-hint {
   margin: 0;
+  overflow-wrap: break-word;
   font: 700 var(--text-2) / var(--line-body) var(--font-mono);
   color: var(--color-ink-soft);
 }
@@ -126,8 +130,8 @@
   animation: dojo-tutorial-beat var(--motion-base) var(--ease-out);
 }
 
-.dojo-tutorial-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.dojo-tutorial-foot-actions { display: flex; gap: var(--space-2); margin-left: auto; }
+.dojo-tutorial-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.dojo-tutorial-foot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
 .dojo-tutorial-stars { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .dojo-tutorial-star {
   width: 12px;

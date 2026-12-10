@@ -136,6 +136,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
         note({ deck: 'B', type: 'scratch-end' });
         break;
       case 'do-dabbul': waitBeat(32); i.playing = true; tick(); break;
+      case 'out-low-down': o.eq.low = -1; break;
       case 'land':
         if (i.eq.low < 0) {
           i.eq.low = 0;
