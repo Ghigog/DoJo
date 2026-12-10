@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest';
+import { createTrickEngine } from '../tricks/engine';
+import type { DeckSnap, Snapshot } from '../tricks/signals';
+import { LESSONS, signedPhase, beatsToPhrase } from './lessons';
+import { createTutor, gateText, starsFor, STORAGE_KEY, type TutorView } from './tutor';
+
+const BPM = 120; // a beat every 0.5 s, a bar every 2 s
+const STEP = 1 / 30;
+
+function deck(over: Partial<DeckSnap> = {}): DeckSnap {
+  return {
+    playing: true, position: 0, cue: 0, bpm: BPM, beatOffset: 0, tempo: 0, key: null,
+    volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
+  };
+}
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), data };
+}
+
+/** The real engine and a tutor, driven through time like the app's sampler. */
+function rig(lessonKeys: string[], storage = memoryStorage()) {
+  const views: TutorView[] = [];
+  const tutor = createTutor({
+    onChange: (v) => views.push(v),
+    storage,
+    lessons: LESSONS.filter((l) => lessonKeys.includes(l.key)),
+  });
+  const engine = createTrickEngine((e) => tutor.trick(e));
+  let t = 0;
+  const state = {
+    A: deck({ playing: true }),
+    B: deck({ playing: false, volume: 1 }),
+    crossfader: 0,
+    level: 0.3,
+  };
+  const snap = (): Snapshot => ({
+    t,
+    decks: { A: { ...state.A, eq: { ...state.A.eq } }, B: { ...state.B, eq: { ...state.B.eq } } },
+    crossfader: state.crossfader,
+    level: state.level,
+  });
+  const run = (seconds: number, each?: (p: number) => void) => {
+    const end = t + seconds;
+    const start = t;
+    while (t < end - 1e-9) {
+      t += STEP;
+      state.A.position += state.A.playing ? STEP : 0;
+      state.B.position += state.B.playing ? STEP : 0;
+      each?.(Math.min(1, (t - start) / seconds));
+      const s = snap();
+      engine.sample(s);
+      tutor.sample(s);
+    }
+  };
+  const view = () => tutor.view();
+  /** Runs until the coach's text contains `text`, up to `max` seconds; returns the seconds it took. */
+  const until = (match: (v: TutorView) => boolean, max = 30) => {
+    const start = t;
+    while (!match(view()) && t - start < max) run(STEP);
+    if (!match(view())) throw new Error(`Timed out at: ${view().text}`);
+    return t - start;
+  };
+  return { tutor, engine, state, run, view, views, until, now: () => t, storage };
+}
+
+describe('tutor gate', () => {
+  it('asks for tracks, then for one deck playing alone', () => {
+    const s: Snapshot = {
+      t: 0, crossfader: 0, level: 0,
+      decks: { A: deck({ bpm: null, playing: false }), B: deck({ bpm: null, playing: false }) },
+    };
+    expect(gateText(s, false)).toBe('Load a track on each deck to start.');
+    s.decks.A = deck({ playing: false });
+    expect(gateText(s, false)).toBe('Load a track on deck B.');
+    s.decks.B = deck({ playing: false });
+    expect(gateText(s, false)).toMatch(/Press play/);
+    s.decks.A.playing = true;
+    expect(gateText(s, false)).toBeNull();
+    s.decks.B.playing = true;
+    expect(gateText(s, false)).toMatch(/Finish this mix/);
+  });
+
+  it('waits on the intro until the tracks are in, without touching anything', () => {
+    const r = rig(['swop:low']);
+    r.state.A.bpm = null;
+    r.tutor.start();
+    r.run(6);
+    expect(r.view().step).toBe(0);
+    expect(r.view().hint).toMatch(/Load a track on deck A/);
+    r.state.A.bpm = BPM;
+    r.run(0.2);
+    expect(r.view().text).toMatch(/Pull deck B's volume fader/);
+  });
+});
+
+describe('tutor lesson', () => {
+  it('walks a bass swap step by step, lets the music breathe, and scores it', () => {
+    const r = rig(['swop:low']);
+    r.tutor.start();
+    expect(r.view().text).toMatch(/Lesson 1 of 1: Swop! \(Lows\)/);
+    // The intro holds for two bars before the first instruction.
+    const intro = r.until((v) => /fader all the way down/.test(v.text));
+    expect(intro).toBeGreaterThanOrEqual(4 - 0.1);
+
+    r.state.B.volume = 0;
+    r.until((v) => /Press play on deck B/.test(v.text));
+    // B starts on A's beat grid: same BPM, so Sync is already met and passes at once.
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position + 0.15; // 0.3 beats ahead
+    r.until((v) => /line the beats up/.test(v.text));
+    expect(r.view().hint).toMatch(/Deck B is a long way ahead/);
+    r.state.B.position = r.state.A.position;
+    r.until((v) => v.tone === 'praise');
+    expect(r.view().text).toMatch(/Locked in/);
+    // A bar of music before the next instruction.
+    const breathe = r.until((v) => /Low all the way down/.test(v.text));
+    expect(breathe).toBeGreaterThan(1.9);
+    expect(breathe).toBeLessThan(2.2);
+
+    r.state.B.eq.low = -1;
+    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.state.B.volume = 1;
+    r.until((v) => v.tone === 'praise');
+    r.until((v) => /swap the basses/.test(v.text));
+    expect(r.view().countdown).not.toBeNull();
+
+    r.state.A.eq.low = -1;
+    r.state.B.eq.low = 0;
+    r.until((v) => v.tone === 'praise' && /Swop!/.test(v.text));
+    r.until((v) => /Fade deck A out/.test(v.text));
+    r.state.A.volume = 0;
+    r.until((v) => v.tone === 'result');
+    expect(r.view().text).toMatch(/★★☆ Swop! \(Lows\) landed\. First try\./);
+    expect(r.view().stars).toEqual([2]);
+    r.until((v) => v.tone === 'done');
+    expect(JSON.parse(r.storage.data.get(STORAGE_KEY)!).results['swop:low'].stars).toBe(2);
+  });
+
+  it('passes steps already met without a pause', () => {
+    const r = rig(['swop:low']);
+    r.state.B = deck({ playing: true, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.tutor.start();
+    r.until((v) => v.step > 0);
+    // Fader down, play, Sync, beats lined up and B's Low down are all met: straight to bringing B in.
+    expect(r.view().text).toMatch(/Bring deck B's fader up/);
+  });
+
+  it('says what went wrong after a bail and sets the lesson up again', () => {
+    const r = rig(['swop:low']);
+    r.state.B = deck({ playing: true, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.tutor.start();
+    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    // Both basses up together for too long: Rank!
+    r.state.B.eq.low = 0;
+    r.state.B.volume = 1;
+    r.until((v) => v.tone === 'fix', 20);
+    expect(r.view().text).toMatch(/Rank!/);
+    // The DJ pulls B back out; the coach goes again.
+    r.state.B.volume = 0;
+    r.state.B.eq.low = -1;
+    r.until((v) => /Let's go again/.test(v.text) || v.step > 0, 20);
+    r.until((v) => /Bring deck B's fader up/.test(v.text), 20);
+    r.state.B.volume = 1;
+    r.until((v) => /swap the basses/.test(v.text));
+    r.state.A.eq.low = -1;
+    r.state.B.eq.low = 0;
+    r.until((v) => /Fade deck A out/.test(v.text));
+    r.state.A.volume = 0;
+    r.until((v) => v.tone === 'result');
+    // Second try: no first-try star.
+    expect(r.view().stars[0]).toBe(1);
+  });
+
+  it('starts the by-ear lesson again when Sync is pressed', () => {
+    const r = rig(['marsta']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.until((v) => v.step > 1);
+    r.tutor.note({ t: r.now(), deck: 'B', type: 'sync' });
+    expect(r.view().tone).toBe('fix');
+    expect(r.view().text).toMatch(/No Sync/);
+  });
+
+  it('skips a lesson unscored and resumes where it stopped', () => {
+    const storage = memoryStorage();
+    const r = rig(['raida', 'blenda'], storage);
+    r.tutor.start();
+    r.run(0.1);
+    r.tutor.skip();
+    expect(r.view().lesson).toBe(1);
+    expect(r.view().stars).toEqual([null, null]);
+    r.tutor.stop();
+    expect(r.view().on).toBe(false);
+    const again = rig(['raida', 'blenda'], storage);
+    again.tutor.start();
+    expect(again.view().title).toBe('Blenda!');
+  });
+});
+
+describe('lesson helpers', () => {
+  it('reads which way the incoming deck is off', () => {
+    expect(signedPhase(deck({ position: 10 }), deck({ position: 10.1 }))).toBeCloseTo(0.2);
+    expect(signedPhase(deck({ position: 10 }), deck({ position: 9.9 }))).toBeCloseTo(-0.2);
+    expect(signedPhase(deck(), deck({ bpm: null }))).toBeNull();
+  });
+
+  it('counts the beats to the next phrase', () => {
+    expect(beatsToPhrase(deck({ position: 0.1 }))).toBe(32);
+    expect(beatsToPhrase(deck({ position: 15.0 }))).toBe(2);
+    expect(beatsToPhrase(deck({ position: 15.6 }))).toBe(1);
+  });
+
+  it('gives a star for landing, the first try and a modifier', () => {
+    expect(starsFor(false, 1, ['peng'])).toBe(0);
+    expect(starsFor(true, 3, [])).toBe(1);
+    expect(starsFor(true, 1, [])).toBe(2);
+    expect(starsFor(true, 1, ['banging'])).toBe(3);
+  });
+
+  it('has one lesson per trick, in the design doc order', () => {
+    expect(LESSONS.map((l) => l.trick)).toEqual([
+      'raida', 'blenda', 'swop', 'drop', 'kat', 'wosha', 'marsta', 'backwud', 'chop', 'scratcha', 'dabbul',
+    ]);
+  });
+});

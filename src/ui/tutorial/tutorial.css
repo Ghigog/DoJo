@@ -1,0 +1,173 @@
+/* The coach's lessons: a 'Teach me' switch in the header and a paper speech bubble beside the coach. */
+
+.dojo-tutorial-toggle {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-ink);
+  font: 800 var(--text-2) / 1 var(--font-body);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dojo-tutorial-toggle[aria-pressed='true'] { background: var(--color-tool-cue); }
+.dojo-tutorial-toggle:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--color-ink); }
+.dojo-tutorial-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+/* The bubble hangs from the coach's right, over the header band, and may reach down over the stage. */
+.dojo-tutorial {
+  position: absolute;
+  top: 0;
+  left: calc(100% + var(--space-4));
+  z-index: 25;
+  display: grid;
+  gap: var(--space-2);
+  /* Fits between the coach and the header's tools. */
+  width: min(380px, calc(50vw - 400px));
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-md);
+  color: var(--color-ink);
+  transform: rotate(-0.6deg);
+  animation: dojo-tutorial-in var(--motion-base) var(--ease-bounce) both;
+}
+.dojo-tutorial[hidden] { display: none; }
+/* The tail points back at the coach. */
+.dojo-tutorial::before,
+.dojo-tutorial::after {
+  content: '';
+  position: absolute;
+  top: 22px;
+  border-style: solid;
+  border-color: transparent;
+}
+.dojo-tutorial::before { left: -17px; border-width: 10px 17px 10px 0; border-right-color: var(--color-ink); }
+.dojo-tutorial::after { left: -11px; top: 25px; border-width: 7px 12px 7px 0; border-right-color: var(--color-card); }
+.dojo-tutorial[data-tone='praise'],
+.dojo-tutorial[data-tone='result'] { box-shadow: 5px 5px 0 var(--color-good); }
+.dojo-tutorial[data-tone='fix'] { box-shadow: 5px 5px 0 var(--color-bad); }
+.dojo-tutorial[data-tone='done'] { box-shadow: 5px 5px 0 var(--color-star); }
+
+.dojo-tutorial-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.dojo-tutorial-icon { flex: none; display: flex; }
+.dojo-tutorial-icon:empty { display: none; }
+.dojo-tutorial-icon .dojo-trick-icon { width: 32px; height: 32px; object-fit: contain; }
+.dojo-tutorial-label { display: grid; flex: 1; min-width: 0; }
+.dojo-tutorial-count {
+  font: 700 var(--text-1) / 1.2 var(--font-mono);
+  color: var(--color-ink-soft);
+  text-transform: uppercase;
+}
+.dojo-tutorial-title {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-title);
+  font-weight: 900;
+  font-size: var(--text-4);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dojo-tutorial-action {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 800 var(--text-1) / 1 var(--font-body);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.dojo-tutorial-action.is-close { width: 28px; padding: 0; font-size: var(--text-4); }
+.dojo-tutorial-action[hidden] { display: none; }
+.dojo-tutorial-action:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+.dojo-tutorial-text { margin: 0; font-size: var(--text-3); font-weight: 600; line-height: var(--line-body); }
+.dojo-tutorial-hint {
+  margin: 0;
+  font: 700 var(--text-2) / var(--line-body) var(--font-mono);
+  color: var(--color-ink-soft);
+}
+.dojo-tutorial-hint[hidden] { display: none; }
+
+.dojo-tutorial-countdown {
+  justify-self: start;
+  padding: 2px var(--space-2);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font: 700 var(--text-2) / 1.2 var(--font-mono);
+  text-transform: uppercase;
+}
+.dojo-tutorial-countdown[hidden] { display: none; }
+.dojo-tutorial-countdown[data-final='true'] {
+  background: var(--color-tool-volume);
+  color: var(--color-on-volume);
+  font-size: var(--text-5);
+  animation: dojo-tutorial-beat var(--motion-base) var(--ease-out);
+}
+
+.dojo-tutorial-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.dojo-tutorial-stars { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.dojo-tutorial-star {
+  width: 12px;
+  height: 12px;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+}
+.dojo-tutorial-star[data-stars='0'] { background: var(--color-ink-faint); }
+.dojo-tutorial-star[data-stars='1'],
+.dojo-tutorial-star[data-stars='2'] { background: var(--color-tool-volume); }
+.dojo-tutorial-star[data-stars='3'] { background: var(--color-good); }
+.dojo-tutorial-star[data-current='true'] { outline: var(--line-thin) solid var(--color-ink); outline-offset: 2px; }
+
+@keyframes dojo-tutorial-in {
+  from { opacity: 0; transform: translateY(-6px) rotate(-0.6deg); }
+}
+@keyframes dojo-tutorial-beat {
+  from { transform: scale(1.25); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-tutorial,
+  .dojo-tutorial-countdown[data-final='true'] { animation: none; }
+}
+
+/* Under 1280px there is no room beside the coach: the bubble hangs under the header's right end, over the top
+   of the right-hand deck's title band, clear of the mixer's knobs and crossfader. */
+@media (max-width: 1279px) {
+  .app-header .app-coach { position: static; }
+  .dojo-tutorial {
+    top: calc(100% + var(--space-2));
+    right: 0;
+    left: auto;
+    width: min(380px, 40vw);
+  }
+  .dojo-tutorial::before,
+  .dojo-tutorial::after { display: none; }
+}
+/* Phones in portrait: at the foot of the screen. */
+@media (max-width: 759px) {
+  .dojo-tutorial {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: var(--space-2);
+    left: 50%;
+    width: min(420px, 94vw);
+    transform: translateX(-50%);
+    animation: none;
+  }
+  .dojo-tutorial-toggle {
+    width: 48px;
+    min-height: 40px;
+    padding: 0 var(--space-1);
+    font-size: var(--text-1);
+    white-space: normal;
+    line-height: 1.1;
+  }
+}

@@ -1,0 +1,426 @@
+import { BAILS, MODS, TRICKS, type ModId, type TrickId } from '../tricks/catalog';
+import type { TrickEvent } from '../tricks/engine';
+import {
+  audible, beatSeconds, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
+} from '../tricks/signals';
+import { beatsToPhrase, LESSONS, lessonTitle, type Ctx, type Lesson, type Measure, type Step } from './lessons';
+
+/**
+ * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
+ * the music. It reads the same snapshots and engine events as the scoring HUD, says one instruction at a
+ * time, waits for it to be met, and lets the music breathe (a bar or two) before the next. A try ends when
+ * the engine lands or bails the line; the coach scores the lesson (stars) or says what to fix and goes again.
+ */
+
+export type Tone = 'say' | 'praise' | 'fix' | 'result' | 'done';
+
+export interface LessonResult {
+  key: string;
+  tries: number;
+  landed: boolean;
+  mods: ModId[];
+  /** 0 to 3: landed, +1 first try, +1 with a modifier (Peng!, Mint!, Banging!). */
+  stars: number;
+}
+
+export interface TutorView {
+  on: boolean;
+  /** Lesson index, 0-based. */
+  lesson: number;
+  total: number;
+  title: string;
+  trick: TrickId | null;
+  text: string;
+  /** Live read of what the DJ is doing ("Deck B is a touch ahead"), or what to set up first. */
+  hint: string | null;
+  tone: Tone;
+  /** Beats to the outgoing deck's next phrase, when the step is timed to it. */
+  countdown: number | null;
+  /** The open step's id ("align", "do-swop:low"), or null outside a try. */
+  stepId: string | null;
+  /** Step within the lesson, 0-based, and how many. */
+  step: number;
+  steps: number;
+  /** Stars per lesson, or null where not done yet. */
+  stars: (number | null)[];
+}
+
+export type TutorMood = 'cheer' | 'celebrate' | 'hmm';
+
+export interface TutorOptions {
+  onChange?: (view: TutorView) => void;
+  onMood?: (mood: TutorMood) => void;
+  storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  lessons?: readonly Lesson[];
+}
+
+/** Bars the coach waits on a lesson's intro, after a landed lesson, and after a bail, before going on. */
+export const INTRO_BARS = 2;
+export const RESULT_BARS = 2;
+export const FIX_BARS = 2;
+const DEFAULT_BEAT = 0.5;
+export const STORAGE_KEY = 'dojo.tutorial.v1';
+
+type Phase = 'off' | 'intro' | 'step' | 'breathe' | 'between' | 'done';
+
+export function starsFor(landed: boolean, tries: number, mods: readonly ModId[]): number {
+  if (!landed) return 0;
+  return 1 + (tries <= 1 ? 1 : 0) + (mods.length ? 1 : 0);
+}
+
+/** Why a lesson's start is waiting, or null once one deck plays alone and the other has a track. */
+export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
+  if (!s) return 'Load a track on each deck to start.';
+  const missing = (['A', 'B'] as const).filter((id) => !s.decks[id].bpm);
+  if (missing.length) return missing.length === 2 ? 'Load a track on each deck to start.' : `Load a track on deck ${missing[0]}.`;
+  const heard = (['A', 'B'] as const).filter((id) => audible(s, id));
+  if (lineOpen || heard.length === 2) return 'Finish this mix first: bring one deck all the way down.';
+  if (!heard.length) return 'Press play on a deck and bring its fader up.';
+  return null;
+}
+
+export function createTutor({ onChange = () => {}, onMood = () => {}, storage, lessons = LESSONS }: TutorOptions = {}) {
+  const saved = load();
+  let index = Math.min(saved.lesson, lessons.length);
+  const results: Record<string, LessonResult> = saved.results;
+
+  let phase: Phase = 'off';
+  let last: Snapshot | null = null;
+  let lineOpen = false;
+  let text = '';
+  let tone: Tone = 'say';
+  let until = 0;
+  /** When the intro may end; null until the first snapshot after it starts. */
+  let introMin: number | null = null;
+  let after: 'next' | 'retry' = 'next';
+  let introBars = 0;
+
+  // The try in progress.
+  let out: DeckId = 'A';
+  let stepIndex = 0;
+  let metSinceEntry = true;
+  let holdSince: number | null = null;
+  let got = new Set<string>();
+  let synced = false;
+  let blendBeats = 0;
+  let tries = 0;
+  let mods: ModId[] = [];
+  let lineStart: number | null = null;
+  let outGoneAt: number | null = null;
+  let bandDown: number | null = null;
+  let bandUp: number | null = null;
+  let lastView = '';
+
+  function load(): { lesson: number; results: Record<string, LessonResult> } {
+    try {
+      const raw = storage?.getItem(STORAGE_KEY);
+      const data = raw ? JSON.parse(raw) : null;
+      if (data && typeof data.lesson === 'number' && data.results && typeof data.results === 'object') return data;
+    } catch {
+      // A broken save starts the tutorial over.
+    }
+    return { lesson: 0, results: {} };
+  }
+  function save() {
+    try {
+      storage?.setItem(STORAGE_KEY, JSON.stringify({ lesson: index, results }));
+    } catch {
+      // Private mode or full storage: progress just isn't kept.
+    }
+  }
+
+  const lesson = (): Lesson | null => lessons[index] ?? null;
+  const beatNow = (s: Snapshot) => beatSeconds(s.decks[out]) ?? beatSeconds(s.decks[other(out)]) ?? DEFAULT_BEAT;
+  const bars = (s: Snapshot, n: number) => n * 4 * beatNow(s);
+
+  function ctx(s: Snapshot): Ctx {
+    const incoming = other(out);
+    return {
+      s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
+      line: lineOpen, got, synced, blendBeats,
+    };
+  }
+
+  function startLesson(again: boolean) {
+    phase = lesson() ? 'intro' : 'done';
+    if (phase === 'done') {
+      text = doneText();
+      tone = 'done';
+      onMood('celebrate');
+      return;
+    }
+    const l = lesson()!;
+    if (!again) {
+      tries = 0;
+      text = `Lesson ${index + 1} of ${lessons.length}: ${lessonTitle(l)}, ${TRICKS[l.trick].term.toLowerCase()}. ${l.intro}`;
+      tone = 'say';
+    } else {
+      text = `Let's go again: ${lessonTitle(l)}.`;
+      tone = 'say';
+    }
+    introBars = again ? 0 : INTRO_BARS;
+    introMin = null;
+  }
+
+  function beginTry(s: Snapshot) {
+    out = audible(s, 'A') ? 'A' : 'B';
+    tries += 1;
+    stepIndex = 0;
+    got = new Set();
+    synced = false;
+    blendBeats = 0;
+    mods = [];
+    lineStart = null;
+    outGoneAt = null;
+    bandDown = null;
+    bandUp = null;
+    enterStep();
+  }
+
+  function enterStep() {
+    phase = 'step';
+    metSinceEntry = true;
+    holdSince = null;
+    const step = lesson()!.steps[stepIndex];
+    tone = 'say';
+    text = last ? step.say(ctx(last)) : '';
+  }
+
+  function between(s: Snapshot, message: string, t: Tone, next: 'next' | 'retry', barsToWait: number) {
+    phase = 'between';
+    text = message;
+    tone = t;
+    after = next;
+    until = s.t + bars(s, barsToWait);
+  }
+
+  function finishLesson(s: Snapshot, landed: boolean, skipped = false) {
+    const l = lesson()!;
+    const stars = starsFor(landed, tries, mods);
+    const prev = results[l.key];
+    if (!skipped && (!prev || stars >= prev.stars)) results[l.key] = { key: l.key, tries, landed, mods: [...mods], stars };
+    index += 1;
+    save();
+    if (skipped) return;
+    const modNames = mods.map((m) => MODS[m].name).join(' ');
+    const firstTry = tries <= 1 ? ' First try.' : '';
+    const star = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    between(s, `${star} ${lessonTitle(l)} landed.${firstTry}${modNames ? ` With ${modNames}` : ''}`, 'result', 'next', RESULT_BARS);
+  }
+
+  function missTry(s: Snapshot, message: string) {
+    onMood('hmm');
+    between(s, message, 'fix', 'retry', FIX_BARS);
+  }
+
+  function measure(s: Snapshot): Measure {
+    const beat = beatNow(s);
+    return {
+      rideBeats: lineStart !== null && outGoneAt !== null ? (outGoneAt - lineStart) / beat : null,
+      bandGapBeats: bandDown !== null && bandUp !== null ? Math.abs(bandDown - bandUp) / beat : null,
+    };
+  }
+
+  const running = () => phase === 'step' || phase === 'breathe';
+
+  /** Feed the engine's events here, after the engine has seen the snapshot. */
+  function trick(e: TrickEvent) {
+    const s = last;
+    switch (e.type) {
+      case 'open':
+        lineOpen = true;
+        if (running() && s) lineStart = s.t;
+        break;
+      case 'trick': {
+        if (!running()) break;
+        const l = lesson()!;
+        for (const entry of e.entries) {
+          got.add(entry.key);
+          if (entry.key === l.key) {
+            mods = [...new Set([...mods, ...entry.mods])];
+            onMood('cheer');
+          }
+        }
+        break;
+      }
+      case 'land':
+        lineOpen = false;
+        if (!running() || !s) break;
+        got.add('landed');
+        if (got.has(lesson()!.key)) finishLesson(s, true);
+        else missTry(s, `Landed, but no ${lessonTitle(lesson()!)}. ${lesson()!.miss?.(measure(s)) ?? ''}`.trim());
+        break;
+      case 'bail':
+        lineOpen = false;
+        if (!running() || !s) break;
+        between(s, `${BAILS[e.id].name} ${BAILS[e.id].tip} Let's set it up again.`, 'fix', 'retry', FIX_BARS);
+        break;
+      case 'cancel':
+        lineOpen = false;
+        if (!running() || !s) break;
+        missTry(s, 'The new track went quiet again before the old one left. Let\'s go again.');
+        break;
+    }
+    emit();
+  }
+
+  /** Feed control events (Sync, play, load) here too. */
+  function note(e: ControlEvent) {
+    if (e.type !== 'sync' || !running()) return;
+    synced = true;
+    if (lesson()?.noSync && last) missTry(last, 'No Sync in this one: your ears do the matching. Let\'s go again.');
+    emit();
+  }
+
+  function sample(s: Snapshot) {
+    const prev = last;
+    last = s;
+    if (phase === 'off' || phase === 'done') return emit();
+
+    if (running()) track(s, prev);
+
+    if (phase === 'intro') {
+      introMin ??= s.t + bars(s, introBars);
+      if (s.t >= introMin && !gateText(s, lineOpen)) beginTry(s);
+    } else if (phase === 'between') {
+      if (s.t >= until) {
+        if (after === 'next') startLesson(false);
+        else startLesson(true);
+      }
+    } else if (phase === 'breathe') {
+      if (s.t >= until) advance(s);
+    }
+    if (phase === 'step') check(s);
+    emit();
+  }
+
+  /** What the coach measures during a try: blend beats, the ride, the band swap. */
+  function track(s: Snapshot, prev: Snapshot | null) {
+    const c = ctx(s);
+    const g = phaseGap(c.o, c.i);
+    if (prev && audible(s, out) && audible(s, c.in) && matched(c.o, c.i) && g !== null && g <= 1 / 16) {
+      blendBeats += (s.t - prev.t) / c.beat;
+    }
+    if (lineOpen && lineStart !== null && outGoneAt === null && !audible(s, out)) outGoneAt = s.t;
+    const band = lesson()?.band;
+    if (band) {
+      if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;
+      if (bandUp === null && prev && prev.decks[c.in].eq[band] < -0.1 && c.i.eq[band] >= -0.1) bandUp = s.t;
+    }
+  }
+
+  function advance(s: Snapshot) {
+    const l = lesson()!;
+    stepIndex = Math.min(stepIndex + 1, l.steps.length - 1);
+    enterStep();
+    text = l.steps[stepIndex].say(ctx(s));
+  }
+
+  /** Checks the open step; steps already met when they come up pass at once, so setup flows. */
+  function check(s: Snapshot) {
+    const l = lesson()!;
+    for (let guard = 0; guard < l.steps.length && phase === 'step'; guard++) {
+      const step: Step = l.steps[stepIndex];
+      const c = ctx(s);
+      text = step.say(c);
+      if (!step.done(c)) {
+        metSinceEntry = false;
+        holdSince = null;
+        return;
+      }
+      holdSince ??= s.t;
+      // A step met from the moment it came up needs no hold: setup the DJ already did passes at once.
+      if (step.holdBeats && !metSinceEntry && s.t - holdSince < step.holdBeats * c.beat) return;
+      if (stepIndex >= l.steps.length - 1) return; // the last step ends with the engine's land
+      if (!metSinceEntry && step.breathe) {
+        phase = 'breathe';
+        text = step.praise ?? 'Nice.';
+        tone = 'praise';
+        until = s.t + bars(s, step.breathe);
+        return;
+      }
+      advance(s);
+    }
+  }
+
+  function doneText() {
+    const total = lessons.reduce((n, l) => n + (results[l.key]?.stars ?? 0), 0);
+    return `That's every trick. ${total} of ${lessons.length * 3} stars. The decks are all yours.`;
+  }
+
+  function view(): TutorView {
+    const l = lesson();
+    const s = last;
+    let hint: string | null = null;
+    let countdown: number | null = null;
+    if (phase === 'intro' && s) hint = gateText(s, lineOpen);
+    if (phase === 'intro' && !s) hint = gateText(null, false);
+    if (phase === 'step' && s && l) {
+      const step = l.steps[stepIndex];
+      const c = ctx(s);
+      hint = step.hint?.(c) ?? null;
+      if (step.countdown && c.o.playing) countdown = beatsToPhrase(c.o);
+    }
+    return {
+      on: phase !== 'off',
+      lesson: index,
+      total: lessons.length,
+      title: l ? lessonTitle(l) : 'All done',
+      trick: l?.trick ?? null,
+      text,
+      hint,
+      tone,
+      countdown,
+      stepId: phase === 'step' && l ? l.steps[stepIndex].id : null,
+      step: phase === 'intro' ? 0 : stepIndex + 1,
+      steps: l ? l.steps.length : 0,
+      stars: lessons.map((x) => results[x.key]?.stars ?? null),
+    };
+  }
+
+  function emit() {
+    const v = view();
+    const key = JSON.stringify(v);
+    if (key === lastView) return;
+    lastView = key;
+    onChange(v);
+  }
+
+  return {
+    sample,
+    trick,
+    note,
+    view,
+    isOn: () => phase !== 'off',
+    /** Starts (or resumes) the tutorial at the saved lesson; after the last one, starts over. */
+    start() {
+      if (index >= lessons.length) index = 0;
+      startLesson(false);
+      emit();
+    },
+    stop() {
+      phase = 'off';
+      emit();
+    },
+    /** Skips the current lesson, unscored. */
+    skip() {
+      if (phase === 'off' || phase === 'done' || !lesson()) return;
+      if (last) finishLesson(last, false, true);
+      else {
+        index += 1;
+        save();
+      }
+      startLesson(false);
+      emit();
+    },
+    /** Starts over from the first lesson, keeping the best stars. */
+    restart() {
+      index = 0;
+      save();
+      startLesson(false);
+      emit();
+    },
+  };
+}
+
+export type Tutor = ReturnType<typeof createTutor>;

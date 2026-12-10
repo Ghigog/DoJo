@@ -30,6 +30,8 @@ export interface DeckOptions {
   analyse?: (buffer: AudioBuffer) => Promise<number | BeatGrid | null>;
   /** Called whenever Sync (the button, T, or auto-sync on load) sets this deck's tempo. */
   onSync?: () => void;
+  /** Called when the DJ moves this deck's tempo slider by hand (not Sync, not the nudge). */
+  onTempo?: () => void;
   /** Finds a track's key as a Camelot code ("8A"); defaults to the chroma key finder. */
   analyseKey?: (buffer: AudioBuffer) => Promise<string | null>;
   /** When set, the FX pad (XY pad, effect buttons, Wet, Bypass) sits under the tempo slider. */
@@ -105,6 +107,7 @@ export function createDeck({
   onFromCloud,
   onBrowse,
   onSync,
+  onTempo,
   analyse = analyseBeat,
   analyseKey = defaultAnalyseKey,
   fx,
@@ -337,6 +340,7 @@ export function createDeck({
     onInput: (percent) => {
       autoSyncPending = false; // the DJ's own tempo wins over auto-sync
       applyTempo(percent);
+      onTempo?.();
     },
   });
   const tempoHead = document.createElement('div');

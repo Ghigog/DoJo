@@ -65,6 +65,50 @@ describe('trick engine', () => {
     if (land?.type === 'land') expect(land.total).toBeGreaterThan(0);
   });
 
+  it('bails with Minging! when the beats sit a quarter beat apart', () => {
+    const r = rig();
+    r.run(2);
+    // B comes in a quarter beat (0.125 s at 120 BPM) off A's grid, basses swapped so Rank! stays out of it.
+    r.state.B = deck({ playing: true, position: 0.125, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(9);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(true);
+  });
+
+  it("doesn't judge the beats while a deck's clock settles after it starts", () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.125, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(5.5);
+    expect(r.events.some((e) => e.type === 'bail')).toBe(false);
+    r.state.B.position = Math.round(r.state.B.position * 2) / 2 + r.state.A.position % 0.5; // nudged into phase
+    r.run(10);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(false);
+  });
+
+  it('still bails with Minging! at once on a tempo gap, settling or not', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, tempo: 3, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(3);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(true);
+  });
+
+  it('settles again after a cue jump', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(8);
+    r.state.B.position += 10.125; // jumped a quarter beat off
+    r.run(4);
+    expect(r.events.some((e) => e.type === 'bail')).toBe(false);
+    r.run(6);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(true);
+  });
+
   it('bails with Rank! when both basses play together for four bars', () => {
     const r = rig();
     r.run(2);
@@ -207,5 +251,39 @@ describe('trick engine', () => {
     expect(r.engine.getState().heat).toBe(heat);
     r.run(10 * 2);
     expect(r.engine.getState().heat).toBeLessThan(heat);
+  });
+
+  it('scores Marsta! for a by-ear match after a synced load, once the tempo was moved off by hand', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' }); // auto-sync on load
+    r.run(1);
+    // The DJ knocks B's tempo off, then finds the match again with the slider.
+    r.state.B.tempo = 2;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B.tempo = 0;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    expect(r.names()).toContain('marsta');
+  });
+
+  it('gives no Marsta! when Sync made the match', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.run(1);
+    r.state.B.tempo = 2;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B.tempo = 0;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    expect(r.names()).not.toContain('marsta');
   });
 });

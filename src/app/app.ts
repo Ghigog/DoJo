@@ -28,6 +28,8 @@ import { unlockOnFirstGesture } from './unlock';
 import { createTrickEngine } from '../game/tricks/engine';
 import { startSampler, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
+import { createTutor } from '../game/tutorial/tutor';
+import { createTutorial } from '../ui/tutorial/tutorial';
 
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
@@ -60,11 +62,37 @@ export function createApp(root: HTMLElement): void {
   // eslint-disable-next-line prefer-const
   let coach: ReturnType<typeof createCharacter>;
   const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood) });
-  const engine = createTrickEngine((e) => tricks.handle(e));
+  // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
+  // touches the music.
+  const tutorial = createTutorial({
+    onStart: () => tutor.start(),
+    onStop: () => tutor.stop(),
+    onSkip: () => tutor.skip(),
+    onRestart: () => tutor.restart(),
+  });
+  const tutor = createTutor({
+    onChange: (view) => tutorial.render(view),
+    onMood: (mood) => coach?.setMood(mood),
+    storage: (() => {
+      try {
+        return localStorage;
+      } catch {
+        return undefined;
+      }
+    })(),
+  });
+  const engine = createTrickEngine((e) => {
+    tricks.handle(e);
+    tutor.trick(e);
+  });
+  const note: typeof engine.note = (e) => {
+    engine.note(e);
+    tutor.note(e);
+  };
   const clock = () => performance.now() / 1000;
   const sampled = {
-    A: tapPlayer(players.A, 'A', engine.note, clock),
-    B: tapPlayer(players.B, 'B', engine.note, clock),
+    A: tapPlayer(players.A, 'A', note, clock),
+    B: tapPlayer(players.B, 'B', note, clock),
   };
   // Decks report clicks before `shortcuts` exists; the closure resolves it later.
   // eslint-disable-next-line prefer-const
@@ -220,7 +248,8 @@ export function createApp(root: HTMLElement): void {
     onActivate: () => shortcuts.activate('A'),
     onBrowse: () => browse('A'),
     fx: fx.A,
-    onSync: () => engine.note({ t: clock(), deck: 'A', type: 'sync' }),
+    onSync: () => note({ t: clock(), deck: 'A', type: 'sync' }),
+    onTempo: () => note({ t: clock(), deck: 'A', type: 'tempo' }),
   });
   const deckB = createDeck({
     id: 'B',
@@ -228,12 +257,22 @@ export function createApp(root: HTMLElement): void {
     onActivate: () => shortcuts.activate('B'),
     onBrowse: () => browse('B'),
     fx: fx.B,
-    onSync: () => engine.note({ t: clock(), deck: 'B', type: 'sync' }),
+    onSync: () => note({ t: clock(), deck: 'B', type: 'sync' }),
+    onTempo: () => note({ t: clock(), deck: 'B', type: 'tempo' }),
   });
   decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
-  startSampler(engine, { players: sampled, decks, mixer }, clock);
+  startSampler(
+    {
+      sample: (snap) => {
+        engine.sample(snap);
+        tutor.sample(snap);
+      },
+    },
+    { players: sampled, decks, mixer },
+    clock,
+  );
 
   /** The other deck's BPM as it plays now (tempo included), for the crate's chips. */
   const playingBpm = (deck: typeof deckA): number | null => {
@@ -511,10 +550,10 @@ export function createApp(root: HTMLElement): void {
   });
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';
-  coachSlot.append(coach.el);
+  coachSlot.append(coach.el, tutorial.bubble);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
-  tools.append(allKeys, hintsButton.el, sounds.el);
+  tools.append(tutorial.button, allKeys, hintsButton.el, sounds.el);
   header.append(brand, coachSlot, tools, tricks.pops);
 
   const stage = document.createElement('div');

@@ -36,6 +36,14 @@ const DEFAULT_BEAT = 0.5;
 const REWIND_SECONDS = 1.5;
 const NARSTY_LEVEL = 0.7;
 const NAFF_LEVEL = 0.02;
+/**
+ * After a deck starts or jumps, its playhead clock runs up to ~0.2 s off what is heard for a few
+ * seconds while it eases onto the time-stretcher (measured in Chromium): its beats aren't judged
+ * against the other deck's until then.
+ */
+const CLOCK_SETTLE_SECONDS = 6;
+/** A playhead move this far off what the tempo explains is a jump (cue, seek, scratch). */
+const JUMP_SECONDS = 0.25;
 
 type BandTimes = Record<Band, number | null>;
 const bandTimes = (): BandTimes => ({ low: null, mid: null, high: null });
@@ -45,6 +53,10 @@ interface DeckTrack {
   lastAudible: number;
   lastLoad: number;
   lastSync: number;
+  /** The tempo slider was moved by hand; the next snapshot checks whether it left the decks unmatched. */
+  tempoMoved: boolean;
+  /** Last time a hand tempo move left the decks unmatched: matching from here on is by ear. */
+  lastOffMatch: number;
   /** EQ band went from up to down / down to up, and when; armed flags gate one crossing each. */
   downAt: BandTimes;
   upAt: BandTimes;
@@ -58,6 +70,8 @@ interface DeckTrack {
   phraseCross: number | null;
   pendingDrop: { t: number; mods: ModId[] } | null;
   pendingScratcha: number | null;
+  /** Until then the deck's playhead clock is settling after a start or jump: its phase isn't judged. */
+  settleUntil: number;
 }
 
 const newTrack = (): DeckTrack => ({
@@ -65,6 +79,8 @@ const newTrack = (): DeckTrack => ({
   lastAudible: -Infinity,
   lastLoad: -Infinity,
   lastSync: -Infinity,
+  tempoMoved: false,
+  lastOffMatch: -Infinity,
   downAt: bandTimes(),
   upAt: bandTimes(),
   lastUpAt: bandTimes(),
@@ -77,6 +93,7 @@ const newTrack = (): DeckTrack => ({
   phraseCross: null,
   pendingDrop: null,
   pendingScratcha: null,
+  settleUntil: -Infinity,
 });
 
 interface Line {
@@ -160,8 +177,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     onEvent({ type: 'open' });
     const a = s.decks[out];
     const b = s.decks[incoming];
-    // Marsta!: matched by ear, with no Sync on either deck since the incoming track loaded.
-    const since = decks[incoming].lastLoad;
+    // Marsta!: matched by ear, with no Sync on either deck since the incoming track loaded, or since its tempo
+    // slider was last moved off the match by hand (a loaded track syncs itself, so the load alone rarely counts).
+    const since = Math.max(decks[incoming].lastLoad, decks[incoming].lastOffMatch);
     if (matched(a, b) && decks.A.lastSync < since && decks.B.lastSync < since && since > -Infinity) {
       once(s, 'marsta', 'marsta');
     }
@@ -238,6 +256,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         Math.floor(beats / PHRASE_BEATS) > Math.floor(prevBeats / PHRASE_BEATS)) {
         tr.phraseCross = s.t;
       }
+      // Started from a cue on a phrase start: that counts as crossing it.
+      if (d.playing && prev && !prev.decks[id].playing && beats !== null && offPhrase(beats) <= ON_BEAT) tr.phraseCross = s.t;
     }
   }
 
@@ -319,7 +339,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // Dabbul Drop!: both decks start a phrase within an eighth of a beat, then play a bar together, basses up.
     const crossA = decks.A.phraseCross;
     const crossB = decks.B.phraseCross;
-    if (L.pendingDabbul === null && crossA !== null && crossB !== null && crossA >= L.start && crossB >= L.start &&
+    // A deck dropped right on the other's phrase start opens the line a moment after that deck crossed it.
+    const from = L.start - ON_BEAT * beat - 1e-6;
+    if (L.pendingDabbul === null && crossA !== null && crossB !== null && crossA >= from && crossB >= from &&
       Math.abs(crossA - crossB) <= ON_BEAT * beat) {
       L.pendingDabbul = Math.max(crossA, crossB);
     }
@@ -375,8 +397,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const scratching = Math.max(decks.A.lastScratch, decks.B.lastScratch) > s.t - beat;
 
     // Minging!: both heard while the tempos differ by over 1%, or the beats sit over an eighth apart, for two beats.
+    // The beats are only compared once both decks' playhead clocks have settled.
     const tg = tempoGap(out, inc);
-    const pg = phaseGap(out, inc);
+    const settled = s.t >= decks[L.out].settleUntil && s.t >= decks[L.in].settleUntil;
+    const pg = settled ? phaseGap(out, inc) : null;
     const drifting = both && !scratching && s.t - L.start > 2 * beat && tg !== null &&
       (tg > 0.01 || (pg !== null && pg > ON_BEAT));
     L.driftSince = drifting ? (L.driftSince ?? s.t) : null;
@@ -423,6 +447,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (rewind >= L.start - 2 && gone - rewind <= 2 * beat && gone >= rewind - beat) once(s, 'backwud', 'backwud');
   }
 
+  /** The playhead moved further than playing at its tempo explains. */
+  const jumped = (p: DeckSnap, d: DeckSnap, dt: number) =>
+    Math.abs(d.position - p.position - dt * (1 + d.tempo / 100)) > JUMP_SECONDS;
+
   function sample(s: Snapshot) {
     const prev = last;
     history.push(s);
@@ -430,12 +458,21 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const heard = { A: audible(s, 'A'), B: audible(s, 'B') };
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];
+      const d = s.decks[id];
+      const p = prev?.decks[id];
+      if (d.playing && (!p?.playing || jumped(p, d, s.t - prev!.t))) tr.settleUntil = s.t + CLOCK_SETTLE_SECONDS;
       if (heard[id]) {
         tr.audibleSince ??= s.t;
         tr.lastAudible = s.t;
       } else tr.audibleSince = null;
     }
     trackBands(s, prev);
+    for (const id of ['A', 'B'] as const) {
+      const tr = decks[id];
+      if (!tr.tempoMoved) continue;
+      tr.tempoMoved = false;
+      if (!matched(s.decks.A, s.decks.B) && tempoGap(s.decks.A, s.decks.B) !== null) tr.lastOffMatch = s.t;
+    }
     for (const tr of Object.values(decks)) {
       if (tr.pendingScratcha !== null && s.t - tr.pendingScratcha > 8) tr.pendingScratcha = null;
       if (tr.pendingDrop && s.t - tr.pendingDrop.t > 1) tr.pendingDrop = null;
@@ -495,6 +532,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         break;
       case 'sync':
         tr.lastSync = e.t;
+        break;
+      case 'tempo':
+        tr.tempoMoved = true;
         break;
       case 'play': {
         // Drop!: started from its cue with its fader open, on a beat of the deck that is playing.
