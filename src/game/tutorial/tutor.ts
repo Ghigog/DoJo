@@ -4,7 +4,9 @@ import {
   audible, beatAt, beatSeconds, biggestDrop, faderGain, matched, other, phaseGap, type ControlEvent, type DeckId,
   type Snapshot,
 } from '../tricks/signals';
-import { beatsToPhrase, LESSONS, type Wash, lessonTitle, type Ctx, type Lesson, type Measure, type Step } from './lessons';
+import {
+  beatsToPhrase, LESSONS, lessonTitle, type Ctx, type Lesson, type Measure, type Step, type StepAct, type Wash,
+} from './lessons';
 
 /**
  * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
@@ -78,6 +80,8 @@ export interface TutorOptions {
    * down, EQs flat, crossfader centred. The only time the tutor changes what the room hears.
    */
   onRetry?: (out: DeckId) => void;
+  /** A step with an `act` opened unmet: the app does it (detunes deck `deck`), once per try. */
+  onAct?: (act: StepAct, deck: DeckId) => void;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   lessons?: readonly Lesson[];
 }
@@ -104,7 +108,7 @@ export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
 }
 
 export function createTutor({
-  onChange = () => {}, onMood = () => {}, onRetry = () => {}, storage, lessons = LESSONS,
+  onChange = () => {}, onMood = () => {}, onRetry = () => {}, onAct = () => {}, storage, lessons = LESSONS,
 }: TutorOptions = {}) {
   const saved = load();
   let index = Math.min(saved.lesson, lessons.length);
@@ -143,6 +147,8 @@ export function createTutor({
   let lastView = '';
   /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
   let backNote: string | null = null;
+  /** Steps whose `act` the app already did in this try. */
+  let acted = new Set<string>();
 
   function load(): { lesson: number; results: Record<string, LessonResult>; skipped?: string[] } {
     try {
@@ -205,6 +211,7 @@ export function createTutor({
     out = audible(s, 'A') ? 'A' : 'B';
     tries += 1;
     stepIndex = 0;
+    acted = new Set();
     got = new Set();
     synced = false;
     blendBeats = 0;
@@ -442,6 +449,10 @@ export function createTutor({
       text = backNote ? `${backNote} ${step.say(c)}` : step.say(c);
       tone = backNote ? 'fix' : 'say';
       if (!step.done(c)) {
+        if (step.act && !acted.has(step.id)) {
+          acted.add(step.id);
+          onAct(step.act, c.in);
+        }
         metSinceEntry = false;
         holdSince = null;
         return;

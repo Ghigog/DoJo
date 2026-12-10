@@ -1,3 +1,5 @@
+import { syncTempoPercent } from '../audio/beat/beat';
+import { MAX_TEMPO_PERCENT } from '../audio/deck/tempo';
 import { getAudioContext, unlockAudio } from '../audio/context';
 import { createDeckPlayer } from '../audio/deck/deck';
 import { createMixer } from '../audio/mixer/mixer';
@@ -85,6 +87,9 @@ export function createApp(root: HTMLElement): void {
     onMood: (mood) => coach?.setMood(mood),
     // A failed try starts both tracks again from the top, so every retry begins from the same setup.
     onRetry: (out) => restartForRetry(out),
+    onAct: (act, side) => {
+      if (act === 'detune-in') detune(side);
+    },
     storage: (() => {
       try {
         return localStorage;
@@ -497,6 +502,18 @@ export function createApp(root: HTMLElement): void {
     mixerPanel.channels[out].reset(0.8);
     mixerPanel.channels[incoming].reset(0);
     mixerPanel.crossfader.setValue(0);
+  }
+  /** The by-ear lesson's setup: the coach knocks `side`'s tempo 4 to 8% off the match, inside the slider's reach. */
+  function detune(side: 'A' | 'B') {
+    const deck = decks[side];
+    const peer = decks[side === 'A' ? 'B' : 'A'];
+    const own = deck.getBpm();
+    const theirs = peer.getBpm();
+    const match = own && theirs ? syncTempoPercent(own, theirs, peer.getTempoPercent()) : deck.getTempoPercent();
+    const amount = 4 + Math.random() * 4;
+    let sign = Math.random() < 0.5 ? -1 : 1;
+    if (Math.abs(match + sign * amount) > MAX_TEMPO_PERCENT) sign = -sign;
+    deck.setTempo(match + sign * amount);
   }
   /** The tutorial's Reset: both tracks paused at the top, every deck, FX and mixer control back to its start. */
   function resetDecks() {

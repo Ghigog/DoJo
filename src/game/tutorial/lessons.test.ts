@@ -22,7 +22,15 @@ type Kit = { st: { crossfader: number }; o: DeckSnap; hint: () => string | null;
 
 /** Plays a lesson through. With `scripts`, those steps are played that way, and the first miss is returned. */
 function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
-  const tutor = createTutor({ lessons: LESSONS.filter((l) => l.key === key) });
+  // The app's side of a step's `act`: the coach detunes the incoming deck like a hand move on its slider.
+  const tutor = createTutor({
+    lessons: LESSONS.filter((l) => l.key === key),
+    onAct: (act, side) => {
+      if (act !== 'detune-in') return;
+      st[side].tempo = 5;
+      note({ deck: side, type: 'tempo' });
+    },
+  });
   const engine = createTrickEngine((e) => tutor.trick(e));
   let t = 0;
   const st = { A: deck(), B: deck({ playing: false }), crossfader: 0, level: 0.3 };
@@ -92,7 +100,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'xfade-out': st.crossfader = -1; break;
       case 'in-volume-up': i.volume = 1; break;
       case 'in-low-up': i.eq.low = 0; break;
-      case 'tempo-off': i.tempo = 3; note({ deck: 'B', type: 'tempo' }); break;
+      case 'tempo-off': expect(i.tempo, 'the app detunes deck B itself').not.toBe(0); break;
       case 'match-ear': i.tempo = 0; note({ deck: 'B', type: 'tempo' }); break;
       case 'do-raida': run(6, (p) => { st.crossfader = 2 * p - 1; }); break;
       case 'do-blenda': break;
