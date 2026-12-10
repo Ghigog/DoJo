@@ -126,13 +126,13 @@ const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08
 
 const faderDown: Step = {
   id: 'fader-down',
-  say: (c) => `Pull deck ${c.in}'s volume fader all the way down.`,
+  say: (c) => `Pull deck ${c.in}'s fader all the way down.`,
   done: inSilent,
 };
 
 const playIn: Step = {
   id: 'play-in',
-  say: (c) => `Press play on deck ${c.in}. Its fader is down, so the room still only hears deck ${c.out}.`,
+  say: (c) => `Press play on deck ${c.in}. The room still only hears deck ${c.out}.`,
   done: (c) => c.i.playing,
 };
 
@@ -194,6 +194,18 @@ const openPausedFader: Step = {
   done: (c) => !c.i.playing && faderGain(c.s, c.in) >= 0.5,
 };
 
+const xfadeOut: Step = {
+  id: 'xfade-out',
+  say: (c) => `Put the crossfader all the way over to deck ${c.out}'s side.`,
+  done: (c) => (c.out === 'A' ? -c.s.crossfader : c.s.crossfader) >= 0.95,
+};
+
+const inFaderUp: Step = {
+  id: 'in-volume-up',
+  say: (c) => `Bring deck ${c.in}'s fader up. The crossfader keeps it out of the room.`,
+  done: (c) => c.i.volume >= 0.8,
+};
+
 const landIt = (text: (c: Ctx) => string): Step => ({ id: 'land', say: text, done: (c) => c.got.has('landed') });
 
 const finishBlend = landIt(
@@ -216,15 +228,15 @@ export const LESSONS: readonly Lesson[] = [
     key: 'raida',
     intro: 'The fader ride. Fade one track into the next, slow and smooth.',
     steps: [
-      faderDown, playIn, sync, align, killInLow,
-      awaits('raida', (c) => `Ride it: over two bars, bring deck ${c.in}'s fader up while deck ${c.out}'s comes down. No turning back.`, {
+      xfadeOut, inFaderUp, playIn, sync, align, killInLow,
+      awaits('raida', (c) => `Ride it: over two bars, slide the crossfader across to deck ${c.in}. No turning back.`, {
         praise: `${name('raida')} Smooth.`,
       }),
       landIt((c) => `Bring deck ${c.in}'s Low back up and let it play on its own to land it.`),
     ],
     miss: (m) => m.rideBeats !== null && m.rideBeats < 8
       ? `That ride took ${Math.max(1, Math.round(m.rideBeats))} beats. Take 8 or more, about two bars.`
-      : 'Keep both faders moving one way: up for the new track, down for the old.',
+      : 'Keep the crossfader moving one way, toward the new track.',
   },
   {
     trick: 'blenda',
@@ -277,16 +289,7 @@ export const LESSONS: readonly Lesson[] = [
     key: 'kat',
     intro: 'The quick cut. Switch tracks in one snap of the crossfader.',
     steps: [
-      {
-        id: 'xfade-out',
-        say: (c) => `Put the crossfader all the way over to deck ${c.out}'s side.`,
-        done: (c) => (c.out === 'A' ? -c.s.crossfader : c.s.crossfader) >= 0.95,
-      },
-      {
-        id: 'in-volume-up',
-        say: (c) => `Bring deck ${c.in}'s fader up. The crossfader keeps it out of the room.`,
-        done: (c) => c.i.volume >= 0.8,
-      },
+      xfadeOut, inFaderUp,
       playIn, sync, align,
       awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat.`, {
         countdown: true,

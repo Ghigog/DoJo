@@ -119,13 +119,13 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     }
 
     const volume = createSlider({
-      label: `Deck ${id} Volume`, orientation: 'vertical', min: 0, max: 1, step: 0.01,
+      label: `Deck ${id} Fader`, orientation: 'vertical', min: 0, max: 1, step: 0.01,
       value: 0.8, defaultValue: 0.8, tool: 'volume', ticks: 11,
       format: (v) => `${Math.round(v * 100)}%`,
       onInput: (v) => channel.setVolume(v),
     });
     channel.setVolume(0.8);
-    volume.el.title = 'Volume: ↑ up, ↓ down (selected deck)';
+    volume.el.title = 'Fader: ↑ up, ↓ down (selected deck)';
 
     const setEq = (band: EqBand, value: number) => {
       const knob = eq[band];
@@ -157,8 +157,8 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     strip.addEventListener('pointerdown', () => onActivate?.(id));
     strips[id] = strip;
 
-    const volumeItem = labelled('Volume', volume, 'dojo-mixer-item dojo-mixer-volume');
-    // ↑ / ↓ beside the Volume caption, on its line, so the strip doesn't grow.
+    const volumeItem = labelled('Fader', volume, 'dojo-mixer-item dojo-mixer-volume');
+    // ↑ / ↓ beside the Fader caption, on its line, so the strip doesn't grow.
     const volumeCaption = volumeItem.querySelector('.dojo-mixer-label')!;
     const volumeLine = document.createElement('span');
     volumeLine.className = 'dojo-mixer-keys';
