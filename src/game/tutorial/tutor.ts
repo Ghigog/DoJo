@@ -1,7 +1,7 @@
 import { BAILS, MODS, type BailId, type ModId, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatSeconds, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
+  audible, beatAt, beatSeconds, faderGain, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
 } from '../tricks/signals';
 import { beatsToPhrase, LESSONS, lessonTitle, type Ctx, type Lesson, type Measure, type Step } from './lessons';
 
@@ -126,6 +126,11 @@ export function createTutor({
   let outGoneAt: number | null = null;
   let bandDown: number | null = null;
   let bandUp: number | null = null;
+  /** Last time the crossfader sat at the outgoing deck's end, while it's on its way over. */
+  let xfFrom: number | null = null;
+  /** Beats off the outgoing deck's beat when the incoming deck got louder in that move (negative: early). */
+  let xfSwapBeats: number | null = null;
+  let cut: { seconds: number; beats: number | null } | null = null;
   let lastView = '';
   /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
   let backNote: string | null = null;
@@ -192,6 +197,9 @@ export function createTutor({
     outGoneAt = null;
     bandDown = null;
     bandUp = null;
+    xfFrom = null;
+    xfSwapBeats = null;
+    cut = null;
     backNote = null;
     enterStep();
   }
@@ -227,6 +235,13 @@ export function createTutor({
     };
   }
 
+  /** The mix ended without the lesson's trick: say why, from what was measured. */
+  function missLesson(s: Snapshot) {
+    const l = lesson()!;
+    const title = lessonTitle(l);
+    missTry('naff', `No ${title}`, `Landed, but no ${title}. ${l.miss?.(measure(s)) ?? ''}`.trim());
+  }
+
   function missTry(nasty: BailId, term: string, message: string) {
     onMood('hmm');
     failTry({ nasty, title: BAILS[nasty].name, term, text: message });
@@ -246,6 +261,8 @@ export function createTutor({
     return {
       rideBeats: lineStart !== null && outGoneAt !== null ? (outGoneAt - lineStart) / beat : null,
       bandGapBeats: bandDown !== null && bandUp !== null ? Math.abs(bandDown - bandUp) / beat : null,
+      cutSeconds: cut?.seconds ?? null,
+      cutBeats: cut?.beats ?? null,
     };
   }
 
@@ -276,10 +293,7 @@ export function createTutor({
         if (!running() || !s) break;
         got.add('landed');
         if (got.has(lesson()!.key)) finishLesson(true);
-        else {
-          const title = lessonTitle(lesson()!);
-          missTry('naff', `No ${title}`, `Landed, but no ${title}. ${lesson()!.miss?.(measure(s)) ?? ''}`.trim());
-        }
+        else missLesson(s);
         break;
       case 'bail':
         lineOpen = false;
@@ -289,7 +303,9 @@ export function createTutor({
       case 'cancel':
         lineOpen = false;
         if (!running() || !s) break;
-        missTry('naff', 'Pulled out', 'The new track went quiet again before the old one left.');
+        // The old track left with no trick at all: that's a miss of this lesson's trick, not a pull-out.
+        if (e.empty) missLesson(s);
+        else missTry('naff', 'Pulled out', 'The new track went quiet again before the old one left.');
         break;
     }
     emit();
@@ -359,6 +375,21 @@ export function createTutor({
       blendBeats += (s.t - prev.t) / c.beat;
     }
     if (lineOpen && lineStart !== null && outGoneAt === null && !audible(s, out)) outGoneAt = s.t;
+    // The crossfader's last trip from the outgoing deck's end to the incoming deck's, for Kat!'s notes.
+    const toward = (c.in === 'B' ? 1 : -1) * s.crossfader;
+    if (toward <= -0.95) {
+      xfFrom = s.t;
+      xfSwapBeats = null;
+    } else if (xfFrom !== null) {
+      if (xfSwapBeats === null && faderGain(s, c.in) > faderGain(s, out)) {
+        const b = beatAt(c.o);
+        if (b !== null) xfSwapBeats = b - Math.round(b);
+      }
+      if (toward >= 0.95) {
+        cut = { seconds: s.t - xfFrom, beats: xfSwapBeats };
+        xfFrom = null;
+      }
+    }
     const band = lesson()?.band;
     if (band) {
       if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;
