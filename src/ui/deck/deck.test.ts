@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeckPlayer, DeckState } from "../../audio/deck/deck";
-import { BROWSE_TEXT, createDeck, CUE_HELP, ERROR_TEXT, formatTime, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
+import { BROWSE_TEXT, createDeck, nudgedTempo, CUE_HELP, ERROR_TEXT, formatTime, fetchingText, unreachableText, NO_PEER_BPM_TEXT, TOO_FAR_TEXT } from "./deck";
 
 function fakePlayer(failLoad = false) {
   let state: DeckState = "empty";
@@ -462,6 +462,24 @@ describe("deck shortcut actions", () => {
     deck.nudge(-1);
     expect(player.setNudge).toHaveBeenLastCalledWith(-3);
   });
+
+  it("shows the nudged tempo and a pressed key while a nudge is held", () => {
+    const { deck } = setup();
+    const readout = deck.el.querySelector<HTMLElement>(".dojo-deck-tempo-value")!;
+    const [slower, faster] = deck.el.querySelectorAll(".dojo-deck-nudge-keys .dojo-key");
+    deck.nudge(1);
+    expect(readout.textContent).toBe("+3.0%");
+    expect(readout.classList.contains("is-nudged")).toBe(true);
+    expect(faster.classList.contains("is-pressed")).toBe(true);
+    expect(slower.classList.contains("is-pressed")).toBe(false);
+    deck.nudge(0);
+    expect(readout.textContent).toBe("0.0%");
+    expect(readout.classList.contains("is-nudged")).toBe(false);
+    expect(faster.classList.contains("is-pressed")).toBe(false);
+    deck.nudge(-1);
+    expect(readout.textContent).toBe("-3.0%");
+    expect(slower.classList.contains("is-pressed")).toBe(true);
+  });
 });
 
 describe("deck from cloud", () => {
@@ -589,5 +607,14 @@ describe("formatTime", () => {
   it("shows 0:00 rather than NaN:NaN for a time it cannot know", () => {
     expect(formatTime(Number.NaN)).toBe("0:00");
     expect(formatTime(Number.POSITIVE_INFINITY)).toBe("0:00");
+  });
+});
+
+describe("nudgedTempo", () => {
+  it("bends the slider's tempo by 3% of the playing speed", () => {
+    expect(nudgedTempo(0, 1)).toBeCloseTo(3);
+    expect(nudgedTempo(-4.6, 1)).toBeCloseTo(-1.738);
+    expect(nudgedTempo(-4.6, -1)).toBeCloseTo(-7.462);
+    expect(nudgedTempo(5, 0)).toBeCloseTo(5);
   });
 });

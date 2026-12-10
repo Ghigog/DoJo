@@ -80,6 +80,11 @@ function text(tag: string, className: string, content: string): HTMLElement {
 
 export const NUDGE_PERCENT = 3;
 
+/** The tempo heard while a nudge is held: the slider's tempo bent by NUDGE_PERCENT more. */
+export function nudgedTempo(tempoPercent: number, direction: -1 | 0 | 1): number {
+  return ((1 + tempoPercent / 100) * (1 + (direction * NUDGE_PERCENT) / 100) - 1) * 100;
+}
+
 export const BROWSE_TEXT = 'Browse';
 
 export function createDeck({
@@ -306,7 +311,9 @@ export function createDeck({
   // Hold , or . to nudge slower / faster.
   const nudgeKeys = document.createElement('span');
   nudgeKeys.className = 'dojo-deck-nudge-keys';
-  nudgeKeys.append(keyCap(','), keyCap('.'));
+  const nudgeSlower = keyCap(',');
+  const nudgeFaster = keyCap('.');
+  nudgeKeys.append(nudgeSlower, nudgeFaster);
   tempoHead.append(tempoChip, nudgeKeys, tempoReadout);
   const scale = document.createElement('div');
   scale.className = 'dojo-deck-tempo-scale';
@@ -629,6 +636,11 @@ export function createDeck({
     nudge(direction: -1 | 0 | 1) {
       player.setNudge(direction * NUDGE_PERCENT);
       tempo.setHeld(direction !== 0);
+      // Show the bend while it is held: the readout gives the tempo heard, the key looks pressed.
+      tempoReadout.textContent = formatTempo(nudgedTempo(tempoPercent, direction));
+      tempoReadout.classList.toggle('is-nudged', direction !== 0);
+      nudgeSlower.classList.toggle('is-pressed', direction < 0);
+      nudgeFaster.classList.toggle('is-pressed', direction > 0);
     },
     destroy() {
       unsubscribePeer();

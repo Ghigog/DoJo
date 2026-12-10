@@ -85,6 +85,7 @@
 .dojo-deck-title .dojo-key { position: absolute; right: 3px; bottom: 3px; }
 .dojo-deck-nudge-keys { display: inline-flex; gap: var(--space-1); }
 [data-key-hints='off'] .dojo-deck-nudge-keys { display: none; }
+.dojo-deck-nudge-keys .dojo-key.is-pressed { transform: translate(2px, 2px); box-shadow: none; }
 .dojo-deck-play, .dojo-deck-cue, .dojo-deck-jump, .dojo-deck-sync .dojo-button { position: relative; }
 
 /* Empty, error and change-track zone */
@@ -234,6 +235,7 @@
   font-weight: 700;
 }
 .dojo-deck-tempo-value.is-warn { color: var(--color-bad); }
+.dojo-deck-tempo-value.is-nudged { color: var(--color-tool-tempo); }
 .dojo-deck-tempo-scale {
   display: flex;
   justify-content: space-between;
