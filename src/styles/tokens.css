@@ -28,6 +28,8 @@
 
   /* Brand red shares the crossfader hue; it only marks identity (wordmark, deck letters, playhead). */
   --color-brand: var(--color-tool-crossfader);
+  /* The playhead and its beat tick turn this blue while the playhead sits on a beat (scratching or paused). */
+  --color-beat-hit: var(--color-tool-tempo);
 
   /* Status */
   --color-good: #00b86b;
