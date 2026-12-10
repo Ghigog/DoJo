@@ -152,7 +152,7 @@ describe('tutor lesson', () => {
     r.state.A.volume = 0;
     r.until((v) => v.tone === 'result');
     expect(r.view().text).toMatch(/★★☆ Swop! \(Lows\) landed\. First try\./);
-    expect(r.view().card).toMatchObject({ kind: 'result', title: '★★☆', term: 'Swop! (Lows) landed' });
+    expect(r.view().card).toMatchObject({ kind: 'result', trick: 'swop', title: '★★☆', term: 'Swop! (Lows) landed' });
     expect(r.view().stars).toEqual([2]);
     r.until((v) => v.tone === 'done');
     expect(JSON.parse(r.storage.data.get(STORAGE_KEY)!).results['swop:low'].stars).toBe(2);

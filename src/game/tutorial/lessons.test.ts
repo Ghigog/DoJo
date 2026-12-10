@@ -18,7 +18,7 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-function playThrough(key: string) {
+function playThrough(key: string, washFirst?: (o: DeckSnap, run: (seconds: number, each?: (p: number) => void) => void) => void, hints: (string | null)[] = []) {
   const tutor = createTutor({ lessons: LESSONS.filter((l) => l.key === key) });
   const engine = createTrickEngine((e) => tutor.trick(e));
   let t = 0;
@@ -88,7 +88,15 @@ function playThrough(key: string) {
       case 'do-swop:low': waitBeat(); o.eq.low = -1; i.eq.low = 0; break;
       case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;
       case 'do-kat': waitBeat(); st.crossfader = 1; break;
-      case 'do-wosha:high': run(9, (p) => (o.eq.high = -p)); break;
+      case 'do-wosha:high':
+        if (washFirst) {
+          washFirst(o, run);
+          hints.push(tutor.view().hint);
+          o.eq.high = 0;
+          tick();
+        }
+        run(9, (p) => (o.eq.high = -p));
+        break;
       case 'do-marsta': i.volume = 1; break;
       case 'do-backwud':
         for (let k = 0; k < 4; k++) {
@@ -141,4 +149,24 @@ describe('every lesson can be finished', () => {
       expect(v.stars[0]).toBeGreaterThanOrEqual(1);
     });
   }
+});
+
+describe('the wash out coaches a missed try', () => {
+  it('says a rushed wash was too quick, then lands the slow one', () => {
+    const hints: (string | null)[] = [];
+    const v = playThrough('wosha:high', (o, run) => run(2, (p) => (o.eq.high = -p)), hints);
+    expect(hints[0]).toMatch(/^Too quick: 2\.\d beats\. Turn deck A's High back up/);
+    expect(v.tone, v.text).toBe('done');
+  });
+
+  it('says a jump in the wash broke it', () => {
+    const hints: (string | null)[] = [];
+    const v = playThrough('wosha:high', (o, run) => {
+      run(5, (p) => (o.eq.high = -0.4 * p));
+      o.eq.high = -0.9;
+      run(0.2);
+    }, hints);
+    expect(hints[0]).toMatch(/^That jumped\./);
+    expect(v.tone, v.text).toBe('done');
+  });
 });

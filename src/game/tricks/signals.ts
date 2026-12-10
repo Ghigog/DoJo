@@ -53,6 +53,22 @@ export function audible(s: Snapshot, id: DeckId): boolean {
   return d.playing && faderGain(s, id) > AUDIBLE_GAIN && Math.max(d.eq.low, d.eq.mid) > KILLED;
 }
 
+/** Wosha!: a band rolled from up to down over this many beats or more... */
+export const WASH_BEATS = 8;
+/** ...never falling more than this within any one beat. */
+export const WASH_JUMP = 0.3;
+
+/** The biggest fall of a value within any one beat, over time-ordered samples. */
+export function biggestDrop(samples: readonly { t: number; v: number }[], beat: number): number {
+  let worst = 0;
+  let j = 0;
+  for (let i = 0; i < samples.length; i++) {
+    while (j < samples.length - 1 && samples[j].t < samples[i].t + beat) j++;
+    worst = Math.max(worst, samples[i].v - samples[j].v);
+  }
+  return worst;
+}
+
 /** BPM as it plays now, tempo included. */
 export const playingBpm = (d: DeckSnap) => (d.bpm ? d.bpm * (1 + d.tempo / 100) : null);
 

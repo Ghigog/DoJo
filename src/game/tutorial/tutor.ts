@@ -1,9 +1,9 @@
 import { BAILS, MODS, type BailId, type ModId, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatSeconds, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
+  audible, beatSeconds, biggestDrop, matched, other, phaseGap, type ControlEvent, type DeckId, type Snapshot,
 } from '../tricks/signals';
-import { beatsToPhrase, LESSONS, lessonTitle, type Ctx, type Lesson, type Measure, type Step } from './lessons';
+import { beatsToPhrase, LESSONS, type Wash, lessonTitle, type Ctx, type Lesson, type Measure, type Step } from './lessons';
 
 /**
  * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
@@ -31,6 +31,8 @@ export interface TutorCard {
   kind: 'intro' | 'praise' | 'result' | 'fail';
   /** The nasty on a fail card: the bail's own sticker, or the one closest to the miss. */
   nasty?: BailId;
+  /** The trick the card is about, when it isn't the open lesson's: a result shows after the next lesson is up. */
+  trick?: TrickId;
   /** "Rank!", the lesson's name, "Nice!" or the stars. */
   title: string;
   /** Small print under the title: "Mud", "No Swop! (Lows)", "Lesson 3 of 11". */
@@ -126,6 +128,9 @@ export function createTutor({
   let outGoneAt: number | null = null;
   let bandDown: number | null = null;
   let bandUp: number | null = null;
+  /** The outgoing band since it was last up (its first sample), and whether it has reached the bottom. */
+  let washSamples: { t: number; v: number }[] = [];
+  let washDown = false;
   let lastView = '';
   /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
   let backNote: string | null = null;
@@ -155,8 +160,15 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats,
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s),
     };
+  }
+
+  function washRead(s: Snapshot): Wash | null {
+    if (washSamples.length < 2) return null;
+    const beat = beatNow(s);
+    const end = washDown ? washSamples[washSamples.length - 1].t : s.t;
+    return { beats: (end - washSamples[0].t) / beat, drop: biggestDrop(washSamples, beat), down: washDown };
   }
 
   function startLesson(again: boolean) {
@@ -192,6 +204,8 @@ export function createTutor({
     outGoneAt = null;
     bandDown = null;
     bandUp = null;
+    washSamples = [];
+    washDown = false;
     backNote = null;
     enterStep();
   }
@@ -222,7 +236,7 @@ export function createTutor({
     tone = 'result';
     text = `${star} ${lessonTitle(l)} landed.${firstTry}${modNames ? ` With ${modNames}` : ''}`;
     card = {
-      kind: 'result', title: star, term: `${lessonTitle(l)} landed`,
+      kind: 'result', trick: l.trick, title: star, term: `${lessonTitle(l)} landed`,
       text: `${firstTry.trim() || 'Landed.'}${modNames ? ` With ${modNames}` : ''}`,
     };
   }
@@ -363,6 +377,14 @@ export function createTutor({
     if (band) {
       if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;
       if (bandUp === null && prev && prev.decks[c.in].eq[band] < -0.1 && c.i.eq[band] >= -0.1) bandUp = s.t;
+      const v = c.o.eq[band];
+      if (v >= -0.1) {
+        washSamples = [{ t: s.t, v }];
+        washDown = false;
+      } else if (washSamples.length && !washDown) {
+        washSamples.push({ t: s.t, v });
+        washDown = v <= -0.7;
+      }
     }
   }
 

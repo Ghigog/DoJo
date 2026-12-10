@@ -1,6 +1,6 @@
 import { BAND_LABEL, TRICKS, type Band, type TrickId } from '../tricks/catalog';
 import {
-  AUDIBLE_GAIN, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
+  AUDIBLE_GAIN, WASH_BEATS, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
   type Snapshot,
 } from '../tricks/signals';
 
@@ -27,6 +27,15 @@ export interface Ctx {
   synced: boolean;
   /** Beats the two decks have played together, matched and in phase, in this try. */
   blendBeats: number;
+  /** The outgoing deck's lesson band on its way down since it was last up, or null while it sits up. */
+  wash: Wash | null;
+}
+
+/** A band being washed out: beats since it left "up", its biggest fall within one beat, and whether it got down. */
+export interface Wash {
+  beats: number;
+  drop: number;
+  down: boolean;
 }
 
 export interface Step {
@@ -253,6 +262,17 @@ const awaits = (key: string, say: (c: Ctx) => string, extra: Partial<Step> = {})
 
 const name = (id: TrickId) => TRICKS[id].name;
 
+/** The coach's read of a wash out as it happens, and what to fix when it missed. */
+export const washHint = (band: Band) => (c: Ctx): string | null => {
+  const w = c.wash;
+  if (!w || c.got.has(`wosha:${band}`)) return null;
+  const again = `Turn deck ${c.out}'s ${BAND_LABEL[band].replace(/s$/, '')} back up, then down again`;
+  if (w.drop > WASH_JUMP) return `That jumped. ${again}, smoothly.`;
+  if (w.down && w.beats < WASH_BEATS) return `Too quick: ${w.beats.toFixed(1)} beats. ${again} over ${WASH_BEATS} beats or more.`;
+  if (w.down) return `${again}, with both decks playing.`;
+  return w.beats < WASH_BEATS ? `Slowly. ${Math.floor(w.beats)} of ${WASH_BEATS} beats.` : 'Slow and steady. Keep going down.';
+};
+
 export const LESSONS: readonly Lesson[] = [
   {
     trick: 'raida',
@@ -339,6 +359,7 @@ export const LESSONS: readonly Lesson[] = [
       faderDown, playIn, sync, align, killInLow, bringInUp,
       awaits('wosha:high', (c) => `Wash deck ${c.out}'s Highs out: turn its High down slowly and steadily, over two bars or more.`, {
         praise: `${name('wosha')} Washed out.`,
+        hint: washHint('high'),
       }),
       finishBlend,
     ],

@@ -128,8 +128,9 @@ export function createTutorial({ onStart, onStop, onSkip, onRestart, onDismiss, 
       returnTo = null;
       return;
     }
-    const band = LESSONS.find((l) => l.trick === trick)?.band;
-    const sticker = f.kind === 'fail' ? f.nasty ?? 'naff' : trick;
+    const own = f.trick ?? trick;
+    const band = LESSONS.find((l) => l.trick === own)?.band;
+    const sticker = f.kind === 'fail' ? f.nasty ?? 'naff' : own;
     cardIcon.innerHTML = sticker ? trickIcon(sticker, band).join('') : '';
     cardBox.dataset.kind = f.kind;
     cardNote.hidden = f.kind !== 'fail';
