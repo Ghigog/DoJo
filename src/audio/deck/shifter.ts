@@ -21,6 +21,11 @@ export interface Shifter {
    * matching soundtouch's output against the track (its first output lands a few ms off).
    */
   startBlockAt(seconds: number): void;
+  /**
+   * The track position heard at context time `time`, from the blocks already made: each block
+   * knows when it plays and where in the track it starts. Null while nothing is playing.
+   */
+  heardAt?(time: number): number | null;
   connect(node: AudioNode): void;
   disconnect(): void;
 }
@@ -58,6 +63,36 @@ export function bestMatch(probe: Float32Array, frames: number, reference: Float3
   return best;
 }
 
+/**
+ * Where the stretcher's output is in the track, block by block. soundtouch turns `tempo` seconds
+ * of track into each second of output, so a block of `frames` frames moves the track on by
+ * `frames * tempo`; a seek or an aligned start says where the next block begins.
+ */
+export function createHeardClock(rate: number) {
+  let next = 0;
+  let last: { time: number; position: number; tempo: number } | null = null;
+  return {
+    /** The next block starts here (seconds of track). */
+    seek(position: number) {
+      next = position;
+    },
+    /** A block of `frames` frames was made, to be heard from context time `time`. */
+    block(time: number, frames: number, tempo: number) {
+      if (frames <= 0) return;
+      last = { time, position: next, tempo };
+      next += (frames * tempo) / rate;
+    },
+    /** Nothing is heard (paused, or held silent): forget the last block. */
+    stop() {
+      last = null;
+    },
+    at(time: number): number | null {
+      if (!last) return null;
+      return Math.max(last.position + (time - last.time) * last.tempo, 0);
+    },
+  };
+}
+
 /** soundtouchjs's PitchShifter, rebuilt so the deck can hold it silent and seek on the audio clock. */
 export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
   const soundtouch = new SoundTouch();
@@ -69,6 +104,8 @@ export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
   // Probe frames waiting to be played before soundtouch is asked for more.
   let carry: Float32Array | null = null;
   let alignTo: number | null = null;
+  let tempo = 1;
+  const heard = createHeardClock(rate);
   const fill = (): number => {
     let frames = 0;
     if (carry) {
@@ -94,6 +131,7 @@ export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
     silent: false,
     beforeBlock: null,
     set tempo(value: number) {
+      tempo = value;
       soundtouch.tempo = value;
     },
     set pitch(value: number) {
@@ -105,10 +143,13 @@ export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
     set percentagePlayed(fraction: number) {
       carry = null;
       filter.sourcePosition = Math.floor(fraction * buffer.duration * rate);
+      heard.seek(filter.sourcePosition / rate);
     },
     startBlockAt(seconds) {
       alignTo = Math.min(Math.max(Math.round(seconds * rate), 0), buffer.length);
+      heard.seek(alignTo / rate);
     },
+    heardAt: (time) => heard.at(time),
     get timePlayed() {
       return filter.sourcePosition / rate;
     },
@@ -117,6 +158,7 @@ export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
     },
     disconnect() {
       node.disconnect();
+      heard.stop();
     },
   };
   node.onaudioprocess = (e) => {
@@ -126,6 +168,7 @@ export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
     if (shifter.silent) {
       left.fill(0);
       right.fill(0);
+      heard.stop();
       return;
     }
     if (alignTo !== null) {
@@ -133,6 +176,7 @@ export const createSoundtouchShifter: ShifterFactory = (ctx, buffer, onEnd) => {
       alignTo = null;
     }
     const frames = fill();
+    heard.block(e.playbackTime, frames, tempo);
     if (frames === 0) filter.onEnd();
     for (let i = 0; i < frames; i++) {
       left[i] = samples[i * 2];

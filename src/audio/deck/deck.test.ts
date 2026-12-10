@@ -42,7 +42,7 @@ const fakeParam = () => ({
 });
 
 /** Stands in for the AudioWorklet record: follows the hand at once, the motor linearly. */
-function fakeVoice(ctx: { currentTime: number }) {
+function fakeVoice(ctx: { currentTime: number }, ready = false) {
   const log: string[] = [];
   let pos = 0;
   let rate: number | null = null;
@@ -58,6 +58,13 @@ function fakeVoice(ctx: { currentTime: number }) {
       pos = target;
       log.push(`move ${target} ${spread}`);
     },
+    start(p, r) {
+      pos = p;
+      rate = r;
+      releasedAt = ctx.currentTime;
+      log.push(`start ${p} ${r}`);
+    },
+    ready: () => ready,
     release(r) {
       rate = r;
       releasedAt = ctx.currentTime;
@@ -70,7 +77,7 @@ function fakeVoice(ctx: { currentTime: number }) {
   return { voice, log };
 }
 
-function setup() {
+function setup({ voiceReady = false } = {}) {
   const shifters: FakeShifter[] = [];
   const ctx = {
     currentTime: 0,
@@ -81,7 +88,7 @@ function setup() {
       return { duration: 100, sampleRate: 48000 } as AudioBuffer;
     },
   } as unknown as AudioContext;
-  const { voice, log } = fakeVoice(ctx as unknown as { currentTime: number });
+  const { voice, log } = fakeVoice(ctx as unknown as { currentTime: number }, voiceReady);
   let clock = 0;
   const deck = createDeckPlayer(
     ctx,
@@ -394,5 +401,65 @@ describe('deck player', () => {
     deck.scratch(-1);
     expect(deck.getPosition()).toBe(0);
     expect(log.at(-1)).toBe('move 0 0.03');
+  });
+
+  it('starts from the record at once, at tempo, then hands over to the stretcher', async () => {
+    const { deck, shifters, log, ctx } = setup({ voiceReady: true });
+    await deck.load(audio);
+    deck.setTempo(4);
+    deck.seek(12);
+    deck.setCue();
+    deck.play();
+    const s = shifters[0];
+    expect(log).toContain('start 12 1.04');
+    // The stretcher's first block is ~190 ms away: it stays silent until it takes over.
+    expect(s.silent).toBe(true);
+    expect(s.beforeBlock).not.toBeNull();
+    ctx.currentTime = 0.1;
+    expect(deck.getPosition()).toBeCloseTo(12 + 0.1 * 1.04, 6); // heard from the record
+    s.beforeBlock!(0.19);
+    expect(s.silent).toBe(false);
+    expect(s.beforeBlock).toBeNull();
+    // Aligned to where the record is when that block plays.
+    expect(s.timePlayed).toBeCloseTo(12 + 0.19 * 1.04, 6);
+  });
+
+  it('starts without the record when it is not ready', async () => {
+    const { deck, shifters, log } = setup();
+    await deck.load(audio);
+    deck.play();
+    expect(log.some((l) => l.startsWith('start'))).toBe(false);
+    expect(shifters[0].silent).toBe(false);
+  });
+
+  it('resuming after a pause starts from the record where it stopped', async () => {
+    const { deck, log, ctx } = setup({ voiceReady: true });
+    await deck.load(audio);
+    deck.seek(20);
+    deck.pause();
+    deck.play();
+    ctx.currentTime = 0.5;
+    deck.pause();
+    const held = deck.getPosition();
+    expect(held).toBeCloseTo(20.5, 6);
+    deck.play();
+    expect(log[log.length - 1]).toBe(`start ${held} 1`);
+  });
+
+  it('follows the stretcher heard clock when it has one', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    const s = shifters[0] as FakeShifter & { heardAt?: (t: number) => number | null };
+    let heard: number | null = null;
+    s.heardAt = () => heard;
+    deck.seek(8);
+    deck.play();
+    ctx.currentTime = 0.1;
+    // Nothing heard yet: the deck still sounds where it was.
+    expect(deck.getPosition()).toBe(8);
+    heard = 8.02;
+    expect(deck.getPosition()).toBe(8.02);
+    deck.pause();
+    expect(deck.getPosition()).toBe(8.02);
   });
 });

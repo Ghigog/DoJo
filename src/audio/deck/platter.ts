@@ -34,6 +34,22 @@ export function initialPlatter(position: number, duration: number): PlatterState
   return { position, target: position, glide: 0, glideRate: 0, held: true, motor: 0, duration };
 }
 
+/**
+ * A record already turning at `rate` from `position`, as if the motor had been running: the
+ * target leads by the follow lag, so the record moves at full speed from its first sample.
+ */
+export function turningPlatter(position: number, rate: number, duration: number, sampleRate: number): PlatterState {
+  const state = initialPlatter(position, duration);
+  const dt = 1 / sampleRate;
+  const follow = 1 - Math.exp(-dt / FOLLOW_SECONDS);
+  // Each sample the motor moves the target on by rate * dt, then the record closes `follow` of
+  // the gap: it keeps pace when the gap before that move is rate * dt * (1 / follow - 1).
+  state.target = Math.min(Math.max(position + rate * dt * (1 / follow - 1), 0), duration);
+  state.held = false;
+  state.motor = rate;
+  return state;
+}
+
 /** Move the hand to `target` (seconds), getting there in `spread` seconds. */
 export function moveHand(state: PlatterState, target: number, spread: number): void {
   const clamped = Math.min(Math.max(target, 0), state.duration);

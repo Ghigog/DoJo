@@ -64,6 +64,11 @@ const HANDOFF_DELAY = 0.004;
 const HANDOFF_FADE = 0.015;
 /** A record let go on a paused deck coasts to its spot, then falls quiet. */
 const PAUSED_SETTLE = 0.12;
+/**
+ * Stretcher blocks to wait for the record to report before starting without it. The record
+ * normally reports within one; this only matters if the AudioWorklet never runs.
+ */
+const HANDOFF_PATIENCE = 8;
 
 export function createDeckPlayer(
   ctx: AudioContext,
@@ -96,6 +101,7 @@ export function createDeckPlayer(
   let handingOff = false;
   // Context time the stretcher took over; the record's position is shown until then.
   let handoffAt = 0;
+  let handoffWaits = 0;
   const listeners = new Set<() => void>();
 
   const emit = () => listeners.forEach((l) => l());
@@ -126,6 +132,15 @@ export function createDeckPlayer(
     const played = shifter.timePlayed;
     if (!connected) return Number.isNaN(anchor) ? played : anchor;
     const now = ctx.currentTime;
+    if (shifter.heardAt) {
+      // The stretcher says what its blocks play when: follow that exactly. Before its first
+      // block is heard, the deck still sounds where it was.
+      const heard = shifter.heardAt(now);
+      if (heard === null) return Number.isNaN(anchor) ? Math.min(played, duration()) : anchor;
+      anchor = Math.min(heard, duration());
+      anchorTime = now;
+      return anchor;
+    }
     if (Number.isNaN(anchor)) {
       anchor = played;
       anchorTime = now;
@@ -198,8 +213,12 @@ export function createDeckPlayer(
   function handOff(playbackTime: number) {
     if (!shifter || !voice || !handingOff) return;
     const start = playbackTime + HANDOFF_DELAY;
-    const at = voice.positionAt(start);
-    if (at === null) return; // the audio thread has not let go yet: stay silent one more block
+    let at = voice.positionAt(start);
+    if (at === null) {
+      // The audio thread has not let go yet: stay silent one more block, unless it never will.
+      if (++handoffWaits < HANDOFF_PATIENCE) return;
+      at = voice.position();
+    }
     const rate = shifterTempo();
     const from = Math.min(Math.max(at - rate * HANDOFF_DELAY, 0), duration());
     resetClock();
@@ -212,6 +231,24 @@ export function createDeckPlayer(
     anchorTime = playbackTime;
     fadeShifter(1, start, HANDOFF_FADE);
     voice.fadeOut(start, HANDOFF_FADE);
+  }
+
+  /**
+   * Start playing at once. The stretcher's first block is heard two ScriptProcessor buffers after
+   * play is pressed (about 190 ms, nearly half a beat), so a track dropped on the beat would land
+   * late. The record starts it instead, on the next audio quantum, already turning at tempo, and
+   * the stretcher takes over from it, sample-aligned, the way it does after a scratch.
+   */
+  function startFromRecord(from: number) {
+    if (!shifter || !voice?.ready()) return;
+    voice.start(from, shifterTempo());
+    fadeShifter(0, ctx.currentTime, 0, 0);
+    shifter.silent = true;
+    resumeAfterScratch = true;
+    handingOff = true;
+    handoffWaits = 0;
+    handoffAt = 0;
+    shifter.beforeBlock = handOff;
   }
 
   function unload() {
@@ -259,7 +296,10 @@ export function createDeckPlayer(
       if (!isReady()) return;
       dropScratch();
       if (duration() > 0 && position() >= duration()) seekTo(0);
+      const from = position();
+      const starting = cue.transport === 'paused';
       apply(pressPlay(cue));
+      if (starting) startFromRecord(from);
     },
     pause() {
       if (!isReady()) return;
@@ -324,6 +364,7 @@ export function createDeckPlayer(
         // up from it on its next block, so there is no gap.
         voice.release(shifterTempo());
         handingOff = true;
+        handoffWaits = 0;
         shifter.beforeBlock = handOff;
       } else {
         voice.release(0);
