@@ -93,7 +93,7 @@ describe('tutor gate', () => {
     expect(r.view().hint).toMatch(/Load a track on deck A/);
     r.state.A.bpm = BPM;
     r.run(0.2);
-    expect(r.view().text).toMatch(/Pull deck B's volume fader/);
+    expect(r.view().text).toMatch(/Pull deck B's fader/);
   });
 });
 
