@@ -10,7 +10,7 @@ root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);jus
 
 const base: TutorView = {
   on: true, lesson: 2, total: 11, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
-  countdown: null, stepId: null, step: 1, steps: 8, card: null, stars: [3, 2, null, null, null, null, null, null, null, null, null],
+  countdown: null, stepId: null, step: 1, steps: 8, card: null, stars: [3, 2, null, null, null, null, null, null, null, null, null], skipped: [false, false, false, true, false, false, false, false, false, false, false],
 };
 const views: Partial<TutorView>[] = [
   { lesson: 0, title: 'Raida!', trick: 'raida', stars: Array(11).fill(null), step: 0,
@@ -27,7 +27,7 @@ const views: Partial<TutorView>[] = [
 for (const v of views) {
   const slot = document.createElement('div');
   slot.style.cssText = 'position:relative;width:80px;height:96px;margin-bottom:120px;background:var(--color-ink-faint)';
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {}, onReset() {} });
+  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {}, onReset() {}, onGoTo() {} });
   t.render({ ...base, ...v });
   slot.append(t.bubble);
   root.append(slot);

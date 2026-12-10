@@ -59,3 +59,18 @@ describe('tutorial card', () => {
     expect(t.card.hidden).toBe(true);
   });
 });
+
+describe('lesson squares', () => {
+  it('jump to their lesson and mark skipped ones', () => {
+    const onGoTo = vi.fn();
+    const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss() {}, onGoTo });
+    t.render(view({ lesson: 1, stars: [null, null], skipped: [true, false] }));
+    const squares = t.bubble.querySelectorAll<HTMLElement>('.dojo-tutorial-star');
+    expect(squares[0].dataset.skipped).toBe('true');
+    expect(squares[1].dataset.skipped).toBeUndefined();
+    const [first, current] = [...t.bubble.querySelectorAll<HTMLButtonElement>('.dojo-tutorial-star-go')];
+    expect(current.disabled).toBe(true);
+    first.click();
+    expect(onGoTo).toHaveBeenCalledWith(0);
+  });
+});
