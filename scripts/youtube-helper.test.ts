@@ -7,8 +7,10 @@ import {
   contentTypeFor,
   createYouTubeHelper,
   errorFromStderr,
+  BOT_CHECK_PAUSE_MS,
   HelperError,
   isAllowedRequest,
+  isBotCheck,
   listingFromInfo,
 } from './youtube-helper';
 
@@ -138,5 +140,53 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     expect(await lazy.version()).toBe('2026.12.06');
     expect(await lazy.version()).toBe('2026.12.06');
     expect(find).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** A stand-in yt-dlp that fails every download with YouTube's bot check, and logs its arguments. */
+function botCheckedYtDlp(dir: string): string {
+  const bin = join(dir, 'yt-dlp-bot');
+  writeFileSync(
+    bin,
+    `#!/bin/sh
+echo "$*" >> "${dir}/bot-args.log"
+echo "ERROR: [youtube] ccccccccccc: Sign in to confirm you\u2019re not a bot. This helps protect our community." >&2
+exit 1
+`,
+  );
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+describe("YouTube's bot check", () => {
+  it('is recognised with a curly or straight apostrophe', () => {
+    expect(isBotCheck("ERROR: Sign in to confirm you're not a bot.")).toBe(true);
+    expect(isBotCheck('ERROR: Sign in to confirm you\u2019re not a bot.')).toBe(true);
+    expect(isBotCheck('ERROR: Video unavailable')).toBe(false);
+  });
+
+  it('says to use browser cookies, then pauses downloads instead of asking YouTube again', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dojo-yt-bot-'));
+    let t = 1000;
+    const helper = createYouTubeHelper({ bin: botCheckedYtDlp(dir), cacheDir: join(dir, 'cache'), now: () => t });
+    await expect(helper.audio('ccccccccccc')).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringContaining('DOJO_YOUTUBE_COOKIES=chrome'),
+    });
+    await expect(helper.audio('ddddddddddd')).rejects.toMatchObject({ status: 429 });
+    expect(readFileSync(join(dir, 'bot-args.log'), 'utf8').trim().split('\n')).toHaveLength(1);
+    t += BOT_CHECK_PAUSE_MS;
+    await expect(helper.audio('ddddddddddd')).rejects.toMatchObject({ status: 429 });
+    expect(readFileSync(join(dir, 'bot-args.log'), 'utf8').trim().split('\n')).toHaveLength(2);
+  });
+
+  it("passes the chosen browser's cookies to every yt-dlp run", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dojo-yt-bot-'));
+    const helper = createYouTubeHelper({ bin: botCheckedYtDlp(dir), cacheDir: join(dir, 'cache'), cookiesFrom: 'firefox' });
+    await expect(helper.list('playlist', 'PLwarm')).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringContaining('cookies from firefox'),
+    });
+    expect(readFileSync(join(dir, 'bot-args.log'), 'utf8')).toMatch(/^--cookies-from-browser firefox /);
   });
 });
