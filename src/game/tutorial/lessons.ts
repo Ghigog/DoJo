@@ -322,16 +322,16 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'blenda',
     key: 'blenda',
-    intro: 'The long blend. Two tracks playing together, locked, for 8 bars.',
+    intro: 'The long blend. Two tracks playing together, locked, one bass down.',
     steps: [
       faderDown, playIn, sync, align, killInLow, { ...bringInUp, breathe: 0 },
-      awaits('blenda', () => 'Keep both playing together. Ride it out for 32 beats.', {
+      awaits('blenda', () => 'Keep both playing together, kicks locked, for a bar.', {
         praise: `${name('blenda')} That's a blend.`,
-        hint: (c) => `${Math.min(32, Math.floor(c.blendBeats))} / 32 beats${phaseHint(c) === 'Locked.' ? '' : `. ${phaseHint(c) ?? ''}`}`,
+        hint: (c) => `${Math.min(4, Math.floor(c.blendBeats))} / 4 beats${phaseHint(c) === 'Locked.' ? '' : `. ${phaseHint(c) ?? ''}`}`,
       }),
       finishBlend,
     ],
-    miss: () => 'Hold both decks together, beats lined up, for the full 32 beats before fading out.',
+    miss: () => 'Hold both decks together, beats lined up, for a full bar before fading out.',
   },
   {
     trick: 'swop',

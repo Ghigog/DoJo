@@ -14,7 +14,7 @@ describe('scoring', () => {
     const line: LineEntry[] = [];
     line.push(...addTrick(line, 'raida', undefined, []));
     const added = addTrick(line, 'swop', 'high', []);
-    expect(added.map((e) => e.name)).toEqual(['Swop!', 'The Blend']);
+    expect(added.map((e) => e.name)).toEqual(['Swop!', 'Kickflip!']);
   });
 
   it('chains combos: Weeva! needs Trippul Swop!', () => {
@@ -38,7 +38,7 @@ describe('scoring', () => {
     line.push(...addTrick(line, 'swop', 'high', ['peng']));
     // (250 + 600 + 400) × 3 × 1.5
     expect(lineTotal(line, 40)).toBe(5625);
-    const landed = landLine(line, 40, [['raida', 'swop:high', 'combo:the-blend']]);
+    const landed = landLine(line, 40, [['raida', 'swop:high', 'combo:kickflip']]);
     expect(landed.heatGain).toBe(35);
     expect(tierFor(landed.heat).name).toBe('On fire');
     expect(bailHeat(80)).toBe(45);

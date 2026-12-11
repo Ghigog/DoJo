@@ -308,7 +308,7 @@ describe('lesson helpers', () => {
     expect(starsFor(false, 1, ['peng'])).toBe(0);
     expect(starsFor(true, 3, [])).toBe(1);
     expect(starsFor(true, 1, [])).toBe(2);
-    expect(starsFor(true, 1, ['banging'])).toBe(3);
+    expect(starsFor(true, 1, ['mint'])).toBe(3);
   });
 
   it('has one lesson per trick, in the design doc order', () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BAILS, COMBOS, MODS, TRICKS } from '../../game/tricks/catalog';
+import { BAILS, COMBOS, GROUPS, MODS, TRICKS } from '../../game/tricks/catalog';
 import { TIERS } from '../../game/tricks/scoring';
 import { createTrickList, needLabel } from './trick-list';
 
@@ -30,7 +30,9 @@ describe('createTrickList', () => {
 
   it('lists every trick, combo, boost and nasty with Dylan\'s stickers', () => {
     const list = mount();
-    expect(names(panel(list, 'tricks'))).toEqual(Object.values(TRICKS).map((t) => t.name));
+    // Grouped: Fade, EQ, Deck, then the specials.
+    expect(names(panel(list, 'tricks'))).toEqual(GROUPS.flatMap((g) => Object.values(TRICKS).filter((t) => t.group === g).map((t) => t.name)));
+    expect([...panel(list, 'tricks').querySelectorAll<HTMLElement>('.dojo-trick-list-group')].map((s) => s.dataset.group)).toEqual([...GROUPS]);
     expect(names(panel(list, 'combos'))).toEqual(COMBOS.map((c) => c.name));
     // The modifiers, then the coach's call.
     expect(names(panel(list, 'heat'))).toEqual([...Object.values(MODS).map((m) => m.name), 'Called!']);
@@ -42,13 +44,17 @@ describe('createTrickList', () => {
       }
     }
     // Swop! wears a sticker for each band.
-    const swop = panel(list, 'tricks').querySelectorAll('.dojo-trick-list-row')[2];
+    const swop = panel(list, 'tricks').querySelector('[data-trick=swop]')!;
+    // Every rated trick lists its three stars; the gold Dabbul Drop! has none.
+    expect(swop.querySelectorAll('.dojo-trick-list-star')).toHaveLength(3);
+    expect(panel(list, 'tricks').querySelector('[data-trick=dabbul] .dojo-trick-list-star')).toBeNull();
     expect([...swop.querySelectorAll('img')].map((i) => i.dataset.icon)).toEqual(['swop-low', 'swop-mid', 'swop-high']);
     expect(panel(list, 'heat').querySelectorAll('.dojo-trick-list-tier').length).toBe(TIERS.length);
   });
 
   it('spells out what a combo needs', () => {
     expect(needLabel('swop:high')).toBe('Swop! Highs');
+    expect(needLabel('swop:*')).toBe('Swop! (any band)');
     expect(needLabel('combo:trippul')).toBe('Trippul Swop!');
     const list = mount();
     const weeva = [...panel(list, 'combos').querySelectorAll('.dojo-trick-list-how')].map((p) => p.textContent);

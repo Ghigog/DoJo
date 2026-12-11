@@ -46,6 +46,13 @@
   --color-heat-hot: var(--color-tool-eq);
   --color-heat-fire: var(--color-tool-crossfader);
 
+  /* Trick groups: Fade blue, EQ green, Deck purple (tool hues), and gold for combos and specials. */
+  --color-group-fade: var(--color-tool-tempo);
+  --color-group-eq: var(--color-tool-cue);
+  --color-group-deck: var(--color-tool-fx);
+  --color-group-special: #e3a400;
+  --color-gold-shine: #fff1b0;
+
   /* Decoration */
   --halftone: radial-gradient(var(--color-ink) 1.2px, transparent 1.6px) 0 0 / 9px 9px;
 

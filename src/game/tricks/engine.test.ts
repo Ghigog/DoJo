@@ -56,7 +56,7 @@ describe('trick engine', () => {
     expect(r.names()).toContain('blenda');
   });
 
-  it('scores The Blend: Raida! plus a high Swop!, and lands the line', () => {
+  it('scores Kickflip!: Raida! plus a Swop!, and lands the line', () => {
     const r = rig();
     r.run(4);
     // B comes in on the beat grid with its lows and highs down, crossfader still on A's side but cracked open.
@@ -69,7 +69,7 @@ describe('trick engine', () => {
     r.state.B.eq.low = 0;
     r.run(8, (p) => (r.state.crossfader = 0.2 + 0.8 * p)); // and on to B
     r.run(4);
-    expect(r.names()).toEqual(expect.arrayContaining(['raida', 'swop:high', 'combo:the-blend']));
+    expect(r.names()).toEqual(expect.arrayContaining(['raida', 'swop:high', 'combo:kickflip']));
     const land = r.events.find((e) => e.type === 'land');
     expect(land?.type).toBe('land');
     if (land?.type === 'land') expect(land.total).toBeGreaterThan(0);
@@ -378,4 +378,114 @@ describe('trick engine', () => {
     r.run(1);
     expect(r.names()).not.toContain('marsta');
   });
+
+  describe('stars', () => {
+    const starsOf = (r: ReturnType<typeof rig>, key: string) => {
+      let stars: number | undefined;
+      for (const e of r.events) if (e.type === 'trick') for (const x of e.entries) if (x.key === key) stars = x.stars;
+      return stars;
+    };
+    /** Drops B from its cue when A reaches `at` seconds (beat = at × 2). */
+    function dropAt(at: number, lowsUp = false) {
+      const r = rig();
+      r.run(at - 0.02);
+      r.state.crossfader = 0;
+      if (!lowsUp) r.state.A.eq.low = -1;
+      r.state.B = deck({ playing: false, position: 0, cue: 0 });
+      r.run(0.02);
+      r.state.B.playing = true;
+      r.engine.note({ t: r.now(), deck: 'B', type: 'play' });
+      return r;
+    }
+
+    it('rates Drop! by where it lands: a beat, a bar, a new 8-bar section', () => {
+      const beat = dropAt(1.5); // beat 3
+      beat.run(1);
+      expect(starsOf(beat, 'drop')).toBe(1);
+      const bar = dropAt(2); // beat 4: a bar starts
+      bar.run(1);
+      expect(starsOf(bar, 'drop')).toBe(2);
+      const section = dropAt(16); // beat 32: a new 8-bar section
+      section.run(1);
+      expect(starsOf(section, 'drop')).toBe(3);
+      // Peng! is that ★★★'s own rule, so it doesn't add on top.
+      const drop = section.events.find((e) => e.type === 'trick' && e.entries[0].key === 'drop');
+      expect(drop?.type === 'trick' && drop.entries[0].mods).not.toContain('peng');
+    });
+
+    it('turns a ★★★ Drop! with both basses up for a bar into a Dabbul Drop!, in its place', () => {
+      const r = dropAt(16, true);
+      r.run(3);
+      expect(r.names()).toEqual(expect.arrayContaining(['drop', 'dabbul']));
+      const dabbul = r.events.find((e) => e.type === 'trick' && e.entries[0].key === 'dabbul');
+      expect(dabbul).toMatchObject({ replaced: ['drop'] });
+      expect(dabbul?.type === 'trick' && dabbul.line.map((e) => e.key)).not.toContain('drop');
+      expect(dabbul?.type === 'trick' && dabbul.entries[0].stars).toBeUndefined();
+    });
+
+    it('rates Blenda! up as it goes: a bar together, a bass down, a bass down for 3 bars', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position });
+      r.state.crossfader = 0;
+      r.run(2.2);
+      expect(starsOf(r, 'blenda')).toBe(1);
+      r.state.A.eq.low = -1;
+      r.run(2.2);
+      expect(starsOf(r, 'blenda')).toBe(2);
+      r.run(4);
+      expect(starsOf(r, 'blenda')).toBe(3);
+      expect(r.events.filter((e) => e.type === 'trick' && e.upgrade)).toHaveLength(2);
+    });
+
+    /** Fades A out and B in with the crossfader over `beats`; B `fast` (a fraction) faster than A. */
+    function fade(beats: number, fast = 0) {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position, tempo: fast * 100, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = -0.9;
+      r.run(beats / 2, (p) => (r.state.crossfader = -0.9 + 1.9 * p));
+      r.run(3);
+      return r;
+    }
+
+    it('rates Raida!: unmatched, matched, matched over 2 bars', () => {
+      const loose = fade(5, 0.03);
+      expect(loose.events.some((e) => e.type === 'bail')).toBe(false);
+      expect(starsOf(loose, 'raida')).toBe(1);
+      expect(starsOf(fade(5), 'raida')).toBe(2);
+      expect(starsOf(fade(10), 'raida')).toBe(3);
+    });
+
+    it('still bails an unmatched mix that stops fading', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position, tempo: 3 });
+      r.state.crossfader = 0;
+      r.run(4);
+      expect(r.events.find((e) => e.type === 'bail')).toMatchObject({ id: 'minging' });
+    });
+
+    it('rates Kat! by how fast and how tight the cut is', () => {
+      const cut = (took: number) => {
+        const r = rig();
+        r.run(2);
+        r.state.B = deck({ playing: true, position: 0.0 });
+        r.state.crossfader = -0.95;
+        r.run(1.5);
+        // Samples come every STEP: shift A's grid half a step so its beat 8 falls mid-frame, and start the cut so it
+        // crosses the middle right there.
+        r.state.A.position += STEP / 2;
+        const frames = Math.round(took / STEP);
+        r.run(4 - STEP / 2 - r.now() - (frames / 2) * STEP);
+        r.run(frames * STEP - 1e-9, (p) => (r.state.crossfader = -0.95 + 1.95 * p));
+        r.state.crossfader = 1;
+        r.run(3);
+        return starsOf(r, 'kat');
+      };
+      expect(cut(4 * STEP)).toBe(1);
+      expect(cut(STEP)).toBe(3);
+    });
+  });
 });
+

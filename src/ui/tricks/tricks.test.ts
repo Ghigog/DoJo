@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addTrick, tierFor } from '../../game/tricks/scoring';
+import { addTrick, restar, tierFor } from '../../game/tricks/scoring';
 import { createTricks, LAND_MS, MAX_POPS, MOOD_MS } from './tricks';
 import { ICON_IDS, trickIcon } from './icons';
 
@@ -37,12 +37,36 @@ describe('trick HUD', () => {
     const second = addTrick(first, 'raida', undefined, []);
     t.handle({ type: 'trick', entries: second, line: [...first, ...second], pending: 0 });
     const pops = [...t.pops.querySelectorAll('.dojo-trick-pop')].map((p) => p.textContent);
-    expect(pops[0]).toBe('HighsSwop!+600Peng! +50%');
-    expect(pops).toContain('Named comboThe Blend+400');
-    const blend = [...t.pops.querySelectorAll<HTMLElement>('.dojo-trick-pop')].find((p) => p.textContent!.includes('The Blend'))!;
-    expect(blend.querySelectorAll('img.dojo-trick-icon').length).toBe(2); // skateboard and cymbals
-    expect(blend.style.getPropertyValue('--stripe')).toBe('var(--color-star)');
+    // ★ by default, with the coach's tip for the next star.
+    expect(pops[0]).toBe('HighsSwop!★☆☆+600Peng! +50%Land the swap on a beat for ★★.');
+    expect(pops).toContain('Named comboKickflip!+400');
+    expect(t.pops.querySelectorAll(':scope > .dojo-sparkles')).toHaveLength(1);
+    const flip = [...t.pops.querySelectorAll<HTMLElement>('.dojo-trick-pop')].find((p) => p.textContent!.includes('Kickflip!'))!;
+    expect(flip.querySelectorAll('img.dojo-trick-icon').length).toBe(2); // skateboard and cymbals
+    // Combos are gold; Swop! is an EQ trick, green.
+    expect(flip.style.getPropertyValue('--stripe')).toBe('var(--color-group-special)');
+    expect(t.pops.querySelector<HTMLElement>('[data-key="swop:high"]')!.style.getPropertyValue('--stripe')).toBe('var(--color-group-eq)');
+    expect(t.pops.dataset.group).toBe('special');
     expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('1,250××3Combo××1HeatNot banked yet');
+  });
+
+  it('swaps a trick\'s card when it earns another star, and drops the Drop! a Dabbul Drop! replaced', () => {
+    const { t } = rig();
+    t.handle({ type: 'open' });
+    const blend = addTrick([], 'blenda', undefined, [], undefined, false, 1);
+    t.handle({ type: 'trick', entries: blend, line: blend, pending: 0 });
+    const up = restar(blend[0], 3);
+    t.handle({ type: 'trick', entries: [up], line: [up], pending: 0, upgrade: true });
+    const cards = t.pops.querySelectorAll('.dojo-trick-pop');
+    expect(cards).toHaveLength(1);
+    expect(cards[0].querySelector('.dojo-trick-stars')!.textContent).toBe('★★★');
+    expect(cards[0].querySelector('.dojo-trick-next')).toBeNull();
+    const drop = addTrick(blend, 'drop', undefined, [], undefined, false, 3);
+    t.handle({ type: 'trick', entries: drop, line: [up, ...drop], pending: 0 });
+    const dabbul = addTrick([up], 'dabbul', undefined, []);
+    t.handle({ type: 'trick', entries: dabbul, line: [up, ...dabbul], pending: 0, replaced: ['drop'] });
+    expect([...t.pops.querySelectorAll<HTMLElement>('.dojo-trick-pop')].map((c) => c.dataset.key)).toEqual(['blenda', 'dabbul']);
+    expect(t.pops.querySelector('[data-key=dabbul] .dojo-trick-stars')).toBeNull();
   });
 
   it('lays the popups over the board, not over the stage', () => {
@@ -109,10 +133,10 @@ describe('trick icons', () => {
         expect(html).toMatch(/^<img class="dojo-trick-icon" src="[^"]+\.png" alt="" aria-hidden="true"/);
       }
     }
-    // Swop! shows its band; The Blend wears Raida! and the high Swop!.
+    // Swop! shows its band; Kickflip! wears Raida! and the high Swop!.
     expect(trickIcon('swop', 'high')).not.toEqual(trickIcon('swop', 'low'));
     expect(trickIcon('swop')).toEqual(trickIcon('swop', 'low'));
-    expect(trickIcon('the-blend')).toEqual([...trickIcon('raida'), ...trickIcon('swop', 'high')]);
+    expect(trickIcon('kickflip')).toEqual([...trickIcon('raida'), ...trickIcon('swop', 'high')]);
   });
 });
 
