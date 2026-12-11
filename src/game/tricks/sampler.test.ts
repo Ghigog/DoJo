@@ -48,7 +48,7 @@ describe('trick sampler', () => {
     const s = snapshotOf(sources(), 7);
     expect(s).toMatchObject({ t: 7, crossfader: -0.5, level: 0.4 });
     expect(s.decks.A).toEqual({
-      playing: true, position: 30, cue: 1, bpm: 124, beatOffset: 0.25, tempo: 5, key: '8A',
+      playing: true, position: 30, cue: 1, bpm: 124, beatOffset: 0.25, tempo: 5, nudge: 3, key: '8A',
       volume: 0.8, eq: { low: -1, mid: 0, high: 0.2 },
     });
     expect(s.decks.B).toMatchObject({ playing: false, bpm: null, tempo: 2, volume: 1 });

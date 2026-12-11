@@ -42,6 +42,7 @@ export function snapshotOf(src: SamplerSources, t: number): Snapshot {
       bpm: d.getBpm(),
       beatOffset: d.getBeatOffset(),
       tempo,
+      nudge: p.getNudge(),
       key: d.getKey(),
       volume: ch.volume,
       eq: { ...ch.eq },

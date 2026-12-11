@@ -146,26 +146,30 @@ export function beatsToPhrase(o: DeckSnap): number | null {
 
 const pct = (x: number) => `${(Math.abs(x) * 100).toFixed(1)}%`;
 
+/** A deck as its tempo slider sets it, without a held nudge: a nudge is for the beats, not the speed. */
+const unnudged = (d: DeckSnap): DeckSnap => (d.nudge ? { ...d, tempo: d.tempo - d.nudge } : d);
+
 /** The coach's read of the tempo and phase between the decks. */
 export function matchHint(c: Ctx): string | null {
-  const gap = tempoGap(c.o, c.i);
+  const o = unnudged(c.o);
+  const i = unnudged(c.i);
+  const gap = tempoGap(o, i);
   if (gap === null) return null;
-  if (!matched(c.o, c.i)) {
-    const faster = (c.i.bpm ?? 0) * (1 + c.i.tempo / 100) > (c.o.bpm ?? 0) * (1 + c.o.tempo / 100);
-    return `Deck ${c.in} runs ${pct(gap)} ${faster ? 'fast' : 'slow'}.`;
+  if (!matched(o, i)) {
+    const faster = (i.bpm ?? 0) * (1 + i.tempo / 100) > (o.bpm ?? 0) * (1 + o.tempo / 100);
+    return `Deck ${c.in} ${pct(gap)} too ${faster ? 'fast: tempo slider left' : 'slow: tempo slider right'}.`;
   }
   return phaseHint(c);
 }
 
+/** How far deck in's kicks sit from out's, live in ms, and which nudge key closes the gap. */
 export function phaseHint(c: Ctx): string | null {
   if (!c.i.playing) return null;
   const p = signedPhase(c.o, c.i);
   if (p === null) return null;
   if (Math.abs(p) <= LOCKED) return 'Locked.';
-  const beats = Math.abs(p) >= 0.25 ? 'a long way' : 'a touch';
-  return p > 0
-    ? `${beats === 'a touch' ? 'A touch' : 'Way'} ahead: hold ,`
-    : `${beats === 'a touch' ? 'A touch' : 'Way'} behind: hold .`;
+  const ms = Math.round(Math.abs(p) * c.beat * 1000);
+  return p > 0 ? `Deck ${c.in} ${ms} ms ahead: hold ,` : `Deck ${c.in} ${ms} ms behind: hold .`;
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;

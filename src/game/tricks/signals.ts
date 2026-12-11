@@ -16,6 +16,8 @@ export interface DeckSnap {
   beatOffset: number;
   /** Tempo slider plus nudge, in percent. */
   tempo: number;
+  /** The part of `tempo` that is a held nudge (, or .), in percent; 0 or absent when no nudge is held. */
+  nudge?: number;
   key: string | null;
   volume: number;
   eq: Record<Band, number>;
