@@ -1,6 +1,8 @@
 import { BANDS, type Band, type TrickId } from './catalog';
 import type { TrickEvent } from './engine';
-import { audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, type DeckId, type Snapshot } from './signals';
+import {
+  audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
+} from './signals';
 
 /**
  * The coach calls a trick now and then during free play; land it while the call is open and it earns the
@@ -25,6 +27,9 @@ const DOWN = -0.7;
 export interface CalledTrick {
   id: TrickId;
   band?: Band;
+  /** The deck playing when the call came (the one to mix out of) and the other one, so the call can name them. */
+  out?: DeckId;
+  in?: DeckId;
 }
 
 export interface CallView {
@@ -33,6 +38,8 @@ export interface CallView {
   status: 'open' | 'landed' | null;
   /** Bars left to land it, rounded up. */
   barsLeft: number;
+  /** For a double drop: beats until the playing deck starts its next 8-bar section, else null. */
+  sectionIn: number | null;
   points?: number;
 }
 
@@ -102,11 +109,13 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   let last: Snapshot | null = null;
   const heardSince: Record<DeckId, number | null> = { A: null, B: null };
   let shown = '';
+  let sectionIn: number | null = null;
 
   const view = (): CallView => ({
     call: status ? call : null,
     status,
     barsLeft: Math.max(0, Math.ceil(WINDOW_BARS - callBars)),
+    sectionIn: status === 'open' ? sectionIn : null,
     ...(status === 'landed' ? { points } : {}),
   });
   function emit() {
@@ -174,6 +183,11 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     const bars = dt / (4 * beat);
 
     if (status === 'open') {
+      sectionIn = null;
+      const ref = call?.id === 'dabbul' && call.out ? beatAt(s.decks[call.out]) : null;
+      if (ref !== null && ref !== undefined && s.decks[call!.out!].playing) {
+        sectionIn = Math.ceil(PHRASE_BEATS - (((ref % PHRASE_BEATS) + PHRASE_BEATS) % PHRASE_BEATS));
+      }
       callBars += bars;
       if (callBars >= WINDOW_BARS) end();
       return emit();
@@ -187,7 +201,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     if (beats === null || before === null || Math.floor(beats / 4) === Math.floor(before / 4) || beats < before) return emit();
     const list = candidates(s, side!, lineOpen ? inLine : new Set());
     if (!list.length) return emit();
-    call = pick(list);
+    call = { ...pick(list), out: side!.out, in: side!.in };
     recent = [call.id, ...recent].slice(0, 2);
     status = 'open';
     callBars = 0;

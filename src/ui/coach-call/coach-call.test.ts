@@ -1,28 +1,45 @@
 import { describe, expect, it, vi } from 'vitest';
-import { barsText, callText, createCoachCall } from './coach-call';
+import { barsText, callWords, createCoachCall, sectionText } from './coach-call';
+import { TRICKS, type TrickId } from '../../game/tricks/catalog';
 
 describe('coach call bubble', () => {
   it('shows the called trick, its bars left and the boost, and hides with no call', () => {
     const onDismiss = vi.fn();
     const call = createCoachCall({ onDismiss });
     expect(call.el.hidden).toBe(true);
-    call.render({ call: { id: 'swop', band: 'low' }, status: 'open', barsLeft: 12 });
+    call.render({ call: { id: 'swop', band: 'low', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: null });
     expect(call.el.hidden).toBe(false);
-    expect(call.el.textContent).toContain('Swop! Lows');
+    expect(call.el.textContent).toContain('Swap the bass');
+    expect(call.el.textContent).toContain("deck A's Low knob down");
+    expect(call.el.textContent).toContain('Swop!');
     expect(call.el.textContent).toContain('12 bars left');
     expect(call.el.textContent).toContain('×1.5');
     expect(call.el.querySelector('img')).not.toBeNull();
     call.el.querySelector<HTMLButtonElement>('.is-close')!.click();
     expect(onDismiss).toHaveBeenCalled();
-    call.render({ call: { id: 'swop', band: 'low' }, status: 'landed', barsLeft: 5, points: 600 });
+    call.render({ call: { id: 'swop', band: 'low' }, status: 'landed', barsLeft: 5, sectionIn: null, points: 600 });
     expect(call.el.textContent).toContain('Called it!');
     expect(call.el.textContent).toContain('+600');
-    call.render({ call: null, status: null, barsLeft: 16 });
+    call.render({ call: null, status: null, barsLeft: 16, sectionIn: null });
     expect(call.el.hidden).toBe(true);
   });
 
-  it('words the call', () => {
-    expect(callText('wosha', 'high')).toContain('highs');
+  it('words every call with a goal and a step that names the decks, without slang', () => {
+    for (const id of Object.keys(TRICKS) as TrickId[]) {
+      const w = callWords({ id, band: TRICKS[id].banded ? 'mid' : undefined, out: 'B', in: 'A' });
+      expect(w.head.length).toBeLessThanOrEqual(28);
+      expect(`${w.head} ${w.how}`).toMatch(/deck [AB]|both decks/i);
+      expect(w.how).not.toMatch(/phrase/i);
+    }
+    expect(callWords({ id: 'wosha', band: 'high', out: 'A', in: 'B' }).head).toBe("Fade out deck A's highs");
     expect(barsText(1)).toBe('1 bar left');
+    expect(sectionText(11)).toBe('New section in 3 bars');
+    expect(sectionText(3)).toBe('Go in 3');
+  });
+
+  it('counts the double drop in to the next section', () => {
+    const call = createCoachCall({ onDismiss: () => {} });
+    call.render({ call: { id: 'dabbul', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: 6 });
+    expect(call.el.textContent).toContain('New section in 2 bars');
   });
 });
