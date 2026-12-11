@@ -286,6 +286,8 @@ export function createApp(root: HTMLElement): void {
     crates[side === 'A' ? 'B' : 'A'].close();
     crates[side].toggle(decks[side].el.querySelector<HTMLElement>('.dojo-deck-pick') ?? undefined);
   };
+  /** Audio clock to speakers: decks draw, and the trick engine judges, where the music is heard. */
+  const heardLatency = () => (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
   const deckA = createDeck({
     id: 'A',
     player: players.A,
@@ -294,6 +296,7 @@ export function createApp(root: HTMLElement): void {
     fx: fx.A,
     onSync: () => note({ t: clock(), deck: 'A', type: 'sync' }),
     onTempo: () => note({ t: clock(), deck: 'A', type: 'tempo' }),
+    latency: heardLatency,
   });
   const deckB = createDeck({
     id: 'B',
@@ -303,6 +306,7 @@ export function createApp(root: HTMLElement): void {
     fx: fx.B,
     onSync: () => note({ t: clock(), deck: 'B', type: 'sync' }),
     onTempo: () => note({ t: clock(), deck: 'B', type: 'tempo' }),
+    latency: heardLatency,
   });
   decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
@@ -316,7 +320,7 @@ export function createApp(root: HTMLElement): void {
         caller.sample(snap);
       },
     },
-    { players: sampled, decks, mixer, latency: () => (ctx.baseLatency || 0) + (ctx.outputLatency || 0) },
+    { players: sampled, decks, mixer, latency: heardLatency },
     clock,
   );
 

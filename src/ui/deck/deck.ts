@@ -37,6 +37,12 @@ export interface DeckOptions {
   analyseKey?: (buffer: AudioBuffer) => Promise<string | null>;
   /** When set, the FX pad (XY pad, effect buttons, Wet, Bypass) sits under the tempo slider. */
   fx?: DeckFx;
+  /**
+   * Seconds from the audio clock to the speakers. While playing, the waveform and the record show the track
+   * this much behind, where it's heard, so the playhead crosses a beat line as the beat sounds (the trick
+   * engine judges cuts at the heard position too).
+   */
+  latency?: () => number;
 }
 
 /** What a deck needs to know about the other deck to sync to it. */
@@ -116,6 +122,7 @@ export function createDeck({
   analyse = analyseBeat,
   analyseKey = defaultAnalyseKey,
   fx,
+  latency,
 }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
@@ -593,7 +600,9 @@ export function createDeck({
   }
 
   function sync() {
-    const position = player.getPosition();
+    const made = player.getPosition();
+    const behind = player.state === 'playing' && !disc.el.classList.contains('is-dragging') ? (latency?.() ?? 0) * (1 + tempoPercent / 100) : 0;
+    const position = Math.max(0, made - behind);
     waveform.setProgress(position);
     waveform.setCue(player.getCuePoint());
     elapsed.textContent = formatTime(position);

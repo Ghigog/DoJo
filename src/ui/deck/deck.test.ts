@@ -716,3 +716,16 @@ describe("quantized cue", () => {
     expect(player.setCue).toHaveBeenLastCalledWith(undefined);
   });
 });
+
+describe("heard playhead", () => {
+  it("draws a playing deck where it's heard, the output latency behind, and a paused one where it sits", () => {
+    const { player, set } = fakePlayer();
+    Object.assign(player, { getPosition: () => 5 });
+    const deck = createDeck({ id: "A", player, latency: () => 0.8, analyseKey: async () => null });
+    const wave = deck.el.querySelector<HTMLElement>(".waveform")!;
+    set("ready");
+    expect(wave.getAttribute("aria-valuenow")).toBe("5");
+    set("playing");
+    expect(wave.getAttribute("aria-valuenow")).toBe("4");
+  });
+});
