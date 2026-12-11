@@ -31,9 +31,9 @@ const land = () => {
   tricks.handle({ type: 'land', line, total, heatGain, heat, tier: tierFor(heat), score });
   line = [];
 };
-const trick = (id: TrickId, band?: 'low' | 'mid' | 'high') => {
+const trick = (id: TrickId, band?: 'low' | 'mid' | 'high', called = false) => {
   if (!line.length) tricks.handle({ type: 'open' });
-  const entries = addTrick(line, id, band, id === 'swop' ? ['peng'] : []);
+  const entries = addTrick(line, id, band, id === 'swop' ? ['peng'] : [], new Set(), called);
   line = [...line, ...entries];
   tricks.handle({ type: 'trick', entries, line, pending: 0 });
 };
@@ -49,6 +49,7 @@ const add = (label: string, onPress: () => void) => buttons.append(createButton(
 for (const id of Object.keys(TRICKS) as TrickId[]) add(TRICKS[id].name, () => trick(id, TRICKS[id].banded ? 'high' : undefined));
 add('Swop! Lows', () => trick('swop', 'low'));
 add('Swop! Mids', () => trick('swop', 'mid'));
+add('Called Kat!', () => trick('kat', undefined, true));
 add('Land line', land);
 for (const id of Object.keys(BAILS) as BailId[]) add(BAILS[id].name, () => bail(id));
 

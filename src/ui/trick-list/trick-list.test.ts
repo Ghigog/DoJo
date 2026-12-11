@@ -32,7 +32,8 @@ describe('createTrickList', () => {
     const list = mount();
     expect(names(panel(list, 'tricks'))).toEqual(Object.values(TRICKS).map((t) => t.name));
     expect(names(panel(list, 'combos'))).toEqual(COMBOS.map((c) => c.name));
-    expect(names(panel(list, 'heat'))).toEqual(Object.values(MODS).map((m) => m.name));
+    // The modifiers, then the coach's call.
+    expect(names(panel(list, 'heat'))).toEqual([...Object.values(MODS).map((m) => m.name), 'Called!']);
     expect(names(panel(list, 'nasties'))).toEqual(Object.values(BAILS).map((b) => b.name));
     for (const tab of ['tricks', 'combos', 'nasties']) {
       for (const row of panel(list, tab).querySelectorAll('.dojo-trick-list-row')) {

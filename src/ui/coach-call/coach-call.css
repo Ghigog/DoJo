@@ -1,0 +1,28 @@
+/* The coach's call: the lesson bubble's look and place (it inherits .dojo-tutorial), smaller and yellow-edged
+   so it reads as an aside, not a lesson. */
+.dojo-coach-call {
+  width: min(320px, calc(50vw - 420px));
+  box-shadow: 5px 5px 0 var(--color-tool-volume);
+}
+.dojo-coach-call[data-status='landed'] { box-shadow: 5px 5px 0 var(--color-good); }
+.dojo-coach-call .dojo-tutorial-text { font-size: var(--text-2); }
+.dojo-coach-call-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dojo-coach-call-bars,
+.dojo-coach-call-boost {
+  padding: 2px var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  font: 700 var(--text-1) / 1.2 var(--font-mono);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-coach-call-bars { background: var(--color-ink); color: var(--color-on-ink); }
+.dojo-coach-call-bars[data-final='true'] { background: var(--color-bad); }
+.dojo-coach-call-bars[hidden] { display: none; }
+.dojo-coach-call-boost { background: var(--color-tool-volume); color: var(--color-ink); }
+
+@media (max-width: 1279px) {
+  .dojo-coach-call { width: min(320px, 36vw); }
+}
+@media (max-width: 759px) {
+  .dojo-coach-call { width: min(360px, 94vw); }
+}

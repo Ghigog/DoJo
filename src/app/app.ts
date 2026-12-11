@@ -31,6 +31,8 @@ import { unlockOnFirstGesture } from './unlock';
 import { createTrickEngine } from '../game/tricks/engine';
 import { startSampler, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
+import { createTrickCaller } from '../game/tricks/caller';
+import { createCoachCall } from '../ui/coach-call/coach-call';
 import { createTrickList } from '../ui/trick-list/trick-list';
 import { createTutor } from '../game/tutorial/tutor';
 import { createTutorial } from '../ui/tutorial/tutorial';
@@ -112,9 +114,19 @@ export function createApp(root: HTMLElement): void {
       }
     })(),
   });
+  // Free play: now and then the coach calls a trick; landing it in time boosts it. Quiet while a lesson runs.
+  const coachCall = createCoachCall({ onDismiss: () => caller.dismiss() });
+  const caller = createTrickCaller({
+    onChange: (view) => {
+      engine.setCall(view.status === 'open' ? view.call : null);
+      coachCall.render(view);
+      if (view.status === 'landed') coach?.setMood('cheer');
+    },
+  });
   const engine = createTrickEngine((e) => {
     tricks.handle(e);
     tutor.trick(e);
+    caller.trick(e);
   });
   const note: typeof engine.note = (e) => {
     engine.note(e);
@@ -299,6 +311,8 @@ export function createApp(root: HTMLElement): void {
       sample: (snap) => {
         engine.sample(snap);
         tutor.sample(snap);
+        caller.setPaused(tutor.isOn());
+        caller.sample(snap);
       },
     },
     { players: sampled, decks, mixer, latency: () => (ctx.baseLatency || 0) + (ctx.outputLatency || 0) },
@@ -623,7 +637,7 @@ export function createApp(root: HTMLElement): void {
   });
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';
-  coachSlot.append(coach.el, tutorial.bubble);
+  coachSlot.append(coach.el, tutorial.bubble, coachCall.el);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
   tools.append(tutorial.button, allKeys, hintsButton.el, sounds.el);

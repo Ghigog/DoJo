@@ -12,7 +12,16 @@ export interface LineEntry {
   mods: ModId[];
   /** 1 for the first time in a line, then 0.5, then 0.25. */
   repeat: number;
+  /** The coach called this trick and it landed in time: its points carry the CALL_MULT boost. */
+  called?: boolean;
 }
+
+/**
+ * A trick the coach called, landed while the call is open: its own points ×1.5 (stacking with combo and heat),
+ * and +10 heat when its line banks. Kept here so the boost is one number to change.
+ */
+export const CALL_MULT = 1.5;
+export const CALL_HEAT = 10;
 
 export interface Tier {
   name: 'Cold' | 'Warm' | 'Hot' | 'On fire';
@@ -50,6 +59,7 @@ export function entryLabel(e: Pick<LineEntry, 'name' | 'band'>): string {
  */
 export function addTrick(
   line: readonly LineEntry[], id: TrickId, band: Band | undefined, mods: ModId[], blocked: ReadonlySet<ComboId> = new Set(),
+  called = false,
 ): LineEntry[] {
   const def = TRICKS[id];
   const key = trickKey(id, def.banded ? band : undefined);
@@ -62,9 +72,10 @@ export function addTrick(
     id,
     ...(def.banded && band ? { band } : {}),
     name: def.name,
-    points: Math.round(def.points * repeat * (1 + bonus)),
+    points: Math.round(def.points * repeat * (1 + bonus) * (called ? CALL_MULT : 1)),
     mods,
     repeat,
+    ...(called ? { called: true } : {}),
   };
   const out = [trick];
   const keys = new Set([...line, trick].map((e) => e.key));
@@ -92,7 +103,7 @@ export interface Landing {
 
 /**
  * Banks a clean line: +10 heat per different entry, +5 per modifier, +10 more when it holds
- * something none of the last three lines did.
+ * something none of the last three lines did, and CALL_HEAT for a called trick landed in it.
  */
 export function landLine(line: readonly LineEntry[], heat: number, recent: readonly (readonly string[])[]): Landing {
   const total = lineTotal(line, heat);
@@ -100,7 +111,8 @@ export function landLine(line: readonly LineEntry[], heat: number, recent: reado
   const seen = new Set(recent.slice(0, 3).flat());
   const fresh = keys.some((k) => !seen.has(k));
   const mods = line.reduce((n, e) => n + e.mods.length, 0);
-  const heatGain = line.length ? 10 * keys.length + 5 * mods + (fresh ? 10 : 0) : 0;
+  const called = line.filter((e) => e.called).length;
+  const heatGain = line.length ? 10 * keys.length + 5 * mods + (fresh ? 10 : 0) + CALL_HEAT * called : 0;
   return { total, heatGain, heat: Math.min(MAX_HEAT, heat + heatGain) };
 }
 

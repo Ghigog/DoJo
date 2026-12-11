@@ -134,6 +134,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let lastLineEnd: number | null = null;
   let cooledBars = 0;
   let last: Snapshot | null = null;
+  /** The trick the coach has called (see `caller.ts`): the first one landed while it's set earns the boost. */
+  let call: { id: TrickId; band?: Band } | null = null;
 
   const beatOf = (s: Snapshot, id: DeckId) => beatSeconds(s.decks[id]) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
 
@@ -158,7 +160,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
 
   function award(s: Snapshot, id: TrickId, band?: Band, mods?: ModId[]) {
     if (!line) return;
-    const entries = addTrick(line.entries, id, band, mods ?? modsFor(s, id, line.out), line.blocked);
+    const called = call !== null && call.id === id && (!call.band || call.band === band);
+    if (called) call = null;
+    const entries = addTrick(line.entries, id, band, mods ?? modsFor(s, id, line.out), line.blocked, called);
     line.entries.push(...entries);
     onEvent({ type: 'trick', entries, line: [...line.entries], pending: lineTotal(line.entries, heat) });
   }
@@ -567,6 +571,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   return {
     sample,
     note,
+    /** The coach called a trick (or the call ended: null). */
+    setCall: (c: { id: TrickId; band?: Band } | null) => {
+      call = c;
+    },
     getState: (): TrickState => ({ heat, tier: tierFor(heat), score, lines, line: line ? [...line.entries] : [] }),
   };
 }

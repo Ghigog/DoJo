@@ -1,6 +1,6 @@
 import { BAND_LABEL, BAILS, MODS, type TrickId } from '../../game/tricks/catalog';
 import type { TrickEvent } from '../../game/tricks/engine';
-import { BAIL_HEAT, comboOf, MAX_HEAT, sumOf, tierFor, type LineEntry, type Tier } from '../../game/tricks/scoring';
+import { BAIL_HEAT, CALL_MULT, comboOf, MAX_HEAT, sumOf, tierFor, type LineEntry, type Tier } from '../../game/tricks/scoring';
 import { trickIcon } from './icons';
 import './tricks.css';
 
@@ -173,11 +173,14 @@ export function createTricks(options: TricksOptions = {}) {
     ptsRow.append(el('span', 'dojo-trick-pts', `+${fmt(e.points)}`));
     if (REPEAT_NOTE[e.repeat]) ptsRow.append(el('span', 'dojo-trick-note', REPEAT_NOTE[e.repeat]));
     body.append(el('div', 'dojo-trick-kind', kind), el('div', 'dojo-trick-name', e.name), ptsRow);
-    if (e.mods.length) {
+    if (e.mods.length || e.called) {
       const tags = el('div', 'dojo-trick-mods');
+      // The coach's call: shown first, since it's the biggest boost on the card.
+      if (e.called) tags.append(el('span', 'dojo-trick-mod is-called', `Called ${multText(CALL_MULT)}`));
       for (const m of e.mods) tags.append(el('span', 'dojo-trick-mod', `${MODS[m].name} +${MODS[m].bonus * 100}%`));
       body.append(tags);
     }
+    if (e.called) card.dataset.called = 'true';
     card.append(el('div', 'dojo-trick-stripe'), icons, body);
     stack.append(card);
     while (stack.children.length > MAX_POPS) stack.firstElementChild?.remove();
