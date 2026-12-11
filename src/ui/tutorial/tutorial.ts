@@ -30,7 +30,7 @@ export interface TutorialOptions {
   onStop: () => void;
   onSkip: () => void;
   onRestart: () => void;
-  /** OK on the coach's card (intro, praise, result or a failed try). */
+  /** OK on the coach's card in the bubble (intro, result or a failed try). */
   onDismiss: () => void;
   /** Starts the lesson again with both tracks back at the top and every control back where it started. */
   onReset: () => void;
@@ -191,47 +191,39 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   foot.append(stars, footActions);
   bubble.append(head, text, timing, hint, foot);
 
-  // Anything the coach needs read: a modal card with a sticker (the nasty on a fail, else the lesson's trick),
-  // the message and an OK. Nothing moves on until it's pressed.
-  const cardEl = el('div', 'dojo-tutorial-modal');
-  cardEl.hidden = true;
-  const cardBox = el('section', 'dojo-tutorial-card-box');
-  cardBox.setAttribute('role', 'alertdialog');
-  cardBox.setAttribute('aria-modal', 'true');
-  cardBox.setAttribute('aria-labelledby', 'dojo-tutorial-card-title');
-  cardBox.setAttribute('aria-describedby', 'dojo-tutorial-card-text');
+  // Anything the coach needs read while nothing is mixing (a lesson's intro, its result, why a try failed) shows
+  // in the bubble itself, in place of the step, with an OK: a sticker (the nasty on a fail, else the trick), the
+  // message, and OK (or Enter). It takes no focus, so every deck key keeps working.
+  const cardBox = el('div', 'dojo-tutorial-card-box');
+  cardBox.hidden = true;
+  cardBox.setAttribute('role', 'status');
   const cardIcon = el('div', 'dojo-tutorial-card-icon');
-  const cardTitle = el('h2', 'dojo-tutorial-card-title');
-  cardTitle.id = 'dojo-tutorial-card-title';
+  const cardTitle = el('h3', 'dojo-tutorial-card-title');
   const cardTerm = el('div', 'dojo-tutorial-card-term');
   const cardText = el('p', 'dojo-tutorial-card-text');
-  cardText.id = 'dojo-tutorial-card-text';
   const cardNote = el('p', 'dojo-tutorial-card-note', 'Both tracks start again from the top.');
   const ok = el('button', 'dojo-tutorial-card-ok', 'OK');
   ok.type = 'button';
+  ok.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   ok.addEventListener('click', () => onDismiss());
-  cardEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onDismiss();
-    }
-  });
   cardBox.append(cardIcon, cardTitle, cardTerm, cardText, cardNote, ok);
-  cardEl.append(cardBox);
+  head.after(cardBox);
   let cardKey = '';
-  let returnTo: HTMLElement | null = null;
+  document.addEventListener('keydown', (e) => {
+    if (cardBox.hidden || bubble.hidden || e.key !== 'Enter' || e.defaultPrevented) return;
+    const t = e.target as HTMLElement | null;
+    if (t && t !== ok && t.closest('input, textarea, select, button, [contenteditable]')) return;
+    e.preventDefault();
+    onDismiss();
+  });
 
   function renderCard(f: TutorView['card'], trick: TutorView['trick'] | TutorView['combo']) {
     const key = f ? JSON.stringify([f, trick]) : '';
     if (key === cardKey) return;
-    const wasOpen = cardKey !== '';
     cardKey = key;
-    cardEl.hidden = !f;
-    if (!f) {
-      if (wasOpen && cardEl.contains(document.activeElement)) returnTo?.focus();
-      returnTo = null;
-      return;
-    }
+    cardBox.hidden = !f;
+    bubble.toggleAttribute('data-card', !!f);
+    if (!f) return;
     const own = f.trick ?? trick;
     const band = TUTORIAL.find((l) => l.trick === own)?.band;
     const sticker = f.kind === 'fail' ? f.nasty ?? 'naff' : f.combo ?? own;
@@ -242,8 +234,6 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     cardTitle.textContent = f.title;
     cardTerm.textContent = f.term;
     cardText.textContent = f.text;
-    if (!wasOpen) returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    ok.focus({ preventScroll: true });
   }
 
   let lastIcon = '';
@@ -310,7 +300,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     );
   }
 
-  return { button, bubble, card: cardEl, picker, render, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
+  return { button, bubble, card: cardBox, picker, render, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
 }
 
 export type Tutorial = ReturnType<typeof createTutorial>;

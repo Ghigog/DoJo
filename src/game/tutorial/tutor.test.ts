@@ -132,12 +132,11 @@ describe('tutor lesson', () => {
     r.state.B.position = r.state.A.position;
     r.ok.on = false;
     r.until((v) => v.tone === 'praise');
-    expect(r.view().card).toMatchObject({ kind: 'praise', title: 'Nice!', text: 'Locked.' });
-    // The praise stays until OK, then the next instruction.
-    r.run(10);
-    expect(r.view().card?.kind).toBe('praise');
-    r.tutor.dismiss();
-    expect(r.view().text).toMatch(/Kill deck B's Low/);
+    // Praise is said, not carded: no OK, and after a bar of music the next step comes on its own.
+    expect(r.view().card).toBeNull();
+    expect(r.view().text).toBe('Locked.');
+    r.until((v) => /Kill deck B's Low/.test(v.text), 3);
+    expect(r.view().card).toBeNull();
     r.ok.on = true;
 
     r.state.B.eq.low = -1;
@@ -366,7 +365,24 @@ describe('tutor going back a step', () => {
     expect(r.view().tone).toBe('say');
   });
 
-  it('takes the praise card away when a step comes undone under it', () => {
+  it('says praise in front of the next step once the mix is live, with no pause', () => {
+    const r = rig(['swop:low']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.until((v) => /Play deck B/.test(v.text));
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position;
+    r.until((v) => /Kill deck B's Low/.test(v.text));
+    r.state.B.eq.low = -1;
+    r.until((v) => /Bring deck B in/.test(v.text));
+    r.state.B.volume = 1;
+    r.until((v) => /swap the Low from deck A/.test(v.text));
+    // Straight on, with the praise in front of it.
+    expect(r.view().text).toMatch(/^Both in\. On the count, swap the Low/);
+    expect(r.view().card).toBeNull();
+  });
+
+  it('goes back when a step comes undone while the music breathes', () => {
     const r = rig(['swop:low']);
     r.tutor.start();
     r.state.B.volume = 0;
@@ -376,7 +392,7 @@ describe('tutor going back a step', () => {
     r.state.B.position = r.state.A.position + 0.15;
     r.until((v) => /till the kicks lock/.test(v.text));
     r.state.B.position = r.state.A.position;
-    r.until((v) => v.card?.kind === 'praise');
+    r.until((v) => v.tone === 'praise');
     r.state.B.playing = false;
     r.run(0.1);
     expect(r.view().card).toBeNull();

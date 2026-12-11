@@ -37,15 +37,14 @@ for (const v of views) {
   root.append(slot);
 }
 
-// The coach's card, over everything: OK steps through a fail, an intro, praise and a result.
+// The coach's card, in a second bubble: OK steps through a fail, an intro and a result.
 const cards: TutorView['card'][] = [
   { kind: 'fail', nasty: 'rank', title: 'Rank!', term: 'Mud', text: 'Two bass lines at once. Swop them.' },
   { kind: 'intro', title: 'Swop! (Lows)', term: 'Lesson 3 of 11', text: 'The bass swap. Hand the bass line from one track to the other in one move.' },
-  { kind: 'praise', title: 'Nice!', term: 'Swop! (Lows)', text: 'Locked in. Have a listen.' },
   { kind: 'result', title: '★★☆', term: 'Swop! (Lows) landed', text: 'First try.' },
 ];
 let shown = 0;
 const showCard = () => failing.render({ ...base, card: cards[shown % cards.length] });
 const failing = createTutorial({ onPick() {}, getProgress: () => [], onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss: () => { shown += 1; showCard(); } });
 showCard();
-document.body.append(failing.card);
+document.body.append(failing.bubble);
