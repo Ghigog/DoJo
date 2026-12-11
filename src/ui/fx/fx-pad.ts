@@ -48,6 +48,8 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   /** Bypass as the DJ set it. A throw (holding the pad or an FX key) plays the effect through it. */
   let bypassed = false;
   let throws = 0;
+  /** The effect picked last, kept when it is turned off: a hold plays it (or the first one). */
+  let lastEffect: EffectId | null = null;
   const applyBypass = () => fx.setBypass(bypassed && throws === 0);
   el.setAttribute('aria-label', `Deck ${deck} effects`);
 
@@ -208,6 +210,7 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   }
 
   function select(id: EffectId | null) {
+    if (id) lastEffect = id;
     fx.select(id);
     render();
   }
@@ -290,12 +293,15 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     setBypass,
     moveTo,
     /**
-     * Holds the FX key: shows the floating grid with the puck under the pointer and plays the
-     * effect (through Bypass) until `release`.
+     * Holds the FX key (or the phone's FX button): shows the floating grid with the puck under the
+     * pointer and plays the effect (through Bypass) until `release`. With no effect on, it plays
+     * the one used last, or the first (Filter) if none has been picked yet.
      */
     hold(pointer: { x: number; y: number }) {
       if (floatAt) return;
       if (!floatEl.isConnected) document.body.append(floatEl);
+      // Nothing on: the hold plays the effect used last, or the first one.
+      if (!fx.getState().effect) select(lastEffect ?? EFFECTS[0].id);
       const s = fx.getState();
       floatAt = floatPlacement(pointer, s, { width: window.innerWidth, height: window.innerHeight });
       floatEl.style.left = `${floatAt.left}px`;

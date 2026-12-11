@@ -145,6 +145,9 @@
   opacity: 0.4;
 }
 /* Loaded: the zone shrinks to a 'Change track' button at the bottom of the card. */
+/* The phones' FX button and the open pad's close button: phones only (see below). */
+.dojo-deck-fx,
+.dojo-deck-fx-close { display: none; }
 .dojo-deck[data-state='ready'] .dojo-deck-zone,
 .dojo-deck[data-state='playing'] .dojo-deck-zone {
   order: 1;
@@ -417,8 +420,57 @@
   .dojo-deck.has-browse .dojo-deck-header { padding-right: 0; }
   .dojo-deck-browse { padding: 0 var(--space-2) 0 var(--space-3); }
   .dojo-deck-browse-arrow { width: 24px; height: 24px; }
-  /* No room on phones for the FX pad yet. */
+  /* No room on phones for the FX pad beside the deck: the FX button opens it over the deck
+     (a tap) or throws the effect from a floating grid (press and hold). */
   .dojo-fx { display: none; }
+  .dojo-deck-fx {
+    display: inline-flex;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    font-size: var(--text-2);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .dojo-deck-fx.is-held { background: var(--color-ink); color: var(--color-on-ink); }
+  .dojo-deck[data-state='empty'] .dojo-deck-fx,
+  .dojo-deck[data-state='error'] .dojo-deck-fx { visibility: hidden; }
+  /* The open pad: a card over the deck's body, under its bar. */
+  .dojo-deck[data-fx-open] .dojo-fx {
+    position: absolute;
+    z-index: 5;
+    inset: 48px var(--space-2) var(--space-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    background: var(--color-card);
+    border: var(--line) solid var(--color-ink);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+  .dojo-deck[data-fx-open] .dojo-fx-head { padding-right: 48px; }
+  .dojo-deck[data-fx-open] .dojo-fx-body { flex: 1 1 auto; max-height: none; }
+  .dojo-deck[data-fx-open] .dojo-fx-effect-icon { display: block; }
+  .dojo-deck[data-fx-open] .dojo-fx .dojo-key { display: none; }
+  .dojo-deck[data-fx-open] .dojo-deck-fx-close {
+    position: absolute;
+    z-index: 1;
+    top: var(--space-1);
+    right: var(--space-1);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: var(--line-thin) solid var(--color-ink);
+    background: var(--color-card);
+    color: var(--color-ink);
+    font: 900 var(--text-5) / 1 var(--font-body);
+    cursor: pointer;
+  }
 }
 
 /* Short phones (12/13 mini, 16e) and landscape: tighter padding. */
@@ -435,6 +487,13 @@
   .dojo-deck-play { grid-row: 2; }
   .dojo-deck-cue { grid-row: 2; }
   .dojo-deck-jump { grid-row: 2; }
+  /* FX ends the transport row, right above Sync (deck B mirrors it). */
+  .dojo-deck-body { grid-template-columns: 48px 48px 48px minmax(0, 1fr) auto; }
+  .dojo-deck-fx { grid-column: 5; grid-row: 2; justify-self: end; }
+  .dojo-deck[data-fx-open] .dojo-fx-body { grid-template-columns: auto minmax(0, 1fr); }
+  .dojo-deck[data-fx-open] .dojo-fx-pad { width: clamp(88px, 28dvh, 136px); height: auto; align-self: start; }
+  .dojo-deck[data-fx-open] .dojo-fx-chip { display: none; }
+  .dojo-deck[data-fx-open] .dojo-fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
   .dojo-deck-sync-note {
     display: -webkit-box;
     grid-column: 4;
@@ -505,13 +564,14 @@
   .dojo-deck-actions { height: 36px; }
   .dojo-deck-actions .dojo-button { min-height: 36px; height: 36px; }
   .dojo-deck-body {
-    grid-template-columns: 44px 44px 44px minmax(0, 1fr);
+    grid-template-columns: 44px 44px 44px minmax(0, 1fr) auto;
     column-gap: var(--space-2);
     grid-template-rows: minmax(28px, 1fr) auto auto;
     padding: var(--space-1) var(--space-2);
   }
   .dojo-deck-play, .dojo-deck-cue, .dojo-deck-jump { min-width: 44px; min-height: 44px; }
-  .dojo-deck-jump { width: 44px; height: 44px; }
+  .dojo-deck-jump, .dojo-deck-fx { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .dojo-deck[data-fx-open] .dojo-fx { inset: 40px var(--space-1) var(--space-1); }
   .dojo-deck-jump-icon { width: 28px; height: 28px; }
   .dojo-deck-play { width: 44px; height: 44px; }
   .dojo-deck-play .dojo-button-icon { font-size: 24px; }
@@ -525,6 +585,19 @@
 /* Small phones in landscape (an iPhone SE): no room for the readout; the slider's bubble shows the tempo. */
 @media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
   .dojo-deck-tempo-value { display: none; }
+  /* Four squares in a ~190px deck: a little smaller and closer. */
+  .dojo-deck-body { grid-template-columns: 40px 40px 40px minmax(0, 1fr) auto; column-gap: var(--space-1); padding-inline: var(--space-2); }
+  .dojo-deck-play, .dojo-deck-cue, .dojo-deck-jump, .dojo-deck-fx { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .dojo-deck-jump-icon { width: 26px; height: 26px; }
+}
+
+/* Phones in portrait: FX starts the tempo row, under To cue; Sync drops its '→ B' to make room. */
+@media (max-width: 759px) and (orientation: portrait) {
+  .dojo-deck-fx { order: 4; grid-column: 1; }
+  .dojo-deck-tempo { grid-column: 2 / -1; }
+  .dojo-deck-sync-target { display: none; }
+  /* The open pad covers the whole deck, bar included, so the pad and buttons get its height. */
+  .dojo-deck[data-fx-open] .dojo-fx { inset: 0; box-shadow: none; }
 }
 
 /* Mirrored decks: wherever the decks stand either side of the mixer, deck B is deck A's mirror image,

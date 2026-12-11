@@ -103,4 +103,21 @@ describe('FX throws', () => {
     pad.toggleBypass();
     expect(state.bypass).toBe(false);
   });
+
+  it('a hold with no effect on plays the first one (Filter), and later the one used last', () => {
+    const { fx, state } = fakeFx();
+    const pad = createFxPad({ deck: 'A', fx });
+    pad.hold({ x: 100, y: 100 });
+    expect(state.effect).toBe('filter');
+    expect(state.bypass).toBe(false);
+    pad.release();
+    const echo = pad.el.querySelector<HTMLButtonElement>('[data-effect=echo]')!;
+    echo.click();
+    echo.click(); // turned off again
+    expect(state.effect).toBe(null);
+    pad.hold({ x: 100, y: 100 });
+    expect(state.effect).toBe('echo');
+    pad.release();
+    expect(state.bypass).toBe(true);
+  });
 });
