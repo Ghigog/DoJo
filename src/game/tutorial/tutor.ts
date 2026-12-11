@@ -1,11 +1,11 @@
-import { BAILS, MODS, type BailId, type ModId, type TrickId } from '../tricks/catalog';
+import { BAILS, GROUP_LABEL, MODS, TRICKS, type BailId, type ComboId, type Group, type ModId, type Stars, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
   audible, beatAt, beatSeconds, biggestDrop, faderGain, matched, other, phaseGap, type ControlEvent, type DeckId,
   type Snapshot,
 } from '../tricks/signals';
 import {
-  beatsToPhrase, LESSONS, lessonTitle, type Ctx, type Lesson, type Measure, type Step, type StepAct, type Wash,
+  beatsToPhrase, lessonGroup, lessonTitle, TUTORIAL, type Ctx, type Lesson, type Measure, type Step, type StepAct, type Wash,
 } from './lessons';
 
 /**
@@ -22,7 +22,7 @@ export interface LessonResult {
   tries: number;
   landed: boolean;
   mods: ModId[];
-  /** 0 to 3: landed, +1 first try, +1 with a modifier (Peng!, Mint!). */
+  /** 0 to 3: the best stars the lesson's trick landed with (a combo or a special, gold, counts 3). */
   stars: number;
 }
 
@@ -36,6 +36,8 @@ export interface TutorCard {
   nasty?: BailId;
   /** The trick the card is about, when it isn't the open lesson's: a result shows after the next lesson is up. */
   trick?: TrickId;
+  /** The combo, on a combo lesson's card. */
+  combo?: ComboId;
   /** "Rank!", the lesson's name, "Nice!" or the stars. */
   title: string;
   /** Small print under the title: "Mud", "No Swop! (Lows)", "Lesson 3 of 11". */
@@ -50,6 +52,10 @@ export interface TutorView {
   total: number;
   title: string;
   trick: TrickId | null;
+  /** A combo lesson's combo (its sticker), else null. */
+  combo: ComboId | null;
+  /** The lesson's group (Fade, EQ, Deck, Combos & specials). */
+  group: Group | null;
   text: string;
   /** Live read of what the DJ is doing ("Deck B is a touch ahead"), or what to set up first. */
   hint: string | null;
@@ -96,13 +102,15 @@ export interface TutorOptions {
 }
 
 const DEFAULT_BEAT = 0.5;
-export const STORAGE_KEY = 'dojo.tutorial.v1';
+/** v2: lessons by group, and stars are the trick's own (v1 scored landed / first try / modifier). */
+export const STORAGE_KEY = 'dojo.tutorial.v2';
 
 type Phase = 'off' | 'intro' | 'step' | 'breathe' | 'between' | 'failed' | 'done';
 
-export function starsFor(landed: boolean, tries: number, mods: readonly ModId[]): number {
+/** A lesson's stars: the best its trick landed with in the try, or 3 for a gold one (a combo or a special). */
+export function starsFor(landed: boolean, best: Stars | 'gold' | 0): number {
   if (!landed) return 0;
-  return 1 + (tries <= 1 ? 1 : 0) + (mods.length ? 1 : 0);
+  return best === 'gold' ? 3 : Math.max(1, best);
 }
 
 /** Why a lesson's start is waiting, or null once one deck plays alone and the other has a track. */
@@ -117,7 +125,7 @@ export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
 }
 
 export function createTutor({
-  onChange = () => {}, onMood = () => {}, onRetry = () => {}, onAct = () => {}, onNextLesson = () => {}, storage, lessons = LESSONS,
+  onChange = () => {}, onMood = () => {}, onRetry = () => {}, onAct = () => {}, onNextLesson = () => {}, storage, lessons = TUTORIAL,
 }: TutorOptions = {}) {
   const saved = load();
   let index = Math.min(saved.lesson, lessons.length);
@@ -125,6 +133,10 @@ export function createTutor({
   const skippedKeys = new Set<string>(Array.isArray(saved.skipped) ? saved.skipped : []);
 
   let phase: Phase = 'off';
+  /** The group being taught: the lessons run through it, then stop. Null runs every lesson. */
+  let group: Group | null = null;
+  /** The best stars the lesson's trick landed with in this try. */
+  let best: Stars | 'gold' | 0 = 0;
   let last: Snapshot | null = null;
   let lineOpen = false;
   let text = '';
@@ -198,6 +210,7 @@ export function createTutor({
   function startLesson(again: boolean) {
     card = null;
     phase = lesson() ? 'intro' : 'done';
+    if (lesson() && group && lessonGroup(lesson()!) !== group) phase = 'done';
     if (phase === 'done') {
       text = doneText();
       tone = 'done';
@@ -209,7 +222,8 @@ export function createTutor({
       tries = 0;
       text = `${lessonTitle(l)} ${l.intro}`;
       tone = 'say';
-      card = { kind: 'intro', title: lessonTitle(l), term: `Lesson ${index + 1} of ${lessons.length}`, text: l.intro };
+      const part = partOf(index);
+      card = { kind: 'intro', title: lessonTitle(l), term: `${GROUP_LABEL[lessonGroup(l)]} ${part.n} of ${part.of}`, text: l.intro };
     } else {
       text = `Let's go again: ${lessonTitle(l)}.`;
       tone = 'say';
@@ -225,6 +239,7 @@ export function createTutor({
     synced = false;
     blendBeats = 0;
     mods = [];
+    best = 0;
     lineStart = null;
     outGoneAt = null;
     bandDown = null;
@@ -251,7 +266,7 @@ export function createTutor({
 
   function finishLesson(landed: boolean, skipped = false) {
     const l = lesson()!;
-    const stars = starsFor(landed, tries, mods);
+    const stars = starsFor(landed, best);
     const prev = results[l.key];
     if (!skipped && (!prev || stars >= prev.stars)) results[l.key] = { key: l.key, tries, landed, mods: [...mods], stars };
     if (skipped && !results[l.key]) skippedKeys.add(l.key);
@@ -260,14 +275,16 @@ export function createTutor({
     save();
     if (skipped) return;
     const modNames = mods.map((m) => MODS[m].name).join(' ');
-    const firstTry = tries <= 1 ? ' First try.' : '';
     const star = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    // Short of ★★★: the coach says how to get the next star (try the lesson again from the picker).
+    const tip = best !== 'gold' && stars < 3 ? TRICKS[l.trick].next?.[stars - 1] ?? '' : '';
     phase = 'between';
     tone = 'result';
-    text = `${star} ${lessonTitle(l)} landed.${firstTry}${modNames ? ` With ${modNames}` : ''}`;
+    const said = [stars === 3 ? 'Top marks.' : '', modNames ? `With ${modNames}.` : '', tip].filter(Boolean).join(' ');
+    text = `${star} ${lessonTitle(l)} landed.${said ? ` ${said}` : ''}`;
     card = {
-      kind: 'result', trick: l.trick, title: star, term: `${lessonTitle(l)} landed`,
-      text: `${firstTry.trim() || 'Landed.'}${modNames ? ` With ${modNames}` : ''}`,
+      kind: 'result', trick: l.trick, ...(l.combo ? { combo: l.combo } : {}), title: star, term: `${lessonTitle(l)} landed`,
+      text: said || 'Landed.',
     };
   }
 
@@ -320,7 +337,8 @@ export function createTutor({
           got.add(entry.key);
           if (entry.key === l.key) {
             mods = [...new Set([...mods, ...entry.mods])];
-            onMood('cheer');
+            best = entry.stars ? (best === 'gold' ? best : Math.max(best, entry.stars) as Stars) : 'gold';
+            if (!e.upgrade) onMood('cheer');
           }
         }
         break;
@@ -482,9 +500,18 @@ export function createTutor({
     }
   }
 
+  /** Where lesson `i` sits in its group: "2 of 4". */
+  function partOf(i: number) {
+    const g = lessonGroup(lessons[i]);
+    const inGroup = lessons.map((l, k) => [l, k] as const).filter(([l]) => lessonGroup(l) === g);
+    return { n: inGroup.findIndex(([, k]) => k === i) + 1, of: inGroup.length };
+  }
+
   function doneText() {
-    const total = lessons.reduce((n, l) => n + (results[l.key]?.stars ?? 0), 0);
-    return `That's every trick. ${total} of ${lessons.length * 3} stars. The decks are all yours.`;
+    const set = group ? lessons.filter((l) => lessonGroup(l) === group) : lessons;
+    const total = set.reduce((n, l) => n + (results[l.key]?.stars ?? 0), 0);
+    if (group) return `That's the ${GROUP_LABEL[group]} lesson. ${total} of ${set.length * 3} stars. Pick another from Teach me.`;
+    return `That's every trick. ${total} of ${set.length * 3} stars. The decks are all yours.`;
   }
 
   function view(): TutorView {
@@ -510,8 +537,10 @@ export function createTutor({
       on: phase !== 'off',
       lesson: index,
       total: lessons.length,
-      title: l ? lessonTitle(l) : 'All done',
-      trick: l?.trick ?? null,
+      title: l && phase !== 'done' ? lessonTitle(l) : 'All done',
+      trick: l && phase !== 'done' ? l.trick : null,
+      combo: l && phase !== 'done' ? l.combo ?? null : null,
+      group: group ?? (l ? lessonGroup(l) : null),
       text,
       hint,
       tone,
@@ -544,9 +573,25 @@ export function createTutor({
     /** Starts (or resumes) the tutorial at the saved lesson; after the last one, starts over. */
     start() {
       if (index >= lessons.length) index = 0;
+      group = null;
       startLesson(false);
       emit();
     },
+    /**
+     * Starts one group's lesson (the picker): at lesson `at` if given, else its first lesson short of ★★★ (its
+     * first if all have them). It runs through the group's lessons in order, then stops.
+     */
+    startGroup(g: Group, at?: number) {
+      const inGroup = lessons.map((l, k) => [l, k] as const).filter(([l]) => lessonGroup(l) === g).map(([, k]) => k);
+      if (!inGroup.length) return;
+      group = g;
+      index = at !== undefined && inGroup.includes(at) ? at : inGroup.find((k) => (results[lessons[k].key]?.stars ?? 0) < 3) ?? inGroup[0];
+      save();
+      startLesson(false);
+      emit();
+    },
+    /** Best stars per lesson, and the lessons in order, for the picker while the tutorial is off. */
+    progress: () => lessons.map((l) => ({ key: l.key, title: lessonTitle(l), group: lessonGroup(l), trick: l.trick, combo: l.combo ?? null, band: l.band ?? null, stars: results[l.key]?.stars ?? null })),
     stop() {
       phase = 'off';
       emit();
@@ -586,13 +631,14 @@ export function createTutor({
     goTo(lessonIndex: number) {
       if (phase === 'off' || lessonIndex < 0 || lessonIndex >= lessons.length) return;
       index = lessonIndex;
+      if (group) group = lessonGroup(lessons[index]);
       save();
       startLesson(false);
       emit();
     },
-    /** Starts over from the first lesson, keeping the best stars. */
+    /** Starts the group (or the tutorial) over from its first lesson, keeping the best stars. */
     restart() {
-      index = 0;
+      index = group ? lessons.findIndex((l) => lessonGroup(l) === group) : 0;
       save();
       startLesson(false);
       emit();

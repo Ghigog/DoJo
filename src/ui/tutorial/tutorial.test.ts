@@ -3,13 +3,13 @@ import type { TutorView } from '../../game/tutorial/tutor';
 import { createTutorial } from './tutorial';
 
 const view = (v: Partial<TutorView> = {}): TutorView => ({
-  on: true, lesson: 0, total: 2, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
+  on: true, lesson: 0, total: 2, title: 'Swop! (Lows)', trick: 'swop', combo: null, group: null, text: '', hint: null, tone: 'say',
   countdown: null, pulse: null, stepId: null, out: null, step: 1, steps: 4, stars: [null, null], card: null, ...v,
 });
 
 const setup = () => {
   const onDismiss = vi.fn();
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss });
+  const t = createTutorial({ onPick() {}, getProgress: () => [], onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss });
   document.body.append(t.bubble, t.card);
   return { t, onDismiss };
 };
@@ -80,7 +80,7 @@ describe('tutorial card', () => {
 describe('lesson squares', () => {
   it('jump to their lesson and mark skipped ones', () => {
     const onGoTo = vi.fn();
-    const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss() {}, onGoTo });
+    const t = createTutorial({ onPick() {}, getProgress: () => [], onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss() {}, onGoTo });
     t.render(view({ lesson: 1, stars: [null, null], skipped: [true, false] }));
     const squares = t.bubble.querySelectorAll<HTMLElement>('.dojo-tutorial-star');
     expect(squares[0].dataset.skipped).toBe('true');
@@ -89,5 +89,43 @@ describe('lesson squares', () => {
     expect(current.disabled).toBe(true);
     first.click();
     expect(onGoTo).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('lesson picker', () => {
+  it('opens from Teach me with a card per group, best stars per trick, and starts the one picked', () => {
+    const onPick = vi.fn();
+    const t = createTutorial({
+      onPick,
+      getProgress: () => [
+        { title: 'Raida!', group: 'fade', trick: 'raida', stars: 2 },
+        { title: 'Blenda!', group: 'fade', trick: 'blenda', stars: null },
+        { title: 'Swop! (Lows)', group: 'eq', trick: 'swop', stars: 3 },
+        { title: 'Dabbul Drop!', group: 'special', trick: 'dabbul', stars: null },
+      ],
+      onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss() {},
+    });
+    document.body.append(t.button, t.picker);
+    expect(t.isPickerOpen()).toBe(false);
+    t.button.click();
+    expect(t.isPickerOpen()).toBe(true);
+    const cards = [...t.picker.querySelectorAll<HTMLElement>('.dojo-lesson-card')];
+    expect(cards.map((c) => c.dataset.group)).toEqual(['fade', 'eq', 'deck', 'special']);
+    expect(cards[0].style.getPropertyValue('--stripe')).toBe('var(--color-group-fade)');
+    expect(cards[0].querySelector('.dojo-lesson-card-score')!.textContent).toBe('2 / 6 ★');
+    expect([...cards[0].querySelectorAll('.dojo-lesson-card-stars')].map((s) => s.textContent)).toEqual(['★★☆', '☆☆☆']);
+    expect(cards[0].querySelectorAll('.dojo-lesson-card-stars .is-on')).toHaveLength(2);
+    expect(cards[1].querySelector('.dojo-lesson-card-start')!.textContent).toBe('Go again');
+    expect(cards[3].querySelector('.dojo-sparkles')).not.toBeNull();
+    // A trick on a card starts there; the card's own button starts the group.
+    cards[0].querySelectorAll<HTMLButtonElement>('.dojo-lesson-card-go')[1].click();
+    expect(onPick).toHaveBeenLastCalledWith('fade', 1);
+    expect(t.isPickerOpen()).toBe(false);
+    t.button.click();
+    t.picker.querySelectorAll<HTMLButtonElement>('.dojo-lesson-card-start')[1].click();
+    expect(onPick).toHaveBeenLastCalledWith('eq', undefined);
+    t.button.click();
+    t.picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(t.isPickerOpen()).toBe(false);
   });
 });

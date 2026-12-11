@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTrickEngine } from '../tricks/engine';
 import type { ControlEvent, DeckSnap, Snapshot } from '../tricks/signals';
-import { LESSONS } from './lessons';
+import { TUTORIAL } from './lessons';
 import { createTutor } from './tutor';
 
 /**
@@ -24,7 +24,7 @@ type Kit = { st: { crossfader: number }; o: DeckSnap; hint: () => string | null;
 function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
   // The app's side of a step's `act`: the coach detunes the incoming deck like a hand move on its slider.
   const tutor = createTutor({
-    lessons: LESSONS.filter((l) => l.key === key),
+    lessons: TUTORIAL.filter((l) => l.key === key),
     onAct: (act, side) => {
       if (act !== 'detune-in') return;
       st[side].tempo = 5;
@@ -105,6 +105,12 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'do-raida': run(6, (p) => { st.crossfader = 2 * p - 1; }); break;
       case 'do-blenda': break;
       case 'do-swop:low': waitBeat(); o.eq.low = -1; i.eq.low = 0; break;
+      case 'do-swop:mid': waitBeat(); o.eq.mid = -1; i.eq.mid = 0; break;
+      case 'do-swop:high': waitBeat(); o.eq.high = -1; i.eq.high = 0; break;
+      case 'kill-in-all': i.eq.low = -1; i.eq.mid = -0.8; i.eq.high = -1; break;
+      case 'in-low-down': i.eq.low = -1; break;
+      case 'do-raida-fader': run(5, (p) => (o.volume = 1 - p)); o.volume = 0; break;
+      case 'do-kat-fader': waitBeat(); o.volume = 0; break;
       case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;
       case 'do-kat': waitBeat(); st.crossfader = 1; break;
       case 'do-wosha:high': run(9, (p) => (o.eq.high = -p)); break;
@@ -154,7 +160,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
 }
 
 describe('every lesson can be finished', () => {
-  for (const lesson of LESSONS) {
+  for (const lesson of TUTORIAL) {
     it(`lands ${lesson.key}`, () => {
       const v = playThrough(lesson.key);
       expect(v.tone, v.text).toBe('done');
