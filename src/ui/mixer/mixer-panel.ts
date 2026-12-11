@@ -119,7 +119,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     const eq = {} as Record<EqBand, RangeControl>;
     for (const { band, label, tool, keys } of BANDS) {
       const knob = createKnob({
-        label: `Deck ${id} ${label}`, min: -1, max: 1, step: 0.01, value: 0, defaultValue: 0, tool,
+        label: `Deck ${id} ${label}`, min: -1, max: 1, step: 0.01, value: 0, defaultValue: 0, tool, stops: band === 'low',
         format: (v) => (v === 0 ? 'Flat' : v.toFixed(2)),
         onInput: (v) => channel.setEq(band, v),
       });

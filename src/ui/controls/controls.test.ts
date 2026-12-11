@@ -33,6 +33,13 @@ describe('knob', () => {
     expect(el.getAttribute('aria-valuetext')).toBe('100%');
   });
 
+  it('marks min and max with stop dashes only when asked', () => {
+    expect(createKnob(knobOptions()).el.querySelectorAll('.dojo-knob-stop')).toHaveLength(0);
+    const { el } = createKnob({ ...knobOptions(), stops: true });
+    const ends = [...el.querySelectorAll<HTMLElement>('.dojo-knob-stop')].map((s) => s.dataset.end).sort();
+    expect(ends).toEqual(['max', 'min']);
+  });
+
   it('returns to defaultValue on double-click', () => {
     const onInput = vi.fn();
     const knob = createKnob(knobOptions(onInput));

@@ -262,6 +262,24 @@
   margin-left: -2px;
   background: var(--color-ink);
 }
+/* Where the turn stops: a faint dash just outside the dial at each end of its 270° sweep. */
+.dojo-knob-stop {
+  position: absolute;
+  inset: calc(-1 * var(--space-2));
+  rotate: -135deg;
+  pointer-events: none;
+}
+.dojo-knob-stop[data-end='max'] { rotate: 135deg; }
+.dojo-knob-stop::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--line-thin);
+  height: 5px;
+  margin-left: calc(var(--line-thin) / -2);
+  background: var(--color-ink-faint);
+}
 .dojo-knob.is-dragging { cursor: grabbing; }
 .dojo-knob.is-dragging .dojo-knob-dial { scale: 1.1; }
 .dojo-knob:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }

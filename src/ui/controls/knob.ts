@@ -15,7 +15,10 @@ const DRAG_PIXELS = 160;
 const SWEEP_DEGREES = 270;
 const PAGE_STEPS = 10;
 
-export type KnobOptions = RangeOptions;
+export interface KnobOptions extends RangeOptions {
+  /** Two faint dashes outside the dial where its turn stops (min and max). */
+  stops?: boolean;
+}
 
 export function createKnob(options: KnobOptions): RangeControl {
   const { min, max, step } = options;
@@ -38,6 +41,15 @@ export function createKnob(options: KnobOptions): RangeControl {
   dial.setAttribute('aria-hidden', 'true');
   const bubble = createBubble();
   el.append(dial, bubble);
+  if (options.stops) {
+    for (const end of ['min', 'max']) {
+      const stop = document.createElement('span');
+      stop.className = 'dojo-knob-stop';
+      stop.dataset.end = end;
+      stop.setAttribute('aria-hidden', 'true');
+      el.prepend(stop);
+    }
+  }
 
   let value = min;
   let disabled = false;
