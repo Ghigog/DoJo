@@ -1,5 +1,6 @@
 import { BAILS, BAND_LABEL, COMBOS, MODS, TRICKS, type Band, type BailId, type ModId, type TrickId } from '../../game/tricks/catalog';
-import { BAIL_HEAT, HEAT_HOLD_BARS, MAX_HEAT, TIERS } from '../../game/tricks/scoring';
+import { BAIL_HEAT, CALL_HEAT, CALL_MULT, HEAT_HOLD_BARS, MAX_HEAT, TIERS } from '../../game/tricks/scoring';
+import { WINDOW_BARS } from '../../game/tricks/caller';
 import { createButton } from '../controls';
 import { trickIcon } from '../tricks/icons';
 import { multText, STRIPE } from '../tricks/tricks';
@@ -139,6 +140,7 @@ function heatPanel(): HTMLElement {
     '+10 more when it holds a trick none of your last three lines had.',
     `A nasty: −${BAIL_HEAT} heat, and the open line is lost.`,
     `${HEAT_HOLD_BARS} bars after a line, heat cools a point a bar.`,
+    `A trick the coach calls, landed in time: +${CALL_HEAT} heat more.`,
   ]) rules.append(el('li', 'dojo-trick-list-rule', text));
   tiers.append(rules);
 
@@ -153,6 +155,15 @@ function heatPanel(): HTMLElement {
     item.append(body, el('span', 'dojo-trick-list-pts', pct(m.bonus)));
     list.append(item);
   }
+  // The coach's call, after the modifiers: its own row, since it's a multiplier on one trick, not a bonus.
+  const callRow = el('li', 'dojo-trick-list-row is-boost');
+  const callBody = el('div', 'dojo-trick-list-body');
+  const callHead = el('div', 'dojo-trick-list-head');
+  callHead.append(el('span', 'dojo-trick-list-name', 'Called!'), el('span', 'dojo-trick-list-term', 'The coach\'s call'));
+  callBody.append(callHead, el('p', 'dojo-trick-list-how',
+    `Now and then in free play the coach calls a trick. Land it within ${WINDOW_BARS} bars and its points count ${multText(CALL_MULT)}, on top of combo and heat.`));
+  callRow.append(callBody, el('span', 'dojo-trick-list-pts', multText(CALL_MULT)));
+  list.append(callRow);
   boosts.append(list, el('p', 'dojo-trick-list-text is-soft', 'Peng! and Banging! need a trick with one key moment: a swap, drop, cut, rewind, chop, scratch-in or double drop.'));
   return panel;
 }

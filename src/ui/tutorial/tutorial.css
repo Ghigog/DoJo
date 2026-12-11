@@ -177,6 +177,8 @@
 /* Under 1280px there is no room beside the coach: the bubble hangs under the header's right end, over the top
    of the right-hand deck's title band, clear of the mixer's knobs and crossfader. */
 @media (max-width: 1279px) {
+  /* The header is the bubble's anchor here; without it the bubble hung off the foot of the screen. */
+  .app-header { position: relative; }
   .app-header .app-coach { position: static; }
   .dojo-tutorial {
     top: calc(100% + var(--space-2));

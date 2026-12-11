@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { candidates, createTrickCaller, GAP_BARS, WARMUP_BARS, WINDOW_BARS, type CallView } from './caller';
+import { createTrickEngine, type TrickEvent } from './engine';
+import { addTrick, CALL_HEAT, CALL_MULT, landLine } from './scoring';
+import type { DeckSnap, Snapshot } from './signals';
+
+const BPM = 120; // a bar every 2 s
+const BAR = 2;
+const STEP = 1 / 30;
+
+function deck(over: Partial<DeckSnap> = {}): DeckSnap {
+  return {
+    playing: true, position: 0, cue: 0, bpm: BPM, beatOffset: 0, tempo: 0, key: null,
+    volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
+  };
+}
+
+/** The engine and the caller wired as the app wires them. */
+function rig(random = () => 0) {
+  const views: CallView[] = [];
+  /** Deck A's beat when each view came. */
+  const beatsAt: number[] = [];
+  const events: TrickEvent[] = [];
+  const caller = createTrickCaller({
+    random,
+    onChange: (v) => {
+      views.push(v);
+      beatsAt.push(state.A.position / 0.5);
+      engine.setCall(v.status === 'open' ? v.call : null);
+    },
+  });
+  const engine = createTrickEngine((e) => {
+    events.push(e);
+    caller.trick(e);
+  });
+  let t = 0;
+  const state = { A: deck(), B: deck({ playing: false }), crossfader: -1, level: 0.3 };
+  const snap = (): Snapshot => ({
+    t,
+    decks: { A: { ...state.A, eq: { ...state.A.eq } }, B: { ...state.B, eq: { ...state.B.eq } } },
+    crossfader: state.crossfader,
+    level: state.level,
+  });
+  const run = (seconds: number, each?: (p: number) => void) => {
+    const end = t + seconds;
+    const start = t;
+    while (t < end - 1e-9) {
+      t += STEP;
+      for (const d of [state.A, state.B]) if (d.playing) d.position += STEP * (1 + d.tempo / 100);
+      each?.(Math.min(1, (t - start) / seconds));
+      const s = snap();
+      engine.sample(s);
+      caller.sample(s);
+    }
+  };
+  const view = () => caller.view();
+  return { caller, engine, events, views, beatsAt, state, run, view, now: () => t };
+}
+
+describe('trick caller', () => {
+  it('waits for the warm-up, then calls a trick on a downbeat', () => {
+    const r = rig();
+    r.run(WARMUP_BARS * BAR - 0.5);
+    expect(r.view().status).toBeNull();
+    r.run(1.5);
+    expect(r.view().status).toBe('open');
+    expect(r.view().barsLeft).toBe(WINDOW_BARS);
+    // B is stopped, so a way to bring it in is on the list.
+    expect(['drop', 'scratcha', 'dabbul', 'raida', 'blenda', 'backwud', 'kat', 'swop', 'wosha', 'chop']).toContain(r.view().call?.id);
+    // The call fell on the start of a bar of A.
+    const opened = r.views.findIndex((v) => v.status === 'open');
+    const beat = r.beatsAt[opened] % 4;
+    expect(Math.min(beat, 4 - beat)).toBeLessThan(0.1);
+  });
+
+  it('counts the bars down and lets an unlanded call go quietly, then waits a gap before the next', () => {
+    const r = rig();
+    r.run(WARMUP_BARS * BAR + 1);
+    expect(r.view().status).toBe('open');
+    r.run(4 * BAR);
+    expect(r.view().barsLeft).toBe(WINDOW_BARS - 4);
+    r.run((WINDOW_BARS - 4) * BAR);
+    expect(r.view().status).toBeNull();
+    r.run((GAP_BARS[0] - 1) * BAR);
+    expect(r.view().status).toBeNull();
+    // random() = 0: the shortest gap.
+    r.run(2 * BAR);
+    expect(r.view().status).toBe('open');
+  });
+
+  it('calls by-ear matching when the tempos are apart, and pays the boost when it lands', () => {
+    const r = rig();
+    r.state.B = deck({ playing: false, bpm: 126 });
+    r.engine.note({ t: 0, deck: 'B', type: 'load' });
+    r.run(WARMUP_BARS * BAR + 1);
+    expect(r.view().call).toEqual({ id: 'marsta' });
+    // Matched by hand on the tempo slider, then brought in.
+    r.state.B.tempo = (120 / 126 - 1) * 100;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+    r.run(1);
+    r.state.B.playing = true;
+    r.state.B.eq.low = -1;
+    r.state.crossfader = 0;
+    r.run(1);
+    const trick = r.events.find((e) => e.type === 'trick');
+    expect(trick?.type === 'trick' && trick.entries[0]).toMatchObject({ key: 'marsta', called: true, points: 600 * CALL_MULT });
+    expect(r.view()).toMatchObject({ status: 'landed', points: 600 * CALL_MULT, call: { id: 'marsta' } });
+    r.run(5);
+    expect(r.view().status).toBeNull();
+  });
+
+  it('stays quiet while a lesson runs, and drops an open call when one starts', () => {
+    const r = rig();
+    r.run(WARMUP_BARS * BAR + 1);
+    expect(r.view().status).toBe('open');
+    r.caller.setPaused(true);
+    expect(r.view().status).toBeNull();
+    r.run(80 * BAR);
+    expect(r.view().status).toBeNull();
+  });
+
+  it('drops the call when the music stops, and on dismiss', () => {
+    const r = rig();
+    r.run(WARMUP_BARS * BAR + 1);
+    r.state.A.playing = false;
+    r.run(0.1);
+    expect(r.view().status).toBeNull();
+    const s = rig();
+    s.run(WARMUP_BARS * BAR + 1);
+    s.caller.dismiss();
+    expect(s.view().status).toBeNull();
+  });
+
+  it('makes no call without a track on both decks', () => {
+    const r = rig();
+    r.state.B = deck({ playing: false, bpm: null });
+    r.run(60 * BAR);
+    expect(r.view().status).toBeNull();
+  });
+});
+
+describe('candidates', () => {
+  const snap = (A: Partial<DeckSnap>, B: Partial<DeckSnap>): Snapshot =>
+    ({ t: 0, decks: { A: deck(A), B: deck(B) }, crossfader: 0, level: 0.3 });
+
+  it('mid-mix: swaps only on bands the old track still has up and the new one has down', () => {
+    const list = candidates(snap({}, { eq: { low: -1, mid: 0, high: -1 } }), { out: 'A', in: 'B', both: true }, new Set());
+    const swaps = list.filter((c) => c.id === 'swop').map((c) => c.band);
+    expect(swaps.sort()).toEqual(['high', 'low']);
+    expect(list.some((c) => c.id === 'drop')).toBe(false);
+  });
+
+  it('leaves out what the line already holds', () => {
+    const list = candidates(snap({}, { eq: { low: -1, mid: 0, high: 0 } }), { out: 'A', in: 'B', both: true }, new Set(['swop:low', 'blenda']));
+    expect(list.some((c) => c.id === 'swop')).toBe(false);
+    expect(list.some((c) => c.id === 'blenda')).toBe(false);
+  });
+
+  it('offers a drop, a scratch-in or a double drop only while the new track is stopped', () => {
+    const stopped = candidates(snap({}, { playing: false }), { out: 'A', in: 'B', both: false }, new Set());
+    const rolling = candidates(snap({}, { playing: true, volume: 0 }), { out: 'A', in: 'B', both: false }, new Set());
+    expect(stopped.map((c) => c.id)).toEqual(expect.arrayContaining(['drop', 'scratcha', 'dabbul']));
+    expect(rolling.some((c) => ['drop', 'scratcha', 'dabbul'].includes(c.id))).toBe(false);
+  });
+});
+
+describe('call boost', () => {
+  it('multiplies the called trick and adds heat when its line banks', () => {
+    const [plain] = addTrick([], 'swop', 'low', []);
+    const [called] = addTrick([], 'swop', 'low', [], new Set(), true);
+    expect(called.points).toBe(plain.points * CALL_MULT);
+    expect(called.called).toBe(true);
+    expect(landLine([called], 0, []).heatGain - landLine([plain], 0, []).heatGain).toBe(CALL_HEAT);
+  });
+});

@@ -1,0 +1,246 @@
+import { BANDS, type Band, type TrickId } from './catalog';
+import type { TrickEvent } from './engine';
+import { audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, type DeckId, type Snapshot } from './signals';
+
+/**
+ * The coach calls a trick now and then during free play; land it while the call is open and it earns the
+ * call boost (`CALL_MULT` / `CALL_HEAT` in `scoring.ts`). Pure and clock-free like the engine: feed it the
+ * same snapshots and engine events. It never touches the music and keeps quiet while a lesson runs.
+ */
+
+/** Bars of heard music before the first call. */
+export const WARMUP_BARS = 8;
+/** Bars the DJ has to land a called trick. */
+export const WINDOW_BARS = 16;
+/** Bars of quiet between one call ending and the next: somewhere in this range. */
+export const GAP_BARS: readonly [number, number] = [16, 32];
+/** Bars to let breathe after a line lands or bails before a new call. */
+export const SETTLE_BARS = 2;
+/** Seconds the "landed" call stays up. */
+export const LANDED_SECONDS = 4;
+
+const UP = -0.1;
+const DOWN = -0.7;
+
+export interface CalledTrick {
+  id: TrickId;
+  band?: Band;
+}
+
+export interface CallView {
+  call: CalledTrick | null;
+  /** open: land it now; landed: it was, with the boosted points. */
+  status: 'open' | 'landed' | null;
+  /** Bars left to land it, rounded up. */
+  barsLeft: number;
+  points?: number;
+}
+
+export interface CallerOptions {
+  onChange?: (view: CallView) => void;
+  /** 0..1, for tests. */
+  random?: () => number;
+}
+
+/** Which deck is going out and which is coming in, from who was heard first. */
+export interface Sides {
+  out: DeckId;
+  in: DeckId;
+  /** Both heard now: a mix is under way. */
+  both: boolean;
+}
+
+/**
+ * Tricks that make sense from where the decks are now. One deck heard: a way to bring the other in (a drop, a
+ * scratch-in or a double drop only while it's stopped), or by-ear matching when the tempos are apart. Both
+ * heard: something to do with the mix, on a band that can still move (a swap needs out's band up and in's
+ * down). Tricks already in the open line are left out.
+ */
+export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string>): CalledTrick[] {
+  const out = s.decks[sides.out];
+  const inc = s.decks[sides.in];
+  if (!out.bpm || !inc.bpm) return [];
+  const gap = tempoGap(out, inc);
+  const list: CalledTrick[] = [];
+  if (!sides.both) {
+    // Tempos apart: matching by ear is the only trick that doesn't trainwreck.
+    if (gap !== null && gap > MATCHED) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
+    if (!inc.playing) list.push({ id: 'drop' }, { id: 'scratcha' }, { id: 'dabbul' });
+    list.push({ id: 'raida' }, { id: 'blenda' }, { id: 'backwud' });
+    if (matched(out, inc)) list.push({ id: 'kat' });
+    for (const band of BANDS) {
+      if (out.eq[band] >= UP) list.push({ id: 'swop', band }, { id: 'wosha', band });
+    }
+    list.push({ id: 'chop', band: 'low' });
+  } else {
+    if (!matched(out, inc)) return [];
+    for (const band of BANDS) {
+      if (out.eq[band] < UP) continue;
+      if (inc.eq[band] <= DOWN) list.push({ id: 'swop', band });
+      list.push({ id: 'wosha', band });
+    }
+    if (out.eq.low >= UP) list.push({ id: 'chop', band: 'low' });
+    if (faderGain(s, sides.in) < 0.9) list.push({ id: 'raida' });
+    list.push({ id: 'blenda' }, { id: 'kat' }, { id: 'backwud' });
+  }
+  return list.filter((c) => !inLine.has(c.band ? `${c.id}:${c.band}` : c.id));
+}
+
+export function createTrickCaller({ onChange = () => {}, random = Math.random }: CallerOptions = {}) {
+  let paused = false;
+  let call: CalledTrick | null = null;
+  let status: CallView['status'] = null;
+  /** Bars of heard music since the last call ended (or since the start). */
+  let quietBars = 0;
+  let waitBars = WARMUP_BARS;
+  let callBars = 0;
+  let landedAt = 0;
+  let points: number | undefined;
+  let lineOpen = false;
+  let inLine = new Set<string>();
+  let recent: TrickId[] = [];
+  let last: Snapshot | null = null;
+  const heardSince: Record<DeckId, number | null> = { A: null, B: null };
+  let shown = '';
+
+  const view = (): CallView => ({
+    call: status ? call : null,
+    status,
+    barsLeft: Math.max(0, Math.ceil(WINDOW_BARS - callBars)),
+    ...(status === 'landed' ? { points } : {}),
+  });
+  function emit() {
+    const v = view();
+    const key = JSON.stringify(v);
+    if (key === shown) return;
+    shown = key;
+    onChange(v);
+  }
+
+  /** The call ended (landed, ran out, or set aside): a fresh quiet gap before the next. */
+  function end(next: CallView['status'] = null) {
+    status = next;
+    if (!next) call = null;
+    quietBars = 0;
+    waitBars = GAP_BARS[0] + Math.floor(random() * (GAP_BARS[1] - GAP_BARS[0] + 1));
+    callBars = 0;
+  }
+
+  function sides(): Sides | null {
+    const heardA = heardSince.A !== null;
+    const heardB = heardSince.B !== null;
+    if (heardA && heardB) {
+      const out: DeckId = heardSince.A! <= heardSince.B! ? 'A' : 'B';
+      return { out, in: other(out), both: true };
+    }
+    if (heardA || heardB) {
+      const out: DeckId = heardA ? 'A' : 'B';
+      return { out, in: other(out), both: false };
+    }
+    return null;
+  }
+
+  function pick(list: CalledTrick[]): CalledTrick {
+    // Not one of the last two calls, if there's anything else.
+    const fresh = list.filter((c) => !recent.includes(c.id));
+    const from = fresh.length ? fresh : list;
+    return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
+  }
+
+  function sample(s: Snapshot) {
+    const prev = last;
+    last = s;
+    for (const id of ['A', 'B'] as const) {
+      if (audible(s, id)) heardSince[id] ??= s.t;
+      else heardSince[id] = null;
+    }
+    if (paused) return;
+    const side = sides();
+    const main = side ? s.decks[side.out] : null;
+    const beat = main ? beatSeconds(main) : null;
+    const dt = prev ? Math.min(0.5, s.t - prev.t) : 0;
+    const playing = s.decks.A.playing || s.decks.B.playing;
+
+    if (status === 'landed' && s.t - landedAt >= LANDED_SECONDS) {
+      status = null;
+      call = null;
+    }
+    if (status === 'open' && !playing) {
+      // The music stopped: the call goes quietly.
+      end();
+      return emit();
+    }
+    if (!main || !beat) return emit();
+    const bars = dt / (4 * beat);
+
+    if (status === 'open') {
+      callBars += bars;
+      if (callBars >= WINDOW_BARS) end();
+      return emit();
+    }
+    quietBars += bars;
+    // A quarter bar early still counts, so the call takes the downbeat that ends the wait.
+    if (status !== null || quietBars < waitBars - 0.25) return emit();
+    // Call on a downbeat of the playing track, so it lands with the music.
+    const beats = beatAt(main);
+    const before = prev ? beatAt(prev.decks[side!.out]) : null;
+    if (beats === null || before === null || Math.floor(beats / 4) === Math.floor(before / 4) || beats < before) return emit();
+    const list = candidates(s, side!, lineOpen ? inLine : new Set());
+    if (!list.length) return emit();
+    call = pick(list);
+    recent = [call.id, ...recent].slice(0, 2);
+    status = 'open';
+    callBars = 0;
+    emit();
+  }
+
+  /** Feed the engine's events here, after the engine has seen the snapshot. */
+  function trick(e: TrickEvent) {
+    switch (e.type) {
+      case 'open':
+        lineOpen = true;
+        inLine = new Set();
+        break;
+      case 'trick': {
+        for (const entry of e.entries) inLine.add(entry.key);
+        const hit = e.entries.find((x) => x.called);
+        if (hit && status === 'open') {
+          points = hit.points;
+          landedAt = last?.t ?? 0;
+          end('landed');
+          emit();
+        }
+        break;
+      }
+      case 'land':
+      case 'bail':
+      case 'cancel':
+        lineOpen = false;
+        inLine = new Set();
+        // Let the mix breathe before the next call.
+        if (status === null) quietBars = Math.min(quietBars, waitBars - SETTLE_BARS);
+        break;
+    }
+  }
+
+  return {
+    sample,
+    trick,
+    /** A lesson is running: no calls, and any open call goes. */
+    setPaused(on: boolean) {
+      if (on === paused) return;
+      paused = on;
+      if (on && status) end();
+      if (on) emit();
+    },
+    /** The DJ waved the call away. */
+    dismiss() {
+      if (!status) return;
+      end();
+      emit();
+    },
+    view,
+  };
+}
+
+export type TrickCaller = ReturnType<typeof createTrickCaller>;

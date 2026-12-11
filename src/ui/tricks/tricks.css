@@ -229,6 +229,8 @@
 .dojo-trick-pts { font-family: var(--font-mono); font-size: var(--text-3); font-weight: 700; }
 .dojo-trick-note { font-size: var(--text-1); font-weight: 700; color: var(--color-ink-soft); white-space: nowrap; }
 .dojo-trick-mods { display: flex; gap: var(--space-1); align-self: center; }
+/* The coach's call boost: ink on yellow, so it stands out from the star-yellow modifier tags. */
+.dojo-trick-mod.is-called { background: var(--color-ink); color: var(--color-tool-volume); }
 .dojo-trick-mod {
   padding: 0 4px;
   background: var(--color-star);
