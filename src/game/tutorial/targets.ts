@@ -9,7 +9,7 @@ import type { DeckId } from '../tricks/signals';
 
 /** A control the app can find on screen: one deck's or the mixer's (`deck` null for the crossfader). */
 export type Control =
-  | 'play' | 'cue' | 'sync' | 'tempo' | 'disc'
+  | 'play' | 'cue' | 'sync' | 'tempo' | 'nudge' | 'disc'
   | 'fader' | 'high' | 'mid' | 'low'
   | 'crossfader' | 'crossfader-end';
 
@@ -31,7 +31,7 @@ const STEPS: Record<string, Spec> = {
   'play-in': [IN('play')],
   sync: [IN('sync')],
   // Hold , or . : the nudge keys sit on the tempo row.
-  align: [IN('tempo')],
+  align: [IN('nudge')],
   'kill-in-low': [IN('low')],
   'bring-in-up': [IN('fader'), [null, 'crossfader']],
   'cue-beat': [IN('play'), IN('cue')],
@@ -63,7 +63,7 @@ const STEPS: Record<string, Spec> = {
   'do-scratcha': [IN('fader'), IN('disc')],
   'do-dabbul': [IN('play')],
   // After the double drop: the old track's bass goes, the nudge keys sit on the new deck's tempo row.
-  'out-low-down': [OUT('low'), IN('tempo')],
+  'out-low-down': [OUT('low'), IN('nudge')],
 };
 
 /** "Land it" reads differently per lesson, so it's keyed by trick. */

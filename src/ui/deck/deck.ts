@@ -373,6 +373,7 @@ export function createDeck({
   // Hold , or . to nudge slower / faster.
   const nudgeKeys = document.createElement('span');
   nudgeKeys.className = 'dojo-deck-nudge-keys';
+  nudgeKeys.dataset.coach = `${id}:nudge`;
   const nudgeSlower = keyCap(',');
   const nudgeFaster = keyCap('.');
   nudgeKeys.append(nudgeSlower, nudgeFaster);

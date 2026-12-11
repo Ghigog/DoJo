@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTrickEngine } from '../tricks/engine';
 import type { ControlEvent, DeckSnap, Snapshot } from '../tricks/signals';
-import { TUTORIAL } from './lessons';
+import { matchHint, TUTORIAL, type Ctx } from './lessons';
 import { createTutor } from './tutor';
 
 /**
@@ -288,5 +288,21 @@ describe('the wash out coaches a missed try', () => {
     });
     expect(hint).toMatch(/^That jumped\./);
     expect(v.tone, v.text).toBe('done');
+  });
+});
+
+describe('the beatmatch hint', () => {
+  const ctx = (i: Partial<DeckSnap>): Ctx => {
+    const o = deck({ position: 10 });
+    const inc = deck({ position: 10.05, ...i });
+    const s: Snapshot = { t: 0, decks: { A: o, B: inc }, crossfader: 0, level: 0.3 };
+    return { s, out: 'A', in: 'B', o, i: inc, beat: BEAT, line: false, got: new Set(), synced: false, blendBeats: 0, wash: null };
+  };
+  it('says how far off the kicks are, live, while a nudge is held, not that the tempo is off', () => {
+    expect(matchHint(ctx({ tempo: -3, nudge: -3 }))).toBe('Deck B 50 ms ahead: hold ,');
+  });
+  it('names the slider way when the speeds really are apart', () => {
+    expect(matchHint(ctx({ tempo: 2 }))).toBe('Deck B 2.0% too fast: tempo slider left.');
+    expect(matchHint(ctx({ tempo: -2 }))).toBe('Deck B 2.0% too slow: tempo slider right.');
   });
 });

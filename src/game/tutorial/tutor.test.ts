@@ -128,7 +128,7 @@ describe('tutor lesson', () => {
     r.state.B.playing = true;
     r.state.B.position = r.state.A.position + 0.15; // 0.3 beats ahead
     r.until((v) => /till the kicks lock/.test(v.text));
-    expect(r.view().hint).toMatch(/^Way ahead/);
+    expect(r.view().hint).toMatch(/^Deck B 150 ms ahead: hold ,$/);
     r.state.B.position = r.state.A.position;
     r.ok.on = false;
     r.until((v) => v.tone === 'praise');
