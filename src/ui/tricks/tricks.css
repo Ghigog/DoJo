@@ -48,7 +48,10 @@
 
 /* The meter: a paper card with an ink band, and an ink bar split into the four tiers. */
 .dojo-tricks-heat {
-  width: clamp(96px, 11vw, 160px);
+  /* At least this wide, and always wide enough for 'HEAT 100 / 100', so the readout never runs out. */
+  flex: none;
+  width: max-content;
+  min-width: clamp(96px, 11vw, 160px);
   background: var(--color-card);
   border: var(--line) solid var(--color-ink);
   box-shadow: var(--shadow-sm);
