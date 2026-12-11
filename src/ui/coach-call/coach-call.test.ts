@@ -10,7 +10,7 @@ describe('coach call bubble', () => {
     call.render({ call: { id: 'swop', band: 'low', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: null });
     expect(call.el.hidden).toBe(false);
     expect(call.el.textContent).toContain('Swap the bass');
-    expect(call.el.textContent).toContain("deck A's Low knob down");
+    expect(call.el.textContent).toContain('swap the Low from deck A to deck B');
     expect(call.el.textContent).toContain('Swop!');
     expect(call.el.textContent).toContain('12 bars left');
     expect(call.el.textContent).toContain('×1.5');

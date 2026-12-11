@@ -101,7 +101,7 @@ describe('tutor gate', () => {
     expect(r.view().hint).toMatch(/Load a track on deck A/);
     r.state.A.bpm = BPM;
     r.run(0.2);
-    expect(r.view().text).toMatch(/Pull deck B's fader/);
+    expect(r.view().text).toMatch(/Deck B fader down/);
   });
 });
 
@@ -110,41 +110,41 @@ describe('tutor lesson', () => {
     const r = rig(['swop:low']);
     r.ok.on = false;
     r.tutor.start();
-    expect(r.view().text).toBe('Swop! (Lows) The bass swap. Hand the bass line from one track to the other in one move.');
+    expect(r.view().text).toBe('Swop! (Lows) Hand the bass over in one move.');
     expect(r.view().card).toEqual({
       kind: 'intro', title: 'Swop! (Lows)', term: 'EQ 1 of 1',
-      text: 'The bass swap. Hand the bass line from one track to the other in one move.',
+      text: 'Hand the bass over in one move.',
     });
     // The intro waits for OK, however long it takes.
     r.run(30);
     expect(r.view().step).toBe(0);
     r.tutor.dismiss();
     r.ok.on = true;
-    r.until((v) => /fader all the way down/.test(v.text), 0.2);
+    r.until((v) => /Deck B fader down/.test(v.text), 0.2);
 
     r.state.B.volume = 0;
-    r.until((v) => /Press play on deck B/.test(v.text));
+    r.until((v) => /Play deck B/.test(v.text));
     // B starts on A's beat grid: same BPM, so Sync is already met and passes at once.
     r.state.B.playing = true;
     r.state.B.position = r.state.A.position + 0.15; // 0.3 beats ahead
-    r.until((v) => /line the beats up/.test(v.text));
-    expect(r.view().hint).toMatch(/Deck B is a long way ahead/);
+    r.until((v) => /till the kicks lock/.test(v.text));
+    expect(r.view().hint).toMatch(/^Way ahead/);
     r.state.B.position = r.state.A.position;
     r.ok.on = false;
     r.until((v) => v.tone === 'praise');
-    expect(r.view().card).toMatchObject({ kind: 'praise', title: 'Nice!', text: 'Locked in. Have a listen.' });
+    expect(r.view().card).toMatchObject({ kind: 'praise', title: 'Nice!', text: 'Locked.' });
     // The praise stays until OK, then the next instruction.
     r.run(10);
     expect(r.view().card?.kind).toBe('praise');
     r.tutor.dismiss();
-    expect(r.view().text).toMatch(/Low all the way down/);
+    expect(r.view().text).toMatch(/Kill deck B's Low/);
     r.ok.on = true;
 
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.until((v) => /Deck B fader up/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => v.tone === 'praise');
-    r.until((v) => /swap the basses/.test(v.text));
+    r.until((v) => /swap the Low from deck A/.test(v.text));
     expect(r.view().countdown).not.toBeNull();
     // The beat squares: A sits on a beat here, so its beat of the bar is lit.
     expect(r.view().pulse).toBe(Math.floor((r.state.A.position / 0.5) + 0.05) % 4);
@@ -169,14 +169,14 @@ describe('tutor lesson', () => {
     r.tutor.start();
     r.until((v) => v.step > 0);
     // Fader down, play, Sync, beats lined up and B's Low down are all met: straight to bringing B in.
-    expect(r.view().text).toMatch(/Bring deck B's fader up/);
+    expect(r.view().text).toMatch(/Deck B fader up/);
   });
 
   it('says what went wrong after a bail and sets the lesson up again', () => {
     const r = rig(['swop:low']);
     r.state.B = deck({ playing: true, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
     r.tutor.start();
-    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.until((v) => /Deck B fader up/.test(v.text));
     // Both basses up together for too long: Rank!
     r.state.B.eq.low = 0;
     r.state.B.volume = 1;
@@ -193,9 +193,9 @@ describe('tutor lesson', () => {
     r.state.B.volume = 0;
     r.state.B.eq.low = -1;
     r.until((v) => /Let's go again/.test(v.text) || v.step > 0, 20);
-    r.until((v) => /Bring deck B's fader up/.test(v.text), 20);
+    r.until((v) => /Deck B fader up/.test(v.text), 20);
     r.state.B.volume = 1;
-    r.until((v) => /swap the basses/.test(v.text));
+    r.until((v) => /swap the Low from deck A/.test(v.text));
     r.state.A.eq.low = -1;
     r.state.B.eq.low = 0;
     r.until((v) => /Fade deck A out/.test(v.text));
@@ -277,14 +277,14 @@ describe('tutor lesson', () => {
     const r = rig(['swop:low', 'drop']);
     r.tutor.start();
     r.state.B.volume = 0;
-    r.until((v) => /Press play on deck B/.test(v.text));
+    r.until((v) => /Play deck B/.test(v.text));
     r.state.B.playing = true;
     r.state.B.position = r.state.A.position;
-    r.until((v) => /Low all the way down/.test(v.text));
+    r.until((v) => /Kill deck B's Low/.test(v.text));
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.until((v) => /Deck B fader up/.test(v.text));
     r.state.B.volume = 1;
-    r.until((v) => /swap the basses/.test(v.text));
+    r.until((v) => /swap the Low from deck A/.test(v.text));
     r.state.A.eq.low = -1;
     r.state.B.eq.low = 0;
     r.until((v) => /Fade deck A out/.test(v.text));
@@ -345,10 +345,10 @@ describe('tutor going back a step', () => {
     const r = rig(['swop:low']);
     r.tutor.start();
     r.state.B.volume = 0;
-    r.until((v) => /Press play on deck B/.test(v.text));
+    r.until((v) => /Play deck B/.test(v.text));
     r.state.B.playing = true;
     r.state.B.position = r.state.A.position;
-    r.until((v) => /Low all the way down/.test(v.text));
+    r.until((v) => /Kill deck B's Low/.test(v.text));
     return r;
   }
 
@@ -357,12 +357,12 @@ describe('tutor going back a step', () => {
     r.state.B.playing = false;
     r.run(0.1);
     expect(r.view().stepId).toBe('play-in');
-    expect(r.view().text).toMatch(/^Deck B stopped\. Press play on deck B/);
+    expect(r.view().text).toMatch(/^Deck B stopped\. Play deck B/);
     expect(r.view().tone).toBe('fix');
     r.state.B.playing = true;
     r.state.B.position = r.state.A.position;
     r.until((v) => v.stepId === 'kill-in-low');
-    expect(r.view().text).toMatch(/^Turn deck B's Low/);
+    expect(r.view().text).toMatch(/^Kill deck B's Low/);
     expect(r.view().tone).toBe('say');
   });
 
@@ -370,11 +370,11 @@ describe('tutor going back a step', () => {
     const r = rig(['swop:low']);
     r.tutor.start();
     r.state.B.volume = 0;
-    r.until((v) => /Press play on deck B/.test(v.text));
+    r.until((v) => /Play deck B/.test(v.text));
     r.ok.on = false;
     r.state.B.playing = true;
     r.state.B.position = r.state.A.position + 0.15;
-    r.until((v) => /line the beats up/.test(v.text));
+    r.until((v) => /till the kicks lock/.test(v.text));
     r.state.B.position = r.state.A.position;
     r.until((v) => v.card?.kind === 'praise');
     r.state.B.playing = false;
@@ -387,11 +387,11 @@ describe('tutor going back a step', () => {
     const r = rig(['swop:low']);
     r.tutor.start();
     r.state.B.volume = 0;
-    r.until((v) => /Press play on deck B/.test(v.text));
+    r.until((v) => /Play deck B/.test(v.text));
     r.state.B.volume = 1;
     r.run(0.1);
     expect(r.view().stepId).toBe('fader-down');
-    expect(r.view().text).toMatch(/fader came up\. Pull deck B's fader/);
+    expect(r.view().text).toMatch(/fader came up\. Deck B fader down/);
   });
 
   it('goes back to Sync when the tempo is moved off', () => {
@@ -416,9 +416,9 @@ describe('tutor going back a step', () => {
   it("doesn't go back for what a later step undoes on purpose", () => {
     const r = setUp();
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B's fader up/.test(v.text));
+    r.until((v) => /Deck B fader up/.test(v.text));
     r.state.B.volume = 1;
-    r.until((v) => /swap the basses/.test(v.text));
+    r.until((v) => /swap the Low from deck A/.test(v.text));
     expect(r.view().stepId).toBe('do-swop:low');
   });
 });

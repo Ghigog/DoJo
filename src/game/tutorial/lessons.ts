@@ -113,14 +113,14 @@ const KAT_SECONDS = 0.15 + 1 / 30;
 /** Why a snap of the crossfader wasn't a Kat!. */
 export function katMiss(m: Measure): string {
   if (m.cutSeconds !== null && m.cutSeconds > KAT_SECONDS) {
-    return `That move took ${m.cutSeconds.toFixed(1)} s. A Kat! is under 0.15 s: click the A or D at the crossfader's end (or press ${altKey('A')} / ${altKey('D')}) instead of dragging it.`;
+    return `Took ${m.cutSeconds.toFixed(1)} s. Snap it under 0.15 s: press ${altKey('A')} / ${altKey('D')}.`;
   }
   if (m.cutSeconds !== null && m.cutBeats !== null && Math.abs(m.cutBeats) > katWindowBeats(m.beatSeconds)) {
     const ms = Math.round(Math.abs(m.cutBeats) * m.beatSeconds * 1000);
     const window = Math.round(katWindowBeats(m.beatSeconds) * m.beatSeconds * 1000);
-    return `Quick enough, but ${ms} ms ${m.cutBeats < 0 ? 'early' : 'late'} (a Kat! has ${window} ms either side). Watch the beat squares and snap as one lights.`;
+    return `Quick enough, but ${ms} ms ${m.cutBeats < 0 ? 'early' : 'late'} (a Kat! has ${window} ms either side). Snap as a square lights.`;
   }
-  return 'Snap it all the way across in one go, on a beat, with the tempos matched.';
+  return 'Snap it across in one go, on a beat.';
 }
 
 const UP = -0.1;
@@ -164,8 +164,8 @@ export function phaseHint(c: Ctx): string | null {
   if (Math.abs(p) <= LOCKED) return 'Locked.';
   const beats = Math.abs(p) >= 0.25 ? 'a long way' : 'a touch';
   return p > 0
-    ? `Deck ${c.in} is ${beats} ahead: hold , to slow it.`
-    : `Deck ${c.in} is ${beats} behind: hold . to push it.`;
+    ? `${beats === 'a touch' ? 'A touch' : 'Way'} ahead: hold ,`
+    : `${beats === 'a touch' ? 'A touch' : 'Way'} behind: hold .`;
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;
@@ -180,21 +180,21 @@ const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08
 
 const faderDown: Step = {
   id: 'fader-down',
-  say: (c) => `Pull deck ${c.in}'s fader all the way down.`,
+  say: (c) => `Deck ${c.in} fader down.`,
   done: inSilent,
   undone: (c) => `Deck ${c.in}'s fader came up.`,
 };
 
 const playIn: Step = {
   id: 'play-in',
-  say: (c) => `Press play on deck ${c.in}. The room still only hears deck ${c.out}.`,
+  say: (c) => `Play deck ${c.in}.`,
   done: (c) => c.i.playing,
   undone: (c) => `Deck ${c.in} stopped.`,
 };
 
 const sync: Step = {
   id: 'sync',
-  say: (c) => `Press Sync on deck ${c.in} (-) to match its tempo to deck ${c.out}.`,
+  say: (c) => `Sync deck ${c.in}.`,
   done: (c) => matched(c.o, c.i),
   undone: (c) => `Deck ${c.in}'s tempo moved.`,
   hint: matchHint,
@@ -202,7 +202,7 @@ const sync: Step = {
 
 const align: Step = {
   id: 'align',
-  say: (c) => `Now line the beats up. Hold , or . to nudge deck ${c.in} until I say locked.`,
+  say: (c) => `Nudge deck ${c.in} (, or .) till the kicks lock.`,
   done: locked,
   // Looser than locked, so the coach only goes back when the beats have really drifted apart.
   keep: (c) => {
@@ -212,32 +212,32 @@ const align: Step = {
   undone: (c) => (c.i.playing ? 'The beats drifted apart.' : `Deck ${c.in} stopped.`),
   holdBeats: 2,
   breathe: 1,
-  praise: 'Locked in. Have a listen.',
+  praise: 'Locked.',
   hint: phaseHint,
 };
 
 const killInLow: Step = {
   id: 'kill-in-low',
-  say: (c) => `Turn deck ${c.in}'s Low all the way down (${altKey('N')} on deck ${c.in}) so the basses won't clash.`,
+  say: (c) => `Kill deck ${c.in}'s Low.`,
   done: (c) => c.i.eq.low <= DOWN,
   undone: (c) => `Deck ${c.in}'s Low came back up.`,
 };
 
 const bringInUp: Step = {
   id: 'bring-in-up',
-  say: (c) => `Bring deck ${c.in}'s fader up. Both decks play now.`,
+  say: (c) => `Deck ${c.in} fader up.`,
   done: (c) => audible(c.s, c.in) && faderGain(c.s, c.in) >= 0.5,
   frees: ['fader-down'],
   breathe: 1,
-  praise: 'Hear them together.',
+  praise: 'Both in.',
   hint: phaseHint,
 };
 
 const cueIn = (onPhrase = false): Step => ({
   id: onPhrase ? 'cue-phrase' : 'cue-beat',
   say: (c) => onPhrase
-    ? `Pause deck ${c.in} and set its cue on the first beat of a phrase, like the track's very first beat (S sets the cue).`
-    : `Pause deck ${c.in} and set its cue right on a beat (S sets the cue, X jumps back to it).`,
+    ? `Cue deck ${c.in} on a section start (S).`
+    : `Cue deck ${c.in} on a beat (S).`,
   done: (c) => {
     if (!atCue(c.i)) return false;
     const b = beatAt(c.i);
@@ -250,13 +250,13 @@ const cueIn = (onPhrase = false): Step => ({
     const b = beatAt(c.i);
     if (b === null || !atCue(c.i)) return null;
     const off = onPhrase ? offPhrase(b) : offBeat(b);
-    return off <= 1 / 8 ? null : `Your cue sits ${off.toFixed(2)} beats off. Move it closer.`;
+    return off <= 1 / 8 ? null : `Cue is ${off.toFixed(2)} beats off.`;
   },
 });
 
 const openPausedFader: Step = {
   id: 'open-paused',
-  say: (c) => `Open deck ${c.in}'s fader. It's paused, so nothing changes yet.`,
+  say: (c) => `Deck ${c.in} fader up.`,
   done: (c) => !c.i.playing && faderGain(c.s, c.in) >= 0.5,
   undone: (c) => (c.i.playing ? `Deck ${c.in} is playing.` : `Deck ${c.in}'s fader came down.`),
   frees: ['fader-down'],
@@ -264,14 +264,14 @@ const openPausedFader: Step = {
 
 const xfadeOut: Step = {
   id: 'xfade-out',
-  say: (c) => `Put the crossfader all the way over to deck ${c.out}'s side.`,
+  say: (c) => `Crossfader to deck ${c.out}.`,
   done: (c) => (c.out === 'A' ? -c.s.crossfader : c.s.crossfader) >= 0.95,
   undone: () => 'The crossfader moved.',
 };
 
 const inFaderUp: Step = {
   id: 'in-volume-up',
-  say: (c) => `Bring deck ${c.in}'s fader up. The crossfader keeps it out of the room.`,
+  say: (c) => `Deck ${c.in} fader up.`,
   done: (c) => c.i.volume >= 0.8,
   undone: (c) => `Deck ${c.in}'s fader came down.`,
 };
@@ -281,7 +281,7 @@ const landIt = (text: (c: Ctx) => string): Step => ({
 });
 
 const finishBlend = landIt(
-  (c) => `Now finish: bring deck ${c.in}'s Low up as deck ${c.out}'s goes down, then fade deck ${c.out} out.`,
+  (c) => `Swap the Lows, then fade deck ${c.out} out.`,
 );
 
 const awaits = (key: string, say: (c: Ctx) => string, extra: Partial<Step> = {}): Step => ({
@@ -303,83 +303,83 @@ export const washHint = (band: Band) => (c: Ctx): string | null => {
   if (w.drop > WASH_JUMP) return `That jumped. ${again}, smoothly.`;
   if (w.down && w.beats < WASH_BEATS) return `Too quick: ${w.beats.toFixed(1)} beats. ${again} over ${WASH_BEATS} beats or more.`;
   if (w.down) return `${again}, with both decks playing.`;
-  return w.beats < WASH_BEATS ? `Slowly. ${Math.floor(w.beats)} of ${WASH_BEATS} beats.` : 'Slow and steady. Keep going down.';
+  return w.beats < WASH_BEATS ? `Slowly. ${Math.floor(w.beats)} of ${WASH_BEATS} beats.` : 'Keep going.';
 };
 
 export const LESSONS: readonly Lesson[] = [
   {
     trick: 'raida',
     key: 'raida',
-    intro: 'The fader ride. Fade one track into the next, slow and smooth.',
+    intro: 'Fade one track into the next.',
     steps: [
       xfadeOut, inFaderUp, playIn, sync, align, killInLow,
-      awaits('raida', (c) => `Ride it: over two bars, slide the crossfader across to deck ${c.in}. No turning back.`, {
-        praise: `${name('raida')} Smooth.`,
+      awaits('raida', (c) => `Slide the crossfader to deck ${c.in} over 2 bars.`, {
+        praise: name('raida'),
       }),
-      landIt((c) => `Bring deck ${c.in}'s Low back up and let it play on its own to land it.`),
+      landIt((c) => `Deck ${c.in} Low back up.`),
     ],
     miss: (m) => m.rideBeats !== null && m.rideBeats < 8
-      ? `That ride took ${Math.max(1, Math.round(m.rideBeats))} beats. Take 8 or more, about two bars.`
-      : 'Keep the crossfader moving one way, toward the new track.',
+      ? `${Math.max(1, Math.round(m.rideBeats))} beats. Take 8 or more.`
+      : 'Keep moving one way.',
   },
   {
     trick: 'blenda',
     key: 'blenda',
-    intro: 'The long blend. Two tracks playing together, locked, one bass down.',
+    intro: 'Play both tracks together.',
     steps: [
       faderDown, playIn, sync, align, killInLow, { ...bringInUp, breathe: 0 },
-      awaits('blenda', () => 'Keep both playing together, kicks locked, for a bar.', {
-        praise: `${name('blenda')} That's a blend.`,
+      awaits('blenda', () => 'Hold both together a bar.', {
+        praise: name('blenda'),
         hint: (c) => `${Math.min(4, Math.floor(c.blendBeats))} / 4 beats${phaseHint(c) === 'Locked.' ? '' : `. ${phaseHint(c) ?? ''}`}`,
       }),
       finishBlend,
     ],
-    miss: () => 'Hold both decks together, beats lined up, for a full bar before fading out.',
+    miss: () => 'Hold both together a full bar.',
   },
   {
     trick: 'swop',
     band: 'low',
     key: 'swop:low',
-    intro: 'The bass swap. Hand the bass line from one track to the other in one move.',
+    intro: 'Hand the bass over in one move.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      { ...bringInUp, praise: 'Hear them together. The basses wait their turn.' },
-      awaits('swop:low', (c) => `On the next phrase, swap the basses: deck ${c.out}'s Low down and deck ${c.in}'s Low up, at the same moment.`, {
+      { ...bringInUp, praise: 'Both in.' },
+      awaits('swop:low', (c) => `On the count, swap the Low from deck ${c.out} to deck ${c.in}.`, {
         countdown: true,
-        praise: `${name('swop')} Bass handed over.`,
+        praise: name('swop'),
       }),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
     miss: (m) => m.bandGapBeats !== null && m.bandGapBeats > 1
-      ? `The two Lows moved ${m.bandGapBeats.toFixed(1)} beats apart. Turn them together, within a beat.`
-      : 'Turn one Low down and the other up together, with both decks playing.',
+      ? `${m.bandGapBeats.toFixed(1)} beats apart. Turn both within a beat.`
+      : 'Swap them together, both decks playing.',
   },
   {
     trick: 'drop',
     key: 'drop',
-    intro: 'The drop-in. Start the new track from its cue, right on the beat.',
+    intro: 'Start the new track on the beat.',
     steps: [
       cueIn(), sync, killInLow, openPausedFader,
-      awaits('drop', (c) => `Press play on deck ${c.in} right on a beat. On the phrase start for a Peng!`, {
+      awaits('drop', (c) => `Play deck ${c.in} on the count.`, {
         countdown: true,
-        praise: `${name('drop')} Right in.`,
+        praise: name('drop'),
       }),
       { ...finishBlend, hint: phaseHint },
     ],
-    miss: () => 'Play it from the cue, with its fader already open, right on one of the beats.',
+    miss: () => 'Play it right on a beat.',
   },
   {
     trick: 'kat',
     key: 'kat',
-    intro: 'The quick cut. Switch tracks in one snap of the crossfader.',
+    intro: 'Cut to the new track in one snap.',
     steps: [
       xfadeOut, inFaderUp,
       playIn, sync, align,
-      awaits('kat', (c) => `Now snap the crossfader across to deck ${c.in}, right on a beat: click the ${c.in === 'A' ? 'A' : 'D'} at its end or press ${altKey(c.in === 'A' ? 'A' : 'D')}. Don't drag.`, {
+      awaits('kat', (c) => `On the count, snap to deck ${c.in} (${altKey(c.in === 'A' ? 'A' : 'D')}).`, {
         countdown: true,
-        praise: `${name('kat')} Sharp.`,
+        praise: name('kat'),
       }),
-      landIt((c) => `Leave deck ${c.out} out to land it.`),
+      landIt((c) => `Leave deck ${c.out} out.`),
     ],
     miss: katMiss,
   },
@@ -387,27 +387,27 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'wosha',
     band: 'high',
     key: 'wosha:high',
-    intro: 'The wash out. Let the old track fade away one band at a time.',
+    intro: 'Fade one band of the old track away.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
-      awaits('wosha:high', (c) => `Wash deck ${c.out}'s Highs out: turn its High down slowly and steadily, over two bars or more.`, {
-        praise: `${name('wosha')} Washed out.`,
+      awaits('wosha:high', (c) => `Slowly turn deck ${c.out}'s High down over 2 bars.`, {
+        praise: name('wosha'),
         hint: washHint('high'),
       }),
       finishBlend,
     ],
-    miss: () => `Turn the outgoing deck's High down slowly, over 8 beats or more, without big jumps.`,
+    miss: () => 'Slower and smoother: 8 beats or more.',
   },
   {
     trick: 'marsta',
     key: 'marsta',
     noSync: true,
-    intro: 'The beatmatch by ear. Match the speed and line up the beats like on vinyl, no Sync this time.',
+    intro: 'Beatmatch by ear. No Sync.',
     steps: [
       faderDown,
       {
         id: 'tempo-off',
-        say: (c) => `The coach knocks deck ${c.in}'s tempo off. You'll find the match yourself.`,
+        say: (c) => `Deck ${c.in}'s tempo is off now.`,
         done: (c) => !matched(c.o, c.i),
         // The app moves the slider, so a match the DJ finds early (before play) never sends them back here.
         keep: () => true,
@@ -416,88 +416,88 @@ export const LESSONS: readonly Lesson[] = [
       playIn,
       {
         id: 'match-ear',
-        say: (c) => `Move deck ${c.in}'s tempo slider until it matches deck ${c.out}. Don't press Sync.`,
+        say: (c) => `Match deck ${c.in}'s tempo slider by ear.`,
         done: (c) => matched(c.o, c.i),
         undone: (c) => `Deck ${c.in}'s tempo moved.`,
         frees: ['tempo-off'],
         holdBeats: 2,
         breathe: 1,
-        praise: 'Matched by ear. Lovely.',
+        praise: 'Matched.',
         hint: matchHint,
       },
       align, killInLow,
-      awaits('marsta', (c) => `Bring deck ${c.in}'s fader up.`, { praise: `${name('marsta')} Proper skills.` }),
+      awaits('marsta', (c) => `Deck ${c.in} fader up.`, { praise: name('marsta') }),
       finishBlend,
     ],
-    miss: () => 'Match the speed with the slider alone (no Sync), line the kicks up and hold them a bar before you bring the new track in.',
+    miss: () => 'Match by slider, lock the kicks, hold a bar.',
   },
   {
     trick: 'backwud',
     key: 'backwud',
-    intro: 'The rewind. Spin the old track back and it\'s gone.',
+    intro: 'Spin the old track back and out.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
-      awaits('backwud', (c) => `Spin deck ${c.out} back: drag its record hard backwards, then pull its fader straight down.`, {
-        praise: `${name('backwud')} Pull up!`,
+      awaits('backwud', (c) => `Spin deck ${c.out} back, then its fader down.`, {
+        praise: name('backwud'),
       }),
-      landIt((c) => `Let deck ${c.in} carry on to land it.`),
+      landIt((c) => `Let deck ${c.in} play on.`),
     ],
-    miss: () => 'Drag the old record back hard (a second and a half of track in under a beat), then cut it within two beats.',
+    miss: () => 'Spin back harder, then cut within 2 beats.',
   },
   {
     trick: 'chop',
     band: 'low',
     key: 'chop:low',
-    intro: 'The chop. Cut a band in and out, on the beat.',
+    intro: 'Cut a band in and out on the beat.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
-      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low: kill it and bring it back on the beat, four times in two bars (${altKey('N')} kills it, ${altKey('M')} brings it back to Flat).`, {
-        praise: `${name('chop')} Choppy.`,
+      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low on the beat, 4 times in 2 bars (${altKey('N')} / ${altKey('M')}).`, {
+        praise: name('chop'),
       }),
       finishBlend,
     ],
-    miss: () => 'Kill the Low fast (all the way down in a blink) four times in two bars, each one on a beat.',
+    miss: () => 'Four fast kills in 2 bars, each on a beat.',
   },
   {
     trick: 'scratcha',
     key: 'scratcha',
-    intro: 'The scratch-in. Bring the new track in with your hand on the record.',
+    intro: 'Scratch the new track in.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      awaits('scratcha', (c) => `Open deck ${c.in}'s fader and scratch its record back and forth, then let go on a beat of deck ${c.out} while deck ${c.in}'s playhead is blue.`, {
-        praise: `${name('scratcha')} Clean landing.`,
+      awaits('scratcha', (c) => `Fader up, scratch deck ${c.in}, let go when the playhead is blue.`, {
+        praise: name('scratcha'),
       }),
       finishBlend,
     ],
-    miss: () => 'Let go of the record so it carries on right on the other deck\'s beat, with the tempos matched.',
+    miss: () => 'Let go right on the beat.',
   },
   {
     trick: 'dabbul',
     key: 'dabbul',
-    intro: 'The double drop. Both tracks hit a phrase at once, basses and all.',
+    intro: 'Drop both tracks together, basses and all.',
     steps: [
       faderDown, cueIn(true), sync, openPausedFader,
       {
         id: 'in-low-up',
-        say: (c) => `Keep deck ${c.in}'s Low up for this one. Both basses hit together on the drop, then you take deck ${c.out}'s out.`,
+        say: (c) => `Deck ${c.in} Low up.`,
         done: (c) => c.i.eq.low >= UP,
         undone: (c) => `Deck ${c.in}'s Low went down.`,
       },
-      awaits('dabbul', (c) => `Press play on deck ${c.in} exactly as deck ${c.out} hits its next phrase. I'll count you in.`, {
+      awaits('dabbul', (c) => `Play deck ${c.in} on the count.`, {
         countdown: true,
-        praise: `${name('dabbul')} Big.`,
+        praise: name('dabbul'),
       }),
       {
         // Two bass lines can only share the room for a moment: hand it to the new track before it turns to mud.
         id: 'out-low-down',
-        say: (c) => `Two basses now. Turn deck ${c.out}'s Low all the way down (${altKey('N')} on deck ${c.out}) so deck ${c.in}'s bass carries on alone.`,
+        say: (c) => `Kill deck ${c.out}'s Low.`,
         done: (c) => c.o.eq.low <= DOWN,
         frees: 'all',
         hint: phaseHint,
       },
-      landIt((c) => `Now fade deck ${c.out} out to land it.`),
+      landIt((c) => `Fade deck ${c.out} out.`),
     ],
-    miss: () => 'Start the new track on its phrase start right as the old one reaches a phrase, and keep both basses up for a bar.',
+    miss: () => 'Play on the count, both basses up a bar.',
   },
 ];
 
@@ -509,24 +509,23 @@ const comboName = (id: ComboId) => COMBOS.find((c) => c.id === id)!.name;
  */
 const killInAll: Step = {
   id: 'kill-in-all',
-  say: (c) => `Turn deck ${c.in}'s Low and High all the way down, and its Mid down to just above the bottom (so it's still heard). You'll swap them in one at a time.`,
+  say: (c) => `Kill deck ${c.in}'s Low and High, Mid almost down.`,
   done: (c) => c.i.eq.low <= DOWN && c.i.eq.mid <= DOWN && c.i.eq.mid > KILLED && c.i.eq.high <= DOWN,
-  hint: (c) => (c.i.eq.mid <= KILLED ? `Deck ${c.in}'s Mid is right at the bottom: bring it up a touch so it's still heard.` : null),
+  hint: (c) => (c.i.eq.mid <= KILLED ? `Mid up a touch.` : null),
   undone: (c) => `One of deck ${c.in}'s EQs came back up.`,
 };
 
 const inLowUp: Step = {
   id: 'in-low-up',
-  say: (c) => `Keep deck ${c.in}'s Low up for this one. Both basses hit together on the drop.`,
+  say: (c) => `Deck ${c.in} Low up.`,
   done: (c) => c.i.eq.low >= UP,
   undone: (c) => `Deck ${c.in}'s Low went down.`,
 };
 
 const swapBand = (band: Band, first: boolean) => awaits(`swop:${band}`, (c) => {
   const knob = BAND_LABEL[band].replace(/s$/, '');
-  const when = first ? 'On a beat' : 'At least a bar after the last one, on a beat';
-  return `${when}, swap the ${BAND_LABEL[band]}: deck ${c.out}'s ${knob} down and deck ${c.in}'s ${knob} up, together.`;
-}, { countdown: true, praise: `${name('swop')} ${BAND_LABEL[band]} handed over.` });
+  return `${first ? 'On a beat' : 'A bar later'}, swap the ${knob} from deck ${c.out} to deck ${c.in}.`;
+}, { countdown: true, praise: `${name('swop')} ${BAND_LABEL[band]}` });
 
 /**
  * Combo lessons, after Dabbul Drop! in the gold lesson: each walks through its parts one at a time, and lands
@@ -537,86 +536,86 @@ export const COMBO_LESSONS: readonly Lesson[] = [
     trick: 'raida',
     combo: 'kickflip',
     key: 'combo:kickflip',
-    intro: 'Kickflip! A Swop! and a Raida! in one mix: swap the basses, then ride the old track out.',
+    intro: 'Swap the Lows, then fade out.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp, swapBand('low', true),
-      awaits('raida', (c) => `Now ride it: bring deck ${c.out}'s fader down slowly, over two bars, till it's gone.`, {
+      awaits('raida', (c) => `Fade deck ${c.out} out over 2 bars.`, {
         id: 'do-raida-fader',
-        praise: `${comboName('kickflip')} Fade and swap.`,
+        praise: comboName('kickflip'),
       }),
-      landIt((c) => `Let deck ${c.in} play on its own to land it.`),
+      landIt((c) => `Let deck ${c.in} play on.`),
     ],
-    miss: () => 'Swap the basses first, then take the old track out slowly with its fader, over two bars.',
+    miss: () => 'Swap, then a slow 2-bar fade.',
   },
   {
     trick: 'swop',
     combo: 'trippul',
     key: 'combo:trippul',
-    intro: 'Trippul Swop! Swap all three bands, one at a time, at least a bar apart.',
+    intro: 'Swap all three EQs, a bar apart.',
     steps: [
       faderDown, playIn, sync, align, killInAll, bringInUp,
       // The Mids last: once the old track's Low and Mid are both down it's no longer heard, and the mix lands.
       swapBand('low', true), swapBand('high', false), swapBand('mid', false),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Swap the Lows, the Mids and the Highs, each on its own beat, at least a bar apart.',
+    miss: () => 'Each swap on a beat, a bar apart.',
   },
   {
     trick: 'swop',
     combo: 'weeva',
     key: 'combo:weeva',
-    intro: 'Weeva! The long techno blend: hold both tracks together, then swap all three bands.',
+    intro: 'Hold the blend, then swap all three EQs.',
     steps: [
       faderDown, playIn, sync, align, killInAll, bringInUp,
-      awaits('blenda', () => 'Keep both playing together, kicks locked, for a bar.', { praise: `${name('blenda')} Now the swaps.` }),
+      awaits('blenda', () => 'Hold both together a bar.', { praise: name('blenda') }),
       // The Mids last: once the old track's Low and Mid are both down it's no longer heard, and the mix lands.
       swapBand('low', true), swapBand('high', false), swapBand('mid', false),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Hold the blend a bar, then swap all three bands at least a bar apart.',
+    miss: () => 'Hold a bar, then swap each EQ a bar apart.',
   },
   {
     trick: 'backwud',
     combo: 'pull-up',
     key: 'combo:pull-up',
-    intro: 'Pull Up! Drop the new track in, then spin the old one back out.',
+    intro: 'Drop in, then spin the old track out.',
     steps: [
       cueIn(), sync, killInLow, openPausedFader,
-      awaits('drop', (c) => `Press play on deck ${c.in} right on a beat.`, { countdown: true, praise: `${name('drop')} Now the rewind.` }),
-      awaits('backwud', (c) => `Spin deck ${c.out} back: drag its record hard backwards, then pull its fader straight down.`, {
-        praise: `${comboName('pull-up')} Pull up!`,
+      awaits('drop', (c) => `Play deck ${c.in} on the count.`, { countdown: true, praise: name('drop') }),
+      awaits('backwud', (c) => `Spin deck ${c.out} back, then its fader down.`, {
+        praise: comboName('pull-up'),
       }),
-      landIt((c) => `Let deck ${c.in} carry on to land it.`),
+      landIt((c) => `Let deck ${c.in} play on.`),
     ],
-    miss: () => 'Drop the new track on a beat, then rewind the old one and cut it within two beats.',
+    miss: () => 'Drop on a beat, spin back, cut within 2 beats.',
   },
   {
     trick: 'chop',
     band: 'low',
     combo: 'tea',
     key: 'combo:tea',
-    intro: 'Tea! Tease the bass: chop the old track\'s Low, then swap the basses.',
+    intro: 'Chop the old Low, then swap the Lows.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
-      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low: kill it and bring it back on the beat, four times in two bars.`, {
-        praise: `${name('chop')} Now hand the bass over.`,
+      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low on the beat, 4 times in 2 bars.`, {
+        praise: name('chop'),
       }),
       swapBand('low', true),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Chop the old Low four times on the beat, then swap the basses.',
+    miss: () => 'Four chops on the beat, then swap.',
   },
   {
     trick: 'marsta',
     combo: 'old-skool',
     key: 'combo:old-skool',
     noSync: true,
-    intro: 'Proper Old Skool! Match by ear, no Sync, then hold the blend.',
+    intro: 'Match by ear, then hold the blend.',
     steps: [
       faderDown,
       {
         id: 'tempo-off',
-        say: (c) => `The coach knocks deck ${c.in}'s tempo off. You'll find the match yourself.`,
+        say: (c) => `Deck ${c.in}'s tempo is off now.`,
         done: (c) => !matched(c.o, c.i),
         keep: () => true,
         act: 'detune-in',
@@ -624,62 +623,62 @@ export const COMBO_LESSONS: readonly Lesson[] = [
       playIn,
       {
         id: 'match-ear',
-        say: (c) => `Move deck ${c.in}'s tempo slider until it matches deck ${c.out}. Don't press Sync.`,
+        say: (c) => `Match deck ${c.in}'s tempo slider by ear.`,
         done: (c) => matched(c.o, c.i),
         undone: (c) => `Deck ${c.in}'s tempo moved.`,
         frees: ['tempo-off'],
         holdBeats: 2,
         breathe: 1,
-        praise: 'Matched by ear. Lovely.',
+        praise: 'Matched.',
         hint: matchHint,
       },
       align, killInLow,
-      awaits('marsta', (c) => `Bring deck ${c.in}'s fader up.`, { praise: `${name('marsta')} Now hold it.` }),
-      awaits('blenda', () => 'Keep both playing together, kicks locked, for a bar.', { praise: `${comboName('old-skool')} By ear.` }),
+      awaits('marsta', (c) => `Deck ${c.in} fader up.`, { praise: name('marsta') }),
+      awaits('blenda', () => 'Hold both together a bar.', { praise: comboName('old-skool') }),
       finishBlend,
     ],
-    miss: () => 'Match by ear (no Sync), bring the new track in and hold the blend a bar.',
+    miss: () => 'No Sync, then hold a bar.',
   },
   {
     trick: 'dabbul',
     combo: 'trabbul',
     key: 'combo:trabbul',
-    intro: 'Dabbul Trabbul! A double drop, then hand the bass over with a swap.',
+    intro: 'Double drop, then swap the Lows.',
     steps: [
       faderDown, cueIn(true), sync, openPausedFader, inLowUp,
-      awaits('dabbul', (c) => `Press play on deck ${c.in} exactly as deck ${c.out} hits its next section. I'll count you in.`, {
+      awaits('dabbul', (c) => `Play deck ${c.in} on the count.`, {
         countdown: true,
-        praise: `${name('dabbul')} Now the swap.`,
+        praise: name('dabbul'),
       }),
       {
         id: 'in-low-down',
-        say: (c) => `Take deck ${c.in}'s Low down for a moment.`,
+        say: (c) => `Kill deck ${c.in}'s Low.`,
         done: (c) => c.i.eq.low <= DOWN,
         frees: 'all',
       },
       swapBand('low', true),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Double drop on the section, take the new Low down, then swap the basses.',
+    miss: () => 'Drop on the count, then swap.',
   },
   {
     trick: 'kat',
     combo: 'kat-froat',
     key: 'combo:kat-froat',
-    intro: 'Kat Froat! Scratch the new track in, then cut the old one out.',
+    intro: 'Scratch in, then cut the old track out.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      awaits('scratcha', (c) => `Open deck ${c.in}'s fader and scratch its record, then let go on a beat of deck ${c.out} while deck ${c.in}'s playhead is blue.`, {
-        praise: `${name('scratcha')} Now the cut.`,
+      awaits('scratcha', (c) => `Fader up, scratch deck ${c.in}, let go when the playhead is blue.`, {
+        praise: name('scratcha'),
       }),
-      awaits('kat', (c) => `Cut: slam deck ${c.out}'s fader down in one quick move, right on a beat.`, {
+      awaits('kat', (c) => `On the count, slam deck ${c.out}'s fader down.`, {
         id: 'do-kat-fader',
         countdown: true,
-        praise: `${comboName('kat-froat')} Sharp.`,
+        praise: comboName('kat-froat'),
       }),
-      landIt((c) => `Let deck ${c.in} play on its own to land it.`),
+      landIt((c) => `Let deck ${c.in} play on.`),
     ],
-    miss: () => 'Scratch the new track in on the beat, then slam the old fader down on a beat.',
+    miss: () => 'Let go on the beat, then slam on a beat.',
   },
 ];
 
