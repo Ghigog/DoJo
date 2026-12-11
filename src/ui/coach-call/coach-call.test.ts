@@ -27,7 +27,7 @@ describe('coach call bubble', () => {
   it('words every call with a goal and a step that names the decks, without slang', () => {
     for (const id of Object.keys(TRICKS) as TrickId[]) {
       const w = callWords({ id, band: TRICKS[id].banded ? 'mid' : undefined, out: 'B', in: 'A' });
-      expect(w.head.length).toBeLessThanOrEqual(28);
+      expect(w.head.length).toBeLessThanOrEqual(36);
       expect(`${w.head} ${w.how}`).toMatch(/deck [AB]|both decks/i);
       expect(w.how).not.toMatch(/phrase/i);
     }

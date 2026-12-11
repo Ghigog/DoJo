@@ -67,7 +67,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   swop: {
     name: 'Swop!', term: 'EQ swap', points: 400, group: 'eq', banded: true, timed: true,
-    how: 'On a beat, swap one EQ from the old track to the new one.',
+    how: 'Play and sync both tracks, faders up. On a beat, swap one EQ from the old to the new.',
     stars: ['A swap within a beat', 'The swap lands on a beat', 'On the first beat of a bar'],
     next: ['Land the swap on a beat for ★★.', 'Swap on a bar\'s first beat for ★★★.'],
   },
