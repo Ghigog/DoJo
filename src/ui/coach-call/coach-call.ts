@@ -24,33 +24,29 @@ export function callWords(c: CalledTrick): CallWords {
   const o = `deck ${c.out ?? 'A'}`;
   const i = `deck ${c.in ?? 'B'}`;
   const band = c.band ?? 'low';
-  const knob = `${KNOB[band]} knob`;
   switch (c.id) {
     case 'raida':
-      return { head: `Fade over to ${i}`, how: `Slide the crossfader slowly over to ${i} (or bring ${i}'s fader up and ${o}'s down), over 2 bars or more. Keep moving one way.` };
+      return { head: `Fade over to ${i}`, how: `Slide the crossfader to ${i} over 2 bars.` };
     case 'blenda':
-      return { head: 'Play both decks at once', how: `Keep both decks heard, kicks landing together (Sync, then nudge), with ${i}'s Low knob down for 3 bars.` };
+      return { head: 'Play both decks at once', how: `Hold ${o} and ${i} together, one Low down.` };
     case 'swop':
-      return { head: `Swap the ${SOUND[band]}`, how: `Start with ${i}'s ${knob} down. Then, on one beat, turn ${o}'s ${knob} down and ${i}'s up.` };
+      return { head: `Swap the ${SOUND[band]}`, how: `On a beat, swap the ${KNOB[band]} from ${o} to ${i}.` };
     case 'drop':
-      return { head: `Start ${i} on the beat`, how: `With ${i} paused at its cue, open its fader, then press Play right on a beat of ${o}.` };
+      return { head: `Start ${i} on the beat`, how: `Play ${i} from its cue on a beat.` };
     case 'kat':
-      return { head: `Cut to ${i}`, how: `Slam the crossfader all the way over to ${i} in one quick move, on a beat.` };
+      return { head: `Cut to ${i}`, how: `Snap the crossfader to ${i} on a beat.` };
     case 'wosha':
-      return { head: `Fade out ${o}'s ${SOUND[band]}`, how: `Turn ${o}'s ${knob} down slowly and evenly, over 2 bars or more.` };
+      return { head: `Fade out ${o}'s ${SOUND[band]}`, how: `Slowly turn ${o}'s ${KNOB[band]} down over 2 bars.` };
     case 'marsta':
-      return { head: 'Beatmatch by ear', how: `No Sync: move ${i}'s Tempo slider until it keeps pace with ${o}, then nudge until the kicks land together. Fader down is fine.` };
+      return { head: 'Beatmatch by ear', how: `Match ${i} to ${o} by ear. No Sync.` };
     case 'backwud':
-      return { head: `Rewind ${o} out`, how: `Spin ${o}'s record backwards, fast, then pull its fader down within 2 beats.` };
+      return { head: `Rewind ${o} out`, how: `Spin ${o} back, then its fader down.` };
     case 'chop':
-      return { head: `Chop ${o}'s ${SOUND[band]}`, how: `Flick ${o}'s ${knob} all the way down and back up, 4 times in 2 bars, each on a beat.` };
+      return { head: `Chop ${o}'s ${SOUND[band]}`, how: `Kill ${o}'s ${KNOB[band]} on the beat, 4 times in 2 bars.` };
     case 'scratcha':
-      return { head: `Scratch ${i} in`, how: `With ${i} playing, open its fader, rock its record back and forth, then let go on a beat of ${o} while ${i}'s playhead is blue.` };
+      return { head: `Scratch ${i} in`, how: `Scratch ${i}, let go when its playhead is blue.` };
     case 'dabbul':
-      return {
-        head: 'Drop both basses together',
-        how: `With ${i} paused at its cue, press Play the moment ${o} starts a new section (count below). Keep both Low knobs up for 1 bar.`,
-      };
+      return { head: 'Drop both basses together', how: `Play ${i} on the count, both Lows up.` };
   }
 }
 
