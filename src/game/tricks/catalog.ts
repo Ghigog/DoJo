@@ -37,7 +37,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   marsta: { name: 'Marsta!', term: 'Beatmatch by ear', points: 600, how: 'Match the new track by hand, no Sync: its speed with the tempo slider, then nudge until its kicks land on the other track\'s, and hold it a bar. Its fader can be down (lining it up in your headphones counts).' },
   backwud: { name: 'Backwud!', term: 'Rewind', points: 350, how: 'Spin the old track backwards, then let it go quiet within two beats.', timed: true },
   chop: { name: 'Chop!', term: 'Chop', points: 400, how: 'Kill one band of the old track and bring it back four times in two bars, each cut on a beat.', banded: true, timed: true },
-  scratcha: { name: 'Scratcha!', term: 'Scratch-in', points: 500, how: 'Scratch the new track in with its fader open, let go, and two beats later it sits on the old track\'s beat.', timed: true },
+  scratcha: { name: 'Scratcha!', term: 'Scratch-in', points: 500, how: 'With the new track playing, open its fader and rock its record, then let go on the old track\'s beat while the playhead is blue: two beats later the beats must sit together.', timed: true },
   dabbul: { name: 'Dabbul Drop!', term: 'Double drop', points: 900, how: 'Both tracks start a phrase together (within an eighth of a beat), then play a bar with both basses up.', timed: true },
 };
 

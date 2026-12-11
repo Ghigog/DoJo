@@ -461,7 +461,7 @@ export const LESSONS: readonly Lesson[] = [
     intro: 'The scratch-in. Bring the new track in with your hand on the record.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      awaits('scratcha', (c) => `Open deck ${c.in}'s fader and scratch its record back and forth, then let go so it lands on the beat.`, {
+      awaits('scratcha', (c) => `Open deck ${c.in}'s fader and scratch its record back and forth, then let go on a beat of deck ${c.out} while deck ${c.in}'s playhead is blue.`, {
         praise: `${name('scratcha')} Clean landing.`,
       }),
       finishBlend,
