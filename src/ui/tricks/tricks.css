@@ -346,8 +346,9 @@
 }
 @keyframes dojo-trick-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* Narrow screens: the board is one line under the wordmark (see layout.css). */
-@media (max-width: 759px) {
+/* Narrow screens: the board is one line under the wordmark (see layout.css). Very short landscape
+   windows use the same compact board beside it. */
+@media (max-width: 759px), (orientation: landscape) and (max-height: 380px) {
   .dojo-tricks-score .dojo-tricks-label { display: none; }
   .dojo-tricks-points { font-size: var(--text-3); }
   .dojo-tricks-heat { width: 88px; }

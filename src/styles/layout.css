@@ -176,3 +176,36 @@ body::before {
   .app-stage > .dojo-mixer { grid-column: 2; }
   .app-stage > .dojo-deck:last-child { grid-column: 3; }
 }
+
+/* Portrait tablets: the score and heat go under the wordmark too, so the header never runs off the right. */
+@media (min-width: 760px) and (max-width: 1099px) and (orientation: portrait) {
+  .app-brand { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: end; row-gap: var(--space-2); }
+  .app-brand > .dojo-tricks-board { grid-column: 1 / -1; }
+  .app-mark h1 { font-size: clamp(32px, 6dvh, 64px); }
+}
+
+/* Very short landscape (a phone with the browser's bars showing, or an installed app with its title bar):
+   a slim header so the stage keeps every control. */
+@media (orientation: landscape) and (max-height: 380px) {
+  body {
+    padding-top: max(var(--space-2), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  }
+  .app-header { padding-bottom: var(--space-1); border-bottom-width: var(--line-thin); }
+  .app-mark { padding: 0 10px 0 8px; box-shadow: var(--shadow-sm); }
+  .app-mark h1 { font-size: 26px; }
+  .app-subtitle { display: none; }
+  .app-coach { height: 32px; }
+  .app-tools { gap: var(--space-2); }
+  .app-sounds, .app-hints { width: 40px; min-height: 40px; height: 40px; }
+  .app-stage { gap: var(--space-2); }
+}
+@media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
+  .app-stage { grid-template-columns: minmax(0, 1fr) 244px minmax(0, 1fr); }
+}
+/* The narrowest phones (360px): a little less room between the header buttons so nothing runs off the right. */
+@media (max-width: 380px) {
+  .app-header { gap: var(--space-2); }
+  .app-tools { gap: var(--space-1); }
+  .app-sounds, .app-hints { width: 44px; }
+}

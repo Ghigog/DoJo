@@ -25,7 +25,12 @@ const pngs: [string, string, number][] = [
   ['public/favicon-32.png', headIconSvg(ICON_32, palette, 32), 32],
   // iOS fills transparency with black, so the touch icon sits on the paper ground.
   ['public/apple-touch-icon.png', headIconSvg(ICON_LARGE, palette, 180, ground), 180],
+  // Web app manifest icons (Android home screen and install): the head on the paper ground.
+  ['public/icon-192.png', headIconSvg(ICON_LARGE, palette, 192, ground), 192],
+  ['public/icon-512.png', headIconSvg(ICON_LARGE, palette, 512, ground), 512],
 ];
+// Maskable: Android crops to a circle or squircle, so the head sits in the middle 60%.
+const maskable: [string, number][] = [['public/icon-maskable-512.png', 512]];
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -39,5 +44,13 @@ for (const [file, svg, size] of pngs) {
   const buf = await page.locator('svg').screenshot({ omitBackground: true });
   writeFileSync(new URL(file, root), buf);
 }
+for (const [file, size] of maskable) {
+  const inner = Math.round(size * 0.6);
+  await page.setViewportSize({ width: size, height: size });
+  await page.setContent(
+    `<html><body style="margin:0"><div id="icon" style="width:${size}px;height:${size}px;display:grid;place-items:center;background:${ground}">${headIconSvg(ICON_LARGE, palette, inner)}</div></body></html>`,
+  );
+  writeFileSync(new URL(file, root), await page.locator('#icon').screenshot());
+}
 await browser.close();
-console.log('Wrote public/favicon.svg, favicon-32.png, apple-touch-icon.png');
+console.log('Wrote public/favicon.svg, favicon-32.png, apple-touch-icon.png, icon-192.png, icon-512.png, icon-maskable-512.png');
