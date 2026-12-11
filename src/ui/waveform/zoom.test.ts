@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHRASE_BEATS } from '../../game/tricks/signals';
-import { ease, isOnBeat, isSectionStart, offBeat, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
+import { ease, isBarStart, isOnBeat, isSectionStart, offBeat, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
 
 const grid = { bpm: 120, offset: 0.2 }; // a beat every 0.5 s from 0.2 s
 
@@ -66,5 +66,12 @@ describe('isSectionStart', () => {
   it('agrees with the phrase the trick engine counts', () => {
     expect(PHRASE_BEATS).toBe(32);
     expect(isSectionStart(0.5)).toBe(false);
+  });
+});
+
+describe('isBarStart', () => {
+  it('marks every 4th beat from the first beat, section starts included', () => {
+    expect([0, 4, 8, 32, -4].map(isBarStart)).toEqual([true, true, true, true, true]);
+    expect([1, 2, 3, 5, -1, 0.5].map(isBarStart)).toEqual([false, false, false, false, false, false]);
   });
 });

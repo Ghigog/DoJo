@@ -18,6 +18,14 @@ export function isSectionStart(n: number): boolean {
   return Number.isInteger(n) && ((n % PHRASE_BEATS) + PHRASE_BEATS) % PHRASE_BEATS === 0;
 }
 
+/** Beats per bar: 4/4, as the trick engine counts bars. */
+export const BAR_BEATS = 4;
+
+/** True when beat `n` of the grid is the first beat of a bar (a section start is one too). */
+export function isBarStart(n: number): boolean {
+  return Number.isInteger(n) && ((n % BAR_BEATS) + BAR_BEATS) % BAR_BEATS === 0;
+}
+
 /** How far off a beat (in beats) still counts as on it. Same as the trick engine's ON_BEAT. */
 export const ON_BEAT_FRACTION = 1 / 8;
 /** Beats shown either side of the playhead when fully zoomed in. */
