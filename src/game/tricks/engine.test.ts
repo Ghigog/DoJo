@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTrickEngine, type TrickEvent } from './engine';
+import { createTrickEngine, mingingDetail, type TrickEvent } from './engine';
 import type { DeckSnap, Snapshot } from './signals';
 
 const BPM = 120; // a beat every 0.5 s
@@ -82,7 +82,16 @@ describe('trick engine', () => {
     r.state.B = deck({ playing: true, position: 0.125, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
     r.run(9);
-    expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(true);
+    const bail = r.events.find((e) => e.type === 'bail');
+    expect(bail).toMatchObject({ id: 'minging', detail: "Deck B's kicks landed 125 ms ahead of deck A's. Nudge it back in line." });
+  });
+
+  it('says when a small speed gap (a by-ear match) is what pulled the kicks apart, or when the speeds are apart', () => {
+    const snap = (b: Partial<DeckSnap>): Snapshot =>
+      ({ t: 0, decks: { A: deck({ position: 10 }), B: deck({ position: 10.07, ...b }) }, crossfader: 0, level: 0.3 });
+    expect(mingingDetail(snap({ tempo: 0.2 }), 'A', 'B', 0.14)).toBe(
+      "Deck B's kicks landed 70 ms ahead of deck A's. It's 0.2% faster, so they keep drifting: nudge, or fine-tune its tempo.");
+    expect(mingingDetail(snap({ tempo: -3 }), 'A', 'B', 0.14)).toBe('Deck B is 3.0% slower than deck A. Sync it, or match the tempo slider.');
   });
 
   it("doesn't judge the beats while a deck's clock settles after it starts", () => {
@@ -266,7 +275,7 @@ describe('trick engine', () => {
   it('scores Marsta! for a by-ear match after a synced load, once the tempo was moved off by hand', () => {
     const r = rig();
     r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
-    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' }); // auto-sync on load
+    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
     r.run(1);
     // The DJ knocks B's tempo off, then finds the match again with the slider.
     r.state.B.tempo = 2;
@@ -277,8 +286,35 @@ describe('trick engine', () => {
     r.run(1);
     r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
-    r.run(1);
+    // Judged once both clocks settle after the start, then held on the beat for a bar.
+    r.run(9);
     expect(r.names()).toContain('marsta');
+  });
+
+  it('scores Marsta! for speed and beats lined up by hand with the fader down, as the new track comes in', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.run(1);
+    // B plays in the headphones (fader down), matched and on A's beat.
+    r.state.B = deck({ playing: true, position: r.state.A.position + 8, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(10);
+    expect(r.names()).not.toContain('marsta'); // no line yet: nothing heard from B
+    r.state.B.volume = 1;
+    r.run(0.5);
+    expect(r.names()).toContain('marsta');
+  });
+
+  it('gives no Marsta! when the speeds match but the beats sit a quarter beat apart', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position + 0.125, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(10);
+    r.state.B.volume = 1;
+    r.run(1);
+    expect(r.names()).not.toContain('marsta');
   });
 
   it('gives no Marsta! when Sync made the match', () => {

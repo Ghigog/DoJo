@@ -399,7 +399,7 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'marsta',
     key: 'marsta',
     noSync: true,
-    intro: 'The beatmatch by ear. Match the tempo like on vinyl, no Sync this time.',
+    intro: 'The beatmatch by ear. Match the speed and line up the beats like on vinyl, no Sync this time.',
     steps: [
       faderDown,
       {
@@ -426,7 +426,7 @@ export const LESSONS: readonly Lesson[] = [
       awaits('marsta', (c) => `Bring deck ${c.in}'s fader up.`, { praise: `${name('marsta')} Proper skills.` }),
       finishBlend,
     ],
-    miss: () => 'Match the tempo with the slider alone, no Sync, before you bring the new track in.',
+    miss: () => 'Match the speed with the slider alone (no Sync), line the kicks up and hold them a bar before you bring the new track in.',
   },
   {
     trick: 'backwud',

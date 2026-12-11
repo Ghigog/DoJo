@@ -98,10 +98,12 @@ describe('trick caller', () => {
     r.state.B.tempo = (120 / 126 - 1) * 100;
     r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
     r.run(1);
+    // On A's beat, then held for a bar once the clocks settle.
     r.state.B.playing = true;
+    r.state.B.position = (r.state.A.position * 120) / 126;
     r.state.B.eq.low = -1;
     r.state.crossfader = 0;
-    r.run(1);
+    r.run(9);
     const trick = r.events.find((e) => e.type === 'trick');
     expect(trick?.type === 'trick' && trick.entries[0]).toMatchObject({ key: 'marsta', called: true, points: 600 * CALL_MULT });
     expect(r.view()).toMatchObject({ status: 'landed', points: 600 * CALL_MULT, call: { id: 'marsta' } });

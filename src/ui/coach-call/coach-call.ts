@@ -39,7 +39,7 @@ export function callWords(c: CalledTrick): CallWords {
     case 'wosha':
       return { head: `Fade out ${o}'s ${SOUND[band]}`, how: `Turn ${o}'s ${knob} down slowly and evenly, over 2 bars or more.` };
     case 'marsta':
-      return { head: 'Match the speed by ear', how: `Move ${i}'s Tempo slider until its beat keeps pace with ${o}'s. Don't press Sync.` };
+      return { head: 'Beatmatch by ear', how: `No Sync: move ${i}'s Tempo slider until it keeps pace with ${o}, then nudge until the kicks land together. Fader down is fine.` };
     case 'backwud':
       return { head: `Rewind ${o} out`, how: `Spin ${o}'s record backwards, fast, then pull its fader down within 2 beats.` };
     case 'chop':

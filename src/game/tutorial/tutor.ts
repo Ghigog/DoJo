@@ -335,7 +335,7 @@ export function createTutor({
       case 'bail':
         lineOpen = false;
         if (!running() || !s) break;
-        failTry({ nasty: e.id, title: BAILS[e.id].name, term: BAILS[e.id].term, text: BAILS[e.id].tip });
+        failTry({ nasty: e.id, title: BAILS[e.id].name, term: BAILS[e.id].term, text: e.detail ?? BAILS[e.id].tip });
         break;
       case 'cancel':
         lineOpen = false;

@@ -34,7 +34,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   drop: { name: 'Drop!', term: 'Drop-in from the cue', points: 300, how: 'Start the new track from its cue with its fader already open, right on a beat of the playing track.', timed: true },
   kat: { name: 'Kat!', term: 'Quick cut', points: 250, how: 'Slam the crossfader (or a fader) from the old track to the new one in under 150 ms, on the beat.', timed: true },
   wosha: { name: 'Wosha!', term: 'Wash out', points: 300, how: 'Roll one band of the old track from up to down, steadily, over 8 beats or more. Each band counts.', banded: true },
-  marsta: { name: 'Marsta!', term: 'Beatmatch by ear', points: 600, how: 'Match the new track\'s tempo with the tempo slider by ear. No Sync since it loaded or since you moved it off.' },
+  marsta: { name: 'Marsta!', term: 'Beatmatch by ear', points: 600, how: 'Match the new track by hand, no Sync: its speed with the tempo slider, then nudge until its kicks land on the other track\'s, and hold it a bar. Its fader can be down (lining it up in your headphones counts).' },
   backwud: { name: 'Backwud!', term: 'Rewind', points: 350, how: 'Spin the old track backwards, then let it go quiet within two beats.', timed: true },
   chop: { name: 'Chop!', term: 'Chop', points: 400, how: 'Kill one band of the old track and bring it back four times in two bars, each cut on a beat.', banded: true, timed: true },
   scratcha: { name: 'Scratcha!', term: 'Scratch-in', points: 500, how: 'Scratch the new track in with its fader open, let go, and two beats later it sits on the old track\'s beat.', timed: true },
