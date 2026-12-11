@@ -324,7 +324,7 @@
   .dojo-deck-title { flex-basis: 44px; }
   .dojo-deck-body {
     display: grid;
-    grid-template-columns: 48px 48px minmax(0, 1fr);
+    grid-template-columns: 48px 48px 48px minmax(0, 1fr);
     grid-template-rows: minmax(48px, 1fr);
     grid-auto-rows: auto;
     align-items: center;
@@ -336,11 +336,21 @@
   .dojo-deck-play { grid-column: 1; grid-row: 1; width: 48px; height: 48px; }
   .dojo-deck-play .dojo-button-icon { font-size: 30px; }
   .dojo-deck-cue { grid-column: 2; grid-row: 1; width: 48px; height: 48px; font-size: var(--text-4); }
-  /* No room in the phone grid (and no X key): jump to cue stays a desktop and tablet control. */
-  .dojo-deck-jump { display: none; }
+  /* To cue: a square beside Cue, its icon only; the cue time is in its aria-label's tooltip on desktop. */
+  .dojo-deck-jump {
+    grid-column: 3;
+    grid-row: 1;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+  .dojo-deck-jump-text { display: none; }
+  .dojo-deck-jump-icon { width: 30px; height: 30px; }
   .dojo-deck-zone > .dojo-disc { display: none; }
   .dojo-deck-platter,
-  .dojo-deck-zone { grid-column: 3; grid-row: 1; align-self: stretch; min-height: 0; }
+  .dojo-deck-zone { grid-column: 4; grid-row: 1; align-self: stretch; min-height: 0; }
   .dojo-deck-platter { gap: var(--space-2); }
   .dojo-deck-platter .dojo-deck-stage { align-self: stretch; display: grid; }
   .dojo-deck-platter .dojo-disc { height: 100%; width: auto; max-height: 96px; aspect-ratio: 1; }
@@ -417,16 +427,17 @@
 }
 
 /* Phones in landscape: decks are narrow but taller. The waveform (or drop zone) gets a full row,
-   play / cue / sync note go under it, then readout and Sync above the slider, Reset beside it. */
+   play / cue / To cue / sync note go under it, then readout, Sync and the slider on one row. */
 @media (orientation: landscape) and (max-height: 500px) {
   .dojo-deck-body { grid-template-rows: minmax(36px, 1fr) auto; }
   .dojo-deck-platter,
   .dojo-deck-zone { grid-column: 1 / -1; grid-row: 1; }
   .dojo-deck-play { grid-row: 2; }
   .dojo-deck-cue { grid-row: 2; }
+  .dojo-deck-jump { grid-row: 2; }
   .dojo-deck-sync-note {
     display: -webkit-box;
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 2;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
@@ -440,14 +451,16 @@
   .dojo-deck-actions .dojo-button { padding: 0 var(--space-1); }
   .dojo-deck-header { padding-right: 64px; }
   .dojo-deck.has-browse .dojo-deck-header { padding-right: 0; }
+  /* Readout and Sync sit left of the tempo slider, on its row. */
   .dojo-deck-tempo {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto auto minmax(0, 1fr);
     gap: var(--space-1) var(--space-2);
   }
   .dojo-deck-tempo-head { display: contents; }
-  .dojo-deck-tempo-value { grid-column: 1; grid-row: 1; min-width: 0; text-align: start; font-size: var(--text-3); }
+  .dojo-deck-tempo-value { grid-column: 1; grid-row: 1; min-width: 0; text-align: start; font-size: var(--text-2); }
   .dojo-deck-tempo .dojo-deck-sync { grid-column: 2; grid-row: 1; justify-self: start; }
-  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1 / -1; grid-row: 2; }
+  .dojo-deck-tempo .dojo-deck-sync .dojo-button { min-width: 0; padding: 0 var(--space-2); }
+  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 3; grid-row: 1; min-width: 0; }
   /* After a failed read there is nothing to play: the message takes the transport row's room. */
   .dojo-deck[data-state='error'] .dojo-deck-play,
   .dojo-deck[data-state='error'] .dojo-deck-cue,
@@ -479,34 +492,32 @@
 .dojo-deck[data-state='ready'] .dojo-deck-zone,
 .dojo-deck[data-state='playing'] .dojo-deck-zone { grid-auto-flow: column; gap: var(--space-2); }
 
-/* Very short landscape (under 380px tall): one transport row (play, cue, tempo readout, Sync) under the
-   waveform and the slider under that. The sync note gives way; the BPM in the deck bar still says '–'. */
+/* Very short landscape (under 380px tall): play, cue and To cue under the waveform, then readout, Sync
+   and slider on one row. The sync note gives way; the BPM in the deck bar still says '–'. */
 @media (orientation: landscape) and (max-height: 380px) {
   .dojo-deck-header { min-height: 36px; }
   .dojo-deck-title { flex-basis: 36px; font-size: var(--text-5); }
   .dojo-deck-actions { height: 36px; }
   .dojo-deck-actions .dojo-button { min-height: 36px; height: 36px; }
   .dojo-deck-body {
-    grid-template-columns: 44px 44px auto minmax(0, 1fr);
+    grid-template-columns: 44px 44px 44px minmax(0, 1fr);
     column-gap: var(--space-2);
     grid-template-rows: minmax(28px, 1fr) auto auto;
     padding: var(--space-1) var(--space-2);
   }
-  .dojo-deck-play, .dojo-deck-cue { min-width: 44px; min-height: 44px; }
+  .dojo-deck-play, .dojo-deck-cue, .dojo-deck-jump { min-width: 44px; min-height: 44px; }
+  .dojo-deck-jump { width: 44px; height: 44px; }
+  .dojo-deck-jump-icon { width: 28px; height: 28px; }
   .dojo-deck-play { width: 44px; height: 44px; }
   .dojo-deck-play .dojo-button-icon { font-size: 24px; }
   .dojo-deck-cue { width: 44px; height: 44px; font-size: var(--text-3); }
-  .dojo-deck-tempo-value { font-size: var(--text-2); }
   .dojo-deck-sync-target { display: none; }
   .dojo-deck-sync-note { display: none; }
-  .dojo-deck-tempo { display: contents; }
-  .dojo-deck-tempo-value { grid-column: 3; grid-row: 2; }
-  .dojo-deck-tempo .dojo-deck-sync { grid-column: 4; grid-row: 2; }
-  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1 / -1; grid-row: 3; height: 40px; }
+  .dojo-deck-tempo { grid-row: 3; }
+  .dojo-deck-tempo .dojo-slider.is-horizontal { height: 40px; }
   .dojo-deck[data-state='error'] .dojo-deck-zone { grid-row: 1 / 3; }
 }
 /* Small phones in landscape (an iPhone SE): no room for the readout; the slider's bubble shows the tempo. */
 @media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
   .dojo-deck-tempo-value { display: none; }
-  .dojo-deck-tempo .dojo-deck-sync .dojo-button { min-width: 0; padding: 0 var(--space-2); }
 }
