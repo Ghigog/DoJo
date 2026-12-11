@@ -7,6 +7,17 @@
  * counts as on the beat.
  */
 
+import { PHRASE_BEATS } from '../../game/tricks/signals';
+
+/**
+ * True when beat `n` of the grid (0 = the first beat, where the music starts) opens an 8-bar section:
+ * the same phrases the trick engine and the coach's "New section in N bars" count. Beats before the
+ * first one (the grid run back into the intro) count backwards the same way.
+ */
+export function isSectionStart(n: number): boolean {
+  return Number.isInteger(n) && ((n % PHRASE_BEATS) + PHRASE_BEATS) % PHRASE_BEATS === 0;
+}
+
 /** How far off a beat (in beats) still counts as on it. Same as the trick engine's ON_BEAT. */
 export const ON_BEAT_FRACTION = 1 / 8;
 /** Beats shown either side of the playhead when fully zoomed in. */
