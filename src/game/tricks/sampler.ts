@@ -23,6 +23,8 @@ export interface SamplerSources {
    * position is read back by this much, so beats are judged where the DJ hears them, not where they're made.
    */
   latency?: () => number;
+  /** The selected deck (the one the deck keys act on). */
+  selected?: () => DeckId;
 }
 
 /** One snapshot of the decks and the mixer at time `t`, as the trick engine reads them. */
@@ -48,7 +50,9 @@ export function snapshotOf(src: SamplerSources, t: number): Snapshot {
       eq: { ...ch.eq },
     };
   };
-  return { t, decks: { A: deck('A'), B: deck('B') }, crossfader: mix.crossfader, level: src.mixer.getLevel() };
+  const snap: Snapshot = { t, decks: { A: deck('A'), B: deck('B') }, crossfader: mix.crossfader, level: src.mixer.getLevel() };
+  if (src.selected) snap.selected = src.selected();
+  return snap;
 }
 
 /**

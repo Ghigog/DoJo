@@ -181,6 +181,7 @@ export function createDeck({
   header.append(title, browse ?? meta, bpmReadout);
   // ← selects deck A, → deck B: shown on both badges, selected or not.
   title.append(keyCap(id === 'A' ? '←' : '→', { always: true }));
+  title.dataset.coach = `${id}:badge`;
 
   // Picker
   const input = document.createElement('input');

@@ -9,7 +9,7 @@ import type { DeckId } from '../tricks/signals';
 
 /** A control the app can find on screen: one deck's or the mixer's (`deck` null for the crossfader). */
 export type Control =
-  | 'play' | 'cue' | 'sync' | 'tempo' | 'nudge' | 'disc'
+  | 'badge' | 'play' | 'cue' | 'sync' | 'tempo' | 'nudge' | 'disc'
   | 'fader' | 'high' | 'mid' | 'low'
   | 'crossfader' | 'crossfader-end';
 
@@ -28,6 +28,14 @@ const OUT = (control: Control) => ['out', control] as const;
 /** Steps that read the same in every lesson, by step id. */
 const STEPS: Record<string, Spec> = {
   'fader-down': [IN('fader')],
+  // Novice basics.
+  'meet-deck': [OUT('badge'), OUT('play')],
+  'pick-in': [IN('badge')],
+  'pick-out': [OUT('badge')],
+  'fader-key-down': [IN('fader')],
+  'fader-key-up': [IN('fader')],
+  'eq-drag': [IN('low'), IN('mid'), IN('high')],
+  'eq-scroll': [IN('low')],
   'play-in': [IN('play')],
   sync: [IN('sync')],
   // Hold , or . : the nudge keys sit on the tempo row.
@@ -81,6 +89,9 @@ const LAND: Record<TrickId, Spec> = {
   scratcha: BLEND_OUT,
   dabbul: [OUT('fader')],
 };
+
+/** Steps that teach picking a deck: the coach must not pick it for the DJ. */
+export const PICK_STEPS: ReadonlySet<string> = new Set(['pick-in', 'pick-out']);
 
 /** The spec for a step, or undefined when no entry exists (a test keeps every lesson step covered). */
 export function targetSpec(trick: TrickId, stepId: string): Spec | undefined {

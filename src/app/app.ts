@@ -39,7 +39,7 @@ import { createTutor } from '../game/tutorial/tutor';
 import { beltFor } from '../game/tutorial/belt';
 import { createTutorial } from '../ui/tutorial/tutorial';
 import { createCoachMarks } from '../ui/tutorial/coach-marks';
-import { targetsFor } from '../game/tutorial/targets';
+import { PICK_STEPS, targetsFor } from '../game/tutorial/targets';
 import { trackFocusSource } from '../ui/focus-source';
 
 const SOUND_ON_ICON =
@@ -107,7 +107,7 @@ export function createApp(root: HTMLElement): void {
       marks.set(targets);
       // A new step whose controls are all on one deck selects that deck, so its keys (S, Space, N...) act there.
       const stepKey = view.card ? null : `${view.trick}:${view.stepId}:${view.out}`;
-      if (stepKey && stepKey !== lastStep) {
+      if (stepKey && stepKey !== lastStep && !PICK_STEPS.has(view.stepId ?? '')) {
         const sides = new Set(targets.filter((x) => x.control !== 'crossfader-end').map((x) => x.deck).filter((d) => d !== null));
         if (sides.size === 1) shortcuts?.activate([...sides][0]);
       }
@@ -334,7 +334,7 @@ export function createApp(root: HTMLElement): void {
         caller.sample(snap);
       },
     },
-    { players: sampled, decks, mixer, latency: heardLatency },
+    { players: sampled, decks, mixer, latency: heardLatency, selected: () => shortcuts?.getActive() ?? 'A' },
     clock,
   );
 

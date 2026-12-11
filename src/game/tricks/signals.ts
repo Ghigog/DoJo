@@ -31,6 +31,8 @@ export interface Snapshot {
   crossfader: number;
   /** Master RMS level, 0..1. */
   level: number;
+  /** The selected deck, the one the deck keys (S, Space, N, ↑/↓...) act on; absent where unknown. */
+  selected?: DeckId;
 }
 
 /** What the DJ's hands did that the snapshots can't show. */
