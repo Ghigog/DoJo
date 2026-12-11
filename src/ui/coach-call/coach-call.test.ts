@@ -42,4 +42,18 @@ describe('coach call bubble', () => {
     call.render({ call: { id: 'dabbul', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: 6 });
     expect(call.el.textContent).toContain('New section in 2 bars');
   });
+
+  it('shows a combo call\'s parts as a checklist, ticked as they land', () => {
+    const call = createCoachCall({ onDismiss: () => {} });
+    call.render({
+      call: { id: 'backwud', out: 'A', in: 'B', combo: 'pull-up' }, status: 'open', barsLeft: 16, sectionIn: null,
+      combo: { id: 'pull-up', name: 'Pull Up!', steps: [{ label: 'Backwud!', done: false }, { label: 'Drop!', done: true }] },
+    });
+    expect(call.el.dataset.combo).toBe('true');
+    expect(call.el.querySelector('.dojo-tutorial-count')!.textContent).toBe('Backwud! for Pull Up!');
+    const steps = [...call.el.querySelectorAll<HTMLElement>('.dojo-coach-call-step')];
+    expect(steps.map((s) => [s.textContent, s.dataset.done])).toEqual([['Backwud!', 'false'], ['Drop!', 'true']]);
+    call.render({ call: { id: 'kat', out: 'A', in: 'B' }, status: 'open', barsLeft: 16, sectionIn: null });
+    expect(call.el.querySelector<HTMLElement>('.dojo-coach-call-steps')!.hidden).toBe(true);
+  });
 });

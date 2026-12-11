@@ -9,6 +9,13 @@ const root = document.getElementById('demo')!;
 root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);justify-items:start';
 
 const views: CallView[] = [
+  {
+    call: { id: 'swop', band: 'mid', out: 'A', in: 'B', combo: 'trippul' }, status: 'open', barsLeft: 14, sectionIn: null,
+    combo: {
+      id: 'trippul', name: 'Trippul Swop!',
+      steps: [{ label: 'Swop! Lows', done: true }, { label: 'Swop! Mids', done: false }, { label: 'Swop! Highs', done: false }],
+    },
+  },
   { call: { id: 'swop', band: 'low', out: 'A', in: 'B' }, status: 'open', barsLeft: 16, sectionIn: null },
   { call: { id: 'dabbul', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: 7 },
   { call: { id: 'drop', out: 'B', in: 'A' }, status: 'open', barsLeft: 3, sectionIn: null },

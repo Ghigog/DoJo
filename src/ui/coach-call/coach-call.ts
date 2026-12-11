@@ -93,12 +93,14 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
   head.append(icon, label, close);
   const text = el('p', 'dojo-tutorial-text');
   text.setAttribute('aria-live', 'polite');
+  // A combo call's checklist: each part, ticked once landed in this mix.
+  const checklist = el('ol', 'dojo-coach-call-steps');
   const foot = el('div', 'dojo-coach-call-foot');
   const bars = el('span', 'dojo-coach-call-bars');
   const section = el('span', 'dojo-coach-call-section');
   const boost = el('span', 'dojo-coach-call-boost');
   foot.append(section, bars, boost);
-  box.append(head, text, foot);
+  box.append(head, text, checklist, foot);
 
   let iconKey = '';
 
@@ -112,6 +114,14 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
       iconKey = key;
     }
     box.dataset.status = v.status;
+    box.dataset.combo = String(Boolean(v.combo));
+    checklist.hidden = !v.combo;
+    checklist.setAttribute('aria-label', v.combo ? `${v.combo.name}: parts` : '');
+    checklist.replaceChildren(...(v.combo?.steps ?? []).map((step) => {
+      const item = el('li', 'dojo-coach-call-step', step.label);
+      item.dataset.done = String(step.done);
+      return item;
+    }));
     const words = callWords(v.call);
     title.textContent = words.head;
     title.title = words.head;
@@ -122,7 +132,7 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
     }
     if (v.status === 'open') {
       // The trick's name stays small above the goal, so the DJ learns it without having to decode it.
-      kicker.textContent = `Coach calls ${TRICKS[id].name}`;
+      kicker.textContent = v.combo ? `${TRICKS[id].name} for ${v.combo.name}` : `Coach calls ${TRICKS[id].name}`;
       text.textContent = words.how;
       bars.textContent = barsText(v.barsLeft);
       bars.dataset.final = String(v.barsLeft <= 4);

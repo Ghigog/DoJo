@@ -27,6 +27,23 @@
 .dojo-coach-call-section[data-final='true'] { background: var(--color-bad); }
 .dojo-coach-call-boost { background: var(--color-tool-volume); color: var(--color-ink); }
 
+/* A combo call: gold edge, and its parts as a ticked checklist. */
+.dojo-coach-call[data-combo='true'] { box-shadow: 5px 5px 0 var(--color-group-special); }
+.dojo-coach-call-steps { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.dojo-coach-call-steps[hidden] { display: none; }
+.dojo-coach-call-step {
+  padding: 1px var(--space-2) 1px 4px;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  font-size: var(--text-1);
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-coach-call-step::before { content: '○ '; }
+.dojo-coach-call-step[data-done='true'] { background: var(--color-group-special); }
+.dojo-coach-call-step[data-done='true']::before { content: '✓ '; font-weight: 900; }
+
 @media (max-width: 1279px) {
   .dojo-coach-call { width: min(320px, 36vw); }
 }

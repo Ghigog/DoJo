@@ -1,4 +1,4 @@
-import { BAILS, BAND_LABEL, COMBOS, GROUP_LABEL, GROUPS, MODS, TRICKS, type Band, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
+import { BAILS, COMBOS, GROUP_LABEL, GROUPS, MODS, needLabel, TRICKS, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
 import { BAIL_HEAT, CALL_HEAT, CALL_MULT, HEAT_HOLD_BARS, MAX_HEAT, STAR_HEAT, STAR_MULT, TIERS } from '../../game/tricks/scoring';
 import { WINDOW_BARS } from '../../game/tricks/caller';
 import { createButton } from '../controls';
@@ -34,13 +34,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const pct = (x: number) => `+${Math.round(x * 100)}%`;
 
-/** "swop:high" → "Swop! Highs", "swop:*" → "Swop! (any band)", "combo:trippul" → "Trippul Swop!". */
-export function needLabel(key: string): string {
-  if (key.startsWith('combo:')) return COMBOS.find((c) => `combo:${c.id}` === key)?.name ?? key;
-  const [id, band] = key.split(':') as [TrickId, Band | '*' | undefined];
-  if (band === '*') return `${TRICKS[id].name} (any band)`;
-  return band ? `${TRICKS[id].name} ${BAND_LABEL[band]}` : TRICKS[id].name;
-}
+export { needLabel };
 
 /** Tricks with one key moment get Peng!; every trick can get Mint!. */
 const modsFor = (id: TrickId): ModId[] => (TRICKS[id].timed ? ['peng', 'mint'] : ['mint']);
@@ -188,7 +182,7 @@ function heatPanel(): HTMLElement {
   const callHead = el('div', 'dojo-trick-list-head');
   callHead.append(el('span', 'dojo-trick-list-name', 'Called!'), el('span', 'dojo-trick-list-term', 'The coach\'s call'));
   callBody.append(callHead, el('p', 'dojo-trick-list-how',
-    `Now and then in free play the coach calls a trick. Land it within ${WINDOW_BARS} bars and its points count ${multText(CALL_MULT)}, on top of combo and heat.`));
+    `Now and then in free play the coach calls a trick, and once you land part of a combo it calls the part that finishes it. Land it within ${WINDOW_BARS} bars and its points count ${multText(CALL_MULT)}, on top of combo and heat.`));
   callRow.append(callBody, el('span', 'dojo-trick-list-pts', multText(CALL_MULT)));
   list.append(callRow);
   boosts.append(list, el('p', 'dojo-trick-list-text is-soft', 'Peng! needs a trick with one key moment: a swap, drop, cut, rewind, chop, scratch-in or double drop. A ★★★ Drop! already lands on the section, so Peng! doesn\'t add to it.'));

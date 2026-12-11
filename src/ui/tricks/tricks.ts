@@ -1,5 +1,5 @@
 import { BAND_LABEL, BAILS, groupOf, MODS, TRICKS, type Group, type Stars, type TrickId } from '../../game/tricks/catalog';
-import type { TrickEvent } from '../../game/tricks/engine';
+import type { Progress, TrickEvent } from '../../game/tricks/engine';
 import { BAIL_HEAT, CALL_MULT, comboOf, MAX_HEAT, sumOf, tierFor, type LineEntry, type Tier } from '../../game/tricks/scoring';
 import { trickIcon } from './icons';
 import './tricks.css';
@@ -33,6 +33,46 @@ export const starText = (stars: Stars) => '★'.repeat(stars) + '☆'.repeat(3 -
 export function nextStarTip(e: Pick<LineEntry, 'kind' | 'id' | 'stars'>): string | null {
   if (e.kind !== 'trick' || !e.stars || e.stars >= 3) return null;
   return TRICKS[e.id as TrickId].next?.[e.stars - 1] ?? null;
+}
+
+/** "1 / 2 bars", "3 / 8 cuts". */
+export function progressText(p: Pick<Progress, 'value' | 'max' | 'unit'>): string {
+  if (p.unit === 'cuts') return `${Math.floor(p.value)} / ${p.max} cuts`;
+  const bars = (n: number) => Math.floor(n / 4);
+  const max = bars(p.max);
+  return `${Math.min(max, bars(p.value))} / ${max} ${max === 1 ? 'bar' : 'bars'}`;
+}
+
+/** One progress bar: the trick's name, a fill in its group colour, a star at each mark. */
+export function progressRow(p: Progress): HTMLElement {
+  const row = el('div', 'dojo-progress');
+  row.dataset.key = p.key;
+  row.style.setProperty('--stripe', groupColor(TRICKS[p.id].group));
+  const name = p.band ? `${TRICKS[p.id].name} ${BAND_LABEL[p.band]}` : TRICKS[p.id].name;
+  const track = el('div', 'dojo-progress-track');
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', name);
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', String(p.max));
+  track.setAttribute('aria-valuenow', String(Math.min(p.max, Math.round(p.value * 10) / 10)));
+  track.setAttribute('aria-valuetext', progressText(p));
+  const fill = el('div', 'dojo-progress-fill');
+  fill.style.setProperty('--p', String(Math.max(0, Math.min(1, p.value / p.max))));
+  track.append(fill);
+  // Bar lines for beats, and a star at each mark (lit once reached).
+  if (p.unit === 'beats') for (let b = 4; b < p.max; b += 4) {
+    const tick = el('span', 'dojo-progress-bar-line');
+    tick.style.setProperty('--at', String(b / p.max));
+    track.append(tick);
+  }
+  for (const m of p.marks) {
+    const mark = el('span', 'dojo-progress-mark', '★'.repeat(m.stars));
+    mark.style.setProperty('--at', String(m.at / p.max));
+    mark.dataset.reached = String(p.value >= m.at);
+    track.append(mark);
+  }
+  row.append(el('span', 'dojo-progress-name', name), track, el('span', 'dojo-progress-count', progressText(p)));
+  return row;
 }
 
 /** Four sparkles around a gold card (decorative). */
@@ -108,7 +148,9 @@ export function createTricks(options: TricksOptions = {}) {
   const stack = el('div', 'dojo-tricks-stack');
   const total = el('div', 'dojo-tricks-total');
   const result = el('div', 'dojo-tricks-result');
-  pops.append(stack, total, result);
+  // Long tricks under way: a bar each, with where each star is earned, so the DJ knows when to move.
+  const meters = el('div', 'dojo-tricks-progress');
+  pops.append(stack, total, result, meters);
   board.append(pops);
 
   let fadeTimer: unknown = null;
@@ -150,6 +192,7 @@ export function createTricks(options: TricksOptions = {}) {
     stack.replaceChildren();
     total.replaceChildren();
     result.replaceChildren();
+    meters.replaceChildren();
     pops.querySelector(':scope > .dojo-sparkles')?.remove();
     pops.dataset.state = 'idle';
   }
@@ -225,6 +268,12 @@ export function createTricks(options: TricksOptions = {}) {
 
   let shown: LineEntry[] = [];
 
+  function renderProgress(items: readonly Progress[]) {
+    meters.replaceChildren(...items.slice(0, 2).map(progressRow));
+    // No trick card yet: the popup's stripe takes the first bar's colour.
+    if (!stack.children.length && items.length) pops.style.setProperty('--stripe', groupColor(TRICKS[items[0].id].group));
+  }
+
   function handle(e: TrickEvent) {
     switch (e.type) {
       case 'open':
@@ -245,6 +294,7 @@ export function createTricks(options: TricksOptions = {}) {
         showTotal(e.line, true);
         break;
       case 'land': {
+        meters.replaceChildren();
         scoreValue.textContent = fmt(e.score);
         scoreBox.setAttribute('aria-label', `Set score ${fmt(e.score)}. Show the trick list`);
         const before = lastTier;
@@ -263,6 +313,7 @@ export function createTricks(options: TricksOptions = {}) {
         break;
       }
       case 'bail': {
+        meters.replaceChildren();
         renderHeat(e.heat, e.tier);
         const b = BAILS[e.id];
         stack.replaceChildren();
@@ -288,6 +339,9 @@ export function createTricks(options: TricksOptions = {}) {
         break;
       case 'heat':
         renderHeat(e.heat, e.tier);
+        break;
+      case 'progress':
+        if (pops.dataset.state === 'line') renderProgress(e.items);
         break;
     }
   }

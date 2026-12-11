@@ -53,6 +53,16 @@ add('Swop! Mids', () => trick('swop', 'mid'));
 add('Called Kat!', () => trick('kat', undefined, true));
 add('Land line', land);
 for (const n of [1, 2, 3] as const) add('★'.repeat(n), () => (stars = n));
+add('Fade + blend progress', () => {
+  if (!line.length) tricks.handle({ type: 'open' });
+  tricks.handle({
+    type: 'progress',
+    items: [
+      { key: 'raida', id: 'raida', value: 5, max: 8, unit: 'beats', marks: [{ at: 4, stars: 2 }, { at: 8, stars: 3 }] },
+      { key: 'blenda', id: 'blenda', value: 9, max: 16, unit: 'beats', marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 16, stars: 3 }] },
+    ],
+  });
+});
 for (const id of Object.keys(BAILS) as BailId[]) add(BAILS[id].name, () => bail(id));
 
 const sheet = document.createElement('div');
