@@ -264,6 +264,25 @@ describe('deck player', () => {
     expect(shifters[0].connected).toBe(false);
   });
 
+  it('play on a finished track starts it again from 0:00, even with the heard clock behind', async () => {
+    const { deck, shifters, ctx } = setup();
+    await deck.load(audio);
+    const s = shifters[0] as FakeShifter & { heardAt?: (t: number) => number | null };
+    let heard = 99.8; // the last blocks are still on their way out
+    s.heardAt = () => heard;
+    deck.seek(90);
+    deck.play();
+    ctx.currentTime = 10;
+    s.timePlayed = 100;
+    s.onEnd();
+    expect(deck.state).toBe('ready');
+    expect(deck.getPosition()).toBe(100);
+    heard = 0;
+    deck.play();
+    expect(deck.state).toBe('playing');
+    expect(deck.getPosition()).toBe(0);
+  });
+
   it('errors on a non-audio file and recovers on the next load', async () => {
     const { deck } = setup();
     await deck.load(audio);
