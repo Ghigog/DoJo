@@ -9,6 +9,13 @@
   pointer-events: none;
   user-select: none;
 }
+/* The jacket is a belt: card white until a Teach me group is done, then that group's colour (beltFor). */
+.dojo-character[data-belt='fade'] { --coach-jacket: var(--color-group-fade); }
+.dojo-character[data-belt='eq'] { --coach-jacket: var(--color-group-eq); }
+.dojo-character[data-belt='deck'] { --coach-jacket: var(--color-group-deck); }
+/* Gold: a yellow pocket would vanish on it, so the pocket goes white. */
+.dojo-character[data-belt='special'] { --coach-jacket: var(--color-group-special); --coach-pocket: var(--color-card); }
+
 .dojo-character .coach-svg {
   display: block;
   overflow: visible;

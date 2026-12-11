@@ -20,6 +20,17 @@ describe('createCharacter', () => {
     expect(c.el.querySelector('.coach-svg')).not.toBeNull();
     expect(c.getMood()).toBe('neutral');
   });
+  it('wears its belt as data-belt, white (none) by default', () => {
+    const c = make();
+    expect(c.el.dataset.belt).toBeUndefined();
+    expect(c.el.querySelector('.coach-body path:last-child')?.getAttribute('fill')).toContain('--coach-jacket');
+    c.setBelt('eq');
+    expect(c.el.dataset.belt).toBe('eq');
+    expect(c.getBelt()).toBe('eq');
+    c.setBelt(null);
+    expect(c.getBelt()).toBeNull();
+    expect(make({ belt: 'special' }).el.dataset.belt).toBe('special');
+  });
   it('takes a fixed detail level', () => {
     const c = make({ detail: 'mini' });
     expect(c.el.dataset.detail).toBe('mini');
