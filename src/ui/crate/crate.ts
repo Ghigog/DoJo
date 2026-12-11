@@ -317,7 +317,6 @@ export function createCrate(options: CrateOptions): Crate {
     ev.stopPropagation();
     putBack();
   });
-  sleeve.title = 'Put the album back';
   el.append(stack, scrub, tagRow, note, crateList, actionRow, tapes, tapeHit, sleeve);
   root.append(el, toast);
 
@@ -596,14 +595,14 @@ export function createCrate(options: CrateOptions): Crate {
     actions.forEach((a, i) => {
       if (a.active) actionButtons[i].setAttribute('aria-pressed', String(a.active()));
       const t = a.title?.();
-      if (t) actionButtons[i].title = t;
-      else actionButtons[i].removeAttribute('title');
+      if (t) actionButtons[i].setAttribute('aria-description', t);
+      else actionButtons[i].removeAttribute('aria-description');
     });
     tags.forEach((t, i) => {
       tagButtons[i].hidden = t.hidden?.() ?? false;
       const title = t.title?.();
-      if (title) tagButtons[i].title = title;
-      else tagButtons[i].removeAttribute('title');
+      if (title) tagButtons[i].setAttribute('aria-description', title);
+      else tagButtons[i].removeAttribute('aria-description');
     });
     if (menuFor) renderList();
 

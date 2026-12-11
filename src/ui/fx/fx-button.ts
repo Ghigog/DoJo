@@ -27,7 +27,6 @@ export function createFxButton({ deck, pad, onTap, tapMs = TAP_MS }: FxButtonOpt
   el.textContent = 'FX';
   el.setAttribute('aria-label', `Deck ${deck} effects`);
   el.setAttribute('aria-expanded', 'false');
-  el.title = 'Tap: the effects pad. Press and hold: play the effect, slide to change it';
 
   type Press = { id: number; from: { x: number; y: number }; at: { x: number; y: number }; held: boolean; timer: ReturnType<typeof setTimeout> };
   let press: Press | null = null;

@@ -164,7 +164,7 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   });
   const reachButton = h('button', 'dojo-genres-toggle dojo-genres-reach', 'In reach');
   reachButton.type = 'button';
-  reachButton.title = 'Only tracks the tempo slider can bring to the other deck';
+  reachButton.setAttribute('aria-description', 'Only tracks the tempo slider can bring to the other deck');
   reachButton.addEventListener('click', () => {
     inReachOnly = !inReachOnly;
     playBlip('press');
@@ -173,7 +173,7 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
   });
   const keyButton = h('button', 'dojo-genres-toggle dojo-genres-keyfit', 'Key fits');
   keyButton.type = 'button';
-  keyButton.title = "Only tracks in a key that mixes with the other deck's (same, one step, or relative)";
+  keyButton.setAttribute('aria-description', "Only tracks in a key that mixes with the other deck's");
   keyButton.addEventListener('click', () => {
     keyFitsOnly = !keyFitsOnly;
     playBlip('press');
@@ -384,7 +384,6 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
       const match = harmonicMatch(t.musicKey, getPeerKey(side));
       const keyEl = h('span', 'dojo-genres-key', t.musicKey);
       if (match) keyEl.dataset.match = match;
-      keyEl.title = match === 'same' ? 'Same key as the other deck' : match === 'near' ? "Mixes with the other deck's key" : `Key ${t.musicKey}`;
       load.append(keyEl);
     }
     load.append(chipEl);
@@ -401,7 +400,7 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     const tag = h('button', 'dojo-genres-tag', t.genres.length ? t.genres.join(' · ') : 'Set genre');
     tag.type = 'button';
     tag.dataset.from = t.genreFrom;
-    if (t.genreFrom === 'online') tag.title = `Found on MusicBrainz for ${t.artist}. Tap to change it`;
+    if (t.genreFrom === 'online') tag.setAttribute('aria-description', `Found on MusicBrainz for ${t.artist}`);
     tag.setAttribute('aria-expanded', String(editing === t.id));
     tag.setAttribute('aria-label', t.genres.length ? `Genre ${t.genres.join(', ')}. Change it` : `Set a genre for ${t.title}`);
     tag.addEventListener('click', () => {
@@ -457,14 +456,13 @@ export function createGenreBrowser(options: GenreBrowserOptions): GenreBrowser {
     if (crate.length > 1 && crate.length !== peers.length) {
       const all = h('button', 'dojo-genres-action', `All ${crate.length} in ${t.sourceName}`);
       all.type = 'button';
-      all.title = 'A playlist or folder that is all one genre';
       all.addEventListener('click', () => void save(crate, input.value.trim() || null));
       form.append(all);
     }
     if (t.genreFrom === 'mine') {
       const clear = h('button', 'dojo-genres-action dojo-genres-clear', 'Use tags');
       clear.type = 'button';
-      clear.title = "Forget your genre and use the file's own";
+      clear.setAttribute('aria-description', "Forget your genre and use the file's own");
       clear.addEventListener('click', () => void save([t], null));
       form.append(clear);
     }

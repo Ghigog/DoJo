@@ -337,7 +337,7 @@ describe('createCrate', () => {
     it('opens on right-click with the choices and the crates, and picks a source', () => {
       const { crate, pick } = withMenu();
       const cloud = buttonNamed(crate, 'Cloud');
-      expect(cloud.title).toBe('Cloud: Koofr');
+      expect(cloud.getAttribute('aria-description')).toBe('Cloud: Koofr');
       rightClick(cloud);
       const list = crate.el.querySelector<HTMLElement>('.dojo-crate-list')!;
       expect(list.hidden).toBe(false);

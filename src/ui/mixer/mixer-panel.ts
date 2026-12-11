@@ -2,7 +2,6 @@ import { createKnob, createSlider, type RangeControl, type Tool } from '../contr
 import type { DeckId, EqBand, Mixer } from '../../audio/mixer/mixer';
 import { playBlip } from '../ui-sounds';
 import { keyCap } from '../key-hints/key-hints';
-import { altKey } from '../key-hints/modifier';
 import type { KeyControl } from '../../app/glide';
 import './mixer-panel.css';
 
@@ -95,7 +94,6 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     const cap = keyCap(resetKey, { always: true });
     cap.classList.add('dojo-mixer-toggle-key');
     tag.append(cap);
-    tag.title = `Deck ${id} channel · ${resetKey} puts its EQ back to flat`;
     tags[id] = tag;
   }
   bar.append(tags.A, heading, tags.B);
@@ -125,7 +123,6 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
         format: (v) => (v === 0 ? 'Flat' : v.toFixed(2)),
         onInput: (v) => channel.setEq(band, v),
       });
-      knob.el.title = `${label}: tap ${keys[0]} / ${keys[1]} to turn it down / up (tap again: faster, Shift: twice as fast) · ${altKey(keys[0])} / ${altKey(keys[1])} jump to the next stop (kill, Flat, full) · selected deck`;
       eq[band] = knob;
       knob.el.dataset.coach = `${id}:${band}`;
       const row = labelled(label, knob, 'dojo-mixer-item dojo-mixer-knob');
@@ -143,7 +140,6 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     });
     channel.setVolume(DEFAULT_VOLUME);
     volume.el.dataset.coach = `${id}:fader`;
-    volume.el.title = `Fader: tap ↑ / ↓ to slide it (selected deck; tap again: faster, Shift: twice as fast) · ${altKey('↑')} / ${altKey('↓')} jump to 0, 80% or full`;
 
     /** A knob or fader as the keys see it: `apply` passes its (step-rounded) value to the sound. */
     const keyControl = (
@@ -240,7 +236,6 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     node.className = 'dojo-mixer-cross-end';
     node.dataset.coach = `${letter}:crossfader-end`;
     node.setAttribute('aria-label', `Snap the crossfader to deck ${letter}`);
-    node.title = `Snap to deck ${letter} (${altKey(key)})`;
     const deck = document.createElement('span');
     deck.className = 'dojo-mixer-cross-letter';
     deck.textContent = letter;
@@ -289,8 +284,6 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     },
     jump: (value) => crossfade.snap(value < 0 ? -1 : 1),
   };
-
-  crossfader.el.title = `Crossfader: tap A / D to fade (tap again: faster, Shift: twice as fast), ${altKey('A')} / ${altKey('D')} snap, C centre`;
 
   return {
     el,

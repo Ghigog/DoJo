@@ -82,9 +82,27 @@ body::before {
 }
 .app-all-keys[hidden] { display: none; }
 .app-all-keys:hover { text-decoration: underline; }
+/* Shift and Alt / Option, once for every glide key: two short lines beside 'All keys'. */
+.app-key-legend {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  line-height: 1.2;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+.app-key-legend[hidden] { display: none; }
+.app-key-legend-row { display: inline-flex; align-items: center; gap: var(--space-1); }
+.app-key-legend .dojo-key { display: inline-grid; }
 /* No keyboard on touch screens: no hint switch either. */
 @media (hover: none) and (pointer: coarse) {
-  .app-hints, .app-all-keys { display: none; }
+  .app-hints, .app-all-keys, .app-key-legend { display: none; }
+}
+/* Below desktop width the header has no room for it; the All keys sheet still lists both. */
+@media (max-width: 1099px) {
+  .app-key-legend { display: none; }
 }
 /* The coach lives in the header band; its box is fixed by height so the bob never moves layout. */
 .app-coach {

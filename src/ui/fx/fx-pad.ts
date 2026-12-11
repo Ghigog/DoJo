@@ -88,11 +88,9 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   });
   bypass.el.classList.add('is-ghost', 'dojo-fx-bypass');
   bypass.el.setAttribute('aria-pressed', 'false');
-  bypass.el.title = 'Bypass: hear the clean track, keep the effect set up';
 
   // Hold T / Y for this deck's effect under the mouse; tap for Bypass.
   const fxKey = keyCap(deck === 'A' ? 'T' : 'Y', { always: true });
-  fxKey.title = `Hold ${deck === 'A' ? 'T' : 'Y'}: this deck's effect under the mouse. Tap: Bypass`;
   const head = document.createElement('div');
   head.className = 'dojo-fx-head';
   head.append(chip, fxKey, readout, wetBox, bypass.el);
@@ -127,7 +125,7 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     b.dataset.tool = 'fx';
     b.dataset.effect = info.id;
     b.setAttribute('aria-pressed', 'false');
-    b.title = `${info.name}: X ${info.x}, Y ${info.y}`;
+    b.setAttribute('aria-description', `X ${info.x}, Y ${info.y}`);
     b.innerHTML = `<span class="dojo-fx-effect-icon">${effectIcon(info.id)}</span>`;
     const name = document.createElement('span');
     name.className = 'dojo-fx-effect-name';

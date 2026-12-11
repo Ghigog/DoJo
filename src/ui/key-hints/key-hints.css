@@ -42,7 +42,7 @@
 }
 
 /* Below the desktop breakpoint the mixer strips and deck badges are compact: no caps there
-   (the strip's tooltips still name the keys). */
+   (the All keys sheet still lists them). */
 @media (max-width: 1099px) {
   [data-key-hints='on'] .dojo-mixer-channel .dojo-key,
   [data-key-hints='on'] .dojo-mixer-bar .dojo-key,

@@ -16,6 +16,7 @@ import { createMixerPanel } from '../ui/mixer/mixer-panel';
 import { initUiSounds, isUiSoundsMuted, setUiSoundsMuted } from '../ui/ui-sounds';
 import { createShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
 import { createKeyHints, keyCap } from '../ui/key-hints/key-hints';
+import { IS_MAC } from '../ui/key-hints/modifier';
 import { createShortcuts, SHORTCUTS } from './shortcuts';
 import { createFxKeys } from '../ui/fx/fx-keys';
 import { createCrateRegistry } from './crates';
@@ -614,7 +615,6 @@ export function createApp(root: HTMLElement): void {
   });
   hintsButton.el.classList.add('app-hints');
   hintsButton.el.querySelector('.dojo-button-icon')!.innerHTML = KEYS_ICON;
-  hintsButton.el.title = 'Show / hide the key hints (H)';
   hintsButton.el.append(keyCap('H', { corner: true }));
   const allKeys = document.createElement('button');
   allKeys.type = 'button';
@@ -622,9 +622,20 @@ export function createApp(root: HTMLElement): void {
   allKeys.append(keyCap('?'), ' All keys');
   allKeys.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   allKeys.addEventListener('click', () => sheet.toggle());
+  // The two modifiers every glide key shares, said once here instead of on each control.
+  const keyLegend = document.createElement('div');
+  keyLegend.className = 'app-key-legend';
+  const legendRow = (key: string, words: string) => {
+    const row = document.createElement('span');
+    row.className = 'app-key-legend-row';
+    row.append(keyCap(key, { always: true }), ` ${words}`);
+    return row;
+  };
+  keyLegend.append(legendRow('⇧', '×2 speed'), legendRow(IS_MAC ? '⌥' : 'Alt', 'Snap'));
   const renderHints = () => {
     hintsButton.el.setAttribute('aria-pressed', String(hints.isOn()));
     allKeys.hidden = !hints.isOn();
+    keyLegend.hidden = !hints.isOn();
   };
   hints.onChange(renderHints);
   renderHints();
@@ -669,7 +680,7 @@ export function createApp(root: HTMLElement): void {
   coachSlot.append(coach.el, tutorial.bubble, coachCall.el);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
-  tools.append(tutorial.button, allKeys, hintsButton.el, sounds.el);
+  tools.append(tutorial.button, keyLegend, allKeys, hintsButton.el, sounds.el);
   header.append(brand, coachSlot, tools);
 
   const stage = document.createElement('div');

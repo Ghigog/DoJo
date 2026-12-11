@@ -61,7 +61,6 @@ export function countdownText(beats: number | null): string {
 export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart, onDismiss, onReset, onGoTo }: TutorialOptions) {
   const button = el('button', 'dojo-tutorial-toggle', 'Teach me');
   button.type = 'button';
-  button.title = 'Pick a lesson: the coach walks you through its tricks';
   button.setAttribute('aria-pressed', 'false');
   button.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   let on = false;
@@ -155,18 +154,16 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   label.append(count, title);
   const skip = el('button', 'dojo-tutorial-action', 'Skip');
   skip.type = 'button';
-  skip.title = 'Skip this lesson';
   skip.addEventListener('mousedown', (e) => e.preventDefault());
   skip.addEventListener('click', () => onSkip());
   const reset = el('button', 'dojo-tutorial-action', 'Reset');
   reset.type = 'button';
-  reset.title = 'Start this lesson again: both tracks back to the top, every knob and fader back to its start';
+  reset.setAttribute('aria-description', 'Start this lesson again from the top');
   reset.addEventListener('mousedown', (e) => e.preventDefault());
   reset.addEventListener('click', () => onReset());
   const close = el('button', 'dojo-tutorial-action is-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Stop the lessons');
-  close.title = 'Stop the lessons (progress is kept)';
   close.addEventListener('mousedown', (e) => e.preventDefault());
   close.addEventListener('click', () => onStop());
   head.append(icon, label, skip, close);
@@ -302,8 +299,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
         const state = skipped ? 'skipped' : s === null ? 'not yet' : `${s} of 3 stars`;
         const go = el('button', 'dojo-tutorial-star-go');
         go.type = 'button';
-        go.title = current ? `${name}: ${state}` : `${name}: ${state}. Click to go to this lesson`;
-        go.setAttribute('aria-label', go.title);
+        go.setAttribute('aria-label', current ? `${name}: ${state}` : `${name}: ${state}. Go to this lesson`);
         if (current) go.setAttribute('aria-current', 'step');
         go.disabled = current || !onGoTo;
         go.addEventListener('mousedown', (e) => e.preventDefault());

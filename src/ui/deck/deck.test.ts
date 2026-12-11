@@ -210,7 +210,7 @@ describe("deck", () => {
     const { el } = createDeck({ id: "A", player });
     set("ready");
     expect(el.querySelector(".dojo-deck-cue-time")!.textContent).toBe("1:12");
-    expect(el.querySelector<HTMLElement>(".dojo-deck-cue")!.title).toBe(CUE_HELP);
+    expect(el.querySelector<HTMLElement>(".dojo-deck-cue")!.getAttribute("aria-description")).toBe(CUE_HELP);
   });
 
   it("plays, pauses and holds cue", () => {
@@ -387,7 +387,7 @@ describe("deck sync", () => {
     expect(b.player.setTempo).toHaveBeenCalledWith(-20);
     const readout = deckB.el.querySelector(".dojo-deck-tempo-value") as HTMLElement;
     expect(readout.classList.contains("is-warn")).toBe(true);
-    expect(readout.title).toBe(TOO_FAR_TEXT);
+    expect(readout.getAttribute("aria-description")).toBe(TOO_FAR_TEXT);
     expect(deckB.el.textContent).not.toContain(TOO_FAR_TEXT);
     const slider = deckB.el.querySelector<HTMLInputElement>("input[type=range]")!;
     slider.value = "0";
