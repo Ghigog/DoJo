@@ -11,6 +11,7 @@ import { computePeaksSliced } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
 import type { DeckFx } from '../../audio/fx/fx';
 import { createFxPad, type FxPad } from '../fx/fx-pad';
+import { createFxButton } from '../fx/fx-button';
 import './deck.css';
 
 export interface DeckOptions {
@@ -428,7 +429,38 @@ export function createDeck({
   // FX pad under the tempo slider. Echo follows the tempo the deck plays at.
   const playingBpm = () => (bpm ? bpm * (1 + tempoPercent / 100) : null);
   const fxPad: FxPad | null = fx ? createFxPad({ deck: id, fx, getBpm: playingBpm }) : null;
-  if (fxPad) body.append(fxPad.el);
+  if (fxPad) {
+    body.append(fxPad.el);
+    // Phones: no room for the pad, so an FX button opens it over the deck (tap) or throws the
+    // effect from a floating grid (press and hold). Hidden where the pad shows.
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'dojo-deck-fx-close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', `Close deck ${id} effects`);
+    fxPad.el.prepend(close);
+    const setFxOpen = (open: boolean) => {
+      el.toggleAttribute('data-fx-open', open);
+      fxButton.setOpen(open);
+    };
+    const fxButton = createFxButton({
+      deck: id,
+      pad: fxPad,
+      onTap: () => {
+        playBlip('press');
+        setFxOpen(!el.hasAttribute('data-fx-open'));
+      },
+    });
+    close.addEventListener('click', () => setFxOpen(false));
+    // Esc, or a tap anywhere outside the deck, closes it.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && el.hasAttribute('data-fx-open')) setFxOpen(false);
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (el.hasAttribute('data-fx-open') && e.target instanceof Node && !el.contains(e.target)) setFxOpen(false);
+    });
+    body.insertBefore(fxButton.el, tempoRow);
+  }
 
   el.append(header, body);
 
