@@ -110,7 +110,6 @@ export function createTricks(options: TricksOptions = {}) {
   // Score and heat are buttons: each opens the trick list (score → the tricks, heat → its rules).
   const scoreBox = el('button', 'dojo-tricks-score dojo-tricks-open');
   scoreBox.type = 'button';
-  scoreBox.title = 'Trick list';
   scoreBox.addEventListener('click', () => options.onOpenList?.('tricks'));
   const scoreValue = el('output', 'dojo-tricks-points', '0');
   scoreBox.append(el('span', 'dojo-tricks-label', 'Set score'), scoreValue);
@@ -138,7 +137,7 @@ export function createTricks(options: TricksOptions = {}) {
   sticker.append(stickerMult, stickerTier);
   const heatBox = el('button', 'dojo-tricks-heat-box dojo-tricks-open');
   heatBox.type = 'button';
-  heatBox.title = 'Heat and boosts';
+  heatBox.setAttribute('aria-description', 'Show heat and boosts');
   heatBox.addEventListener('click', () => options.onOpenList?.('heat'));
   heatBox.append(heat, sticker);
   board.append(scoreBox, heatBox);

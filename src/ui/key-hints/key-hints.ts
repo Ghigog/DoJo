@@ -2,7 +2,7 @@ import './key-hints.css';
 
 /**
  * Keyboard hints drawn on the controls themselves: small paper key caps ("U", "Space"...).
- * They are decoration (aria-hidden; the controls keep their titles and labels) and only show
+ * They are decoration (aria-hidden; the controls keep their labels) and only show
  * while the page root carries `data-key-hints="on"`. Caps marked `deck` show only on the
  * selected deck and mixer strip (the one with `data-active`), so they follow ←/→.
  */

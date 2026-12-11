@@ -83,7 +83,6 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
   const close = el('button', 'dojo-tutorial-action is-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Not now');
-  close.title = 'Not now';
   close.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   close.addEventListener('click', () => onDismiss());
   head.append(icon, label, close);
@@ -120,7 +119,6 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
     }));
     const words = callWords(v.call);
     title.textContent = words.head;
-    title.title = words.head;
     section.hidden = v.status !== 'open' || v.sectionIn === null;
     if (v.sectionIn !== null) {
       section.textContent = sectionText(v.sectionIn);

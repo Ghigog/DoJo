@@ -76,10 +76,10 @@ export function formatTempo(percent: number): string {
   return `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
 }
 
-/** What Cue does, in plain words: the Cue button's tooltip. */
+/** What Cue does, in plain words: the Cue button's screen-reader description. */
 export const CUE_HELP =
   'Set cue (S): marks the nearest beat as the cue point. It never plays or pauses.';
-/** The cue readout's tooltip: clicking it jumps back to the cue point. */
+/** The To cue button's screen-reader description: clicking it jumps back to the cue point. */
 export const JUMP_HELP = 'Jump to cue (X): back to the cue point, still playing or paused.';
 
 /** A curved arrow back to a flag: jump to the cue point. */
@@ -167,7 +167,6 @@ export function createDeck({
     browse.type = 'button';
     browse.className = 'dojo-deck-meta dojo-deck-browse dojo-deck-pick';
     browse.setAttribute('aria-label', `Browse tracks for deck ${id}`);
-    browse.title = 'Browse tracks';
     const browseArrow = document.createElement('span');
     browseArrow.className = 'dojo-deck-browse-arrow';
     browseArrow.setAttribute('aria-hidden', 'true');
@@ -307,7 +306,6 @@ export function createDeck({
   });
   play.el.classList.add('dojo-deck-play', 'is-round');
   play.el.dataset.coach = `${id}:play`;
-  play.el.title = 'Play / pause (Space)';
   play.el.append(keyCap('Space', { corner: true }));
   const cue = createButton({
     label: 'Cue',
@@ -326,7 +324,7 @@ export function createDeck({
   jump.type = 'button';
   jump.className = 'dojo-control dojo-button dojo-deck-jump';
   jump.dataset.tool = 'cue';
-  jump.title = JUMP_HELP;
+  jump.setAttribute('aria-description', JUMP_HELP);
   jump.setAttribute('aria-label', 'Jump to cue');
   const jumpIcon = document.createElement('span');
   jumpIcon.className = 'dojo-deck-jump-icon';
@@ -340,7 +338,7 @@ export function createDeck({
   jump.append(jumpIcon, jumpText, keyCap('X', { corner: true }));
   jump.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   jump.addEventListener('click', () => jumpToCue());
-  cue.el.title = CUE_HELP;
+  cue.el.setAttribute('aria-description', CUE_HELP);
   cue.el.append(keyCap('S', { corner: true }));
 
   // Tempo
@@ -477,7 +475,6 @@ export function createDeck({
     }
     bpmValue.textContent = bpm ? String(Math.round(bpm * (1 + tempoPercent / 100))) : '–';
     bpmUnit.textContent = musicKey ? ` BPM · ${musicKey}` : ' BPM';
-    bpmReadout.title = musicKey ? `Key ${musicKey} (Camelot)` : '';
     const canSync = !!bpm && !!peer?.getBpm();
     syncButton.setDisabled(!canSync);
     const reason = !bpm
@@ -489,12 +486,11 @@ export function createDeck({
         : '';
     // Out of reach: the tempo number turns red instead of a note that pushes the slider down.
     syncNote.textContent = reason;
-    syncNote.title = reason;
     tempoReadout.classList.toggle('is-warn', tooFar);
-    if (tooFar) tempoReadout.title = TOO_FAR_TEXT;
-    else tempoReadout.removeAttribute('title');
-    if (reason && !canSync) syncButton.el.title = reason;
-    else syncButton.el.removeAttribute('title');
+    if (tooFar) tempoReadout.setAttribute('aria-description', TOO_FAR_TEXT);
+    else tempoReadout.removeAttribute('aria-description');
+    if (reason && !canSync) syncButton.el.setAttribute('aria-description', reason);
+    else syncButton.el.removeAttribute('aria-description');
   }
 
   function detectBpm(buffer: AudioBuffer | null) {
