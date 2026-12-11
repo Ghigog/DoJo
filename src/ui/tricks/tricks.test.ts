@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addTrick, restar, tierFor } from '../../game/tricks/scoring';
-import { createTricks, LAND_MS, MAX_POPS, MOOD_MS } from './tricks';
+import { createTricks, LAND_MS, MAX_POPS, MOOD_MS, progressText } from './tricks';
 import { ICON_IDS, trickIcon } from './icons';
 
 function rig() {
@@ -67,6 +67,23 @@ describe('trick HUD', () => {
     t.handle({ type: 'trick', entries: dabbul, line: [up, ...dabbul], pending: 0, replaced: ['drop'] });
     expect([...t.pops.querySelectorAll<HTMLElement>('.dojo-trick-pop')].map((c) => c.dataset.key)).toEqual(['blenda', 'dabbul']);
     expect(t.pops.querySelector('[data-key=dabbul] .dojo-trick-stars')).toBeNull();
+  });
+
+  it('shows long tricks under way as bars with their star marks, and clears them when the line lands', () => {
+    const { t } = rig();
+    t.handle({ type: 'open' });
+    t.handle({
+      type: 'progress',
+      items: [{ key: 'raida', id: 'raida', value: 5, max: 8, unit: 'beats', marks: [{ at: 4, stars: 2 }, { at: 8, stars: 3 }] }],
+    });
+    const row = t.pops.querySelector<HTMLElement>('.dojo-progress')!;
+    expect(row.textContent).toBe('Raida!★★★★★1 / 2 bars');
+    expect(row.style.getPropertyValue('--stripe')).toBe('var(--color-group-fade)');
+    expect([...row.querySelectorAll<HTMLElement>('.dojo-progress-mark')].map((m) => m.dataset.reached)).toEqual(['true', 'false']);
+    expect(row.querySelector('[role=progressbar]')!.getAttribute('aria-valuetext')).toBe('1 / 2 bars');
+    expect(progressText({ value: 3, max: 8, unit: 'cuts' })).toBe('3 / 8 cuts');
+    t.handle({ type: 'land', line: [], total: 0, heatGain: 0, heat: 0, tier: tierFor(0), score: 0 });
+    expect(t.pops.querySelector('.dojo-progress')).toBeNull();
   });
 
   it('lays the popups over the board, not over the stage', () => {

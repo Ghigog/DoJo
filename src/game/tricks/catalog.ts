@@ -149,5 +149,19 @@ export const BAILS: Record<BailId, { name: string; term: string; tip: string; ca
 /** Whether a line key meets a combo need ("swop:*" takes any band). */
 export const meets = (need: string, key: string) => (need.endsWith(':*') ? key.startsWith(need.slice(0, -1)) : key === need);
 
+/** "swop:high" → "Swop! Highs", "swop:*" → "Swop! (any band)", "combo:trippul" → "Trippul Swop!". */
+export function needLabel(key: string): string {
+  if (key.startsWith('combo:')) return COMBOS.find((c) => `combo:${c.id}` === key)?.name ?? key;
+  const [id, band] = key.split(':') as [TrickId, Band | '*' | undefined];
+  if (band === '*') return `${TRICKS[id].name} (any band)`;
+  return band ? `${TRICKS[id].name} ${BAND_LABEL[band]}` : TRICKS[id].name;
+}
+
+/** A combo's parts as line keys, with any combo it needs opened up into its own parts (Weeva! → Blenda! + 3 Swop!s). */
+export function comboParts(id: ComboId): string[] {
+  const c = COMBOS.find((x) => x.id === id)!;
+  return c.needs.flatMap((n) => (n.startsWith('combo:') ? comboParts(n.slice(6) as ComboId) : [n]));
+}
+
 /** The group a line entry belongs to: its trick's, or gold for a combo. */
 export const groupOf = (kind: 'trick' | 'combo', id: string): Group => (kind === 'combo' ? 'special' : TRICKS[id as TrickId].group);

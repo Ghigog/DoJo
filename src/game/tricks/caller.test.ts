@@ -107,8 +107,30 @@ describe('trick caller', () => {
     const trick = r.events.find((e) => e.type === 'trick' && e.entries[0].key === 'marsta');
     const marsta = trick?.type === 'trick' ? trick.entries[0] : null;
     expect(marsta).toMatchObject({ key: 'marsta', called: true, points: 600 * CALL_MULT * STAR_MULT[marsta!.stars!] });
-    expect(r.view()).toMatchObject({ status: 'landed', points: marsta!.points, call: { id: 'marsta' } });
-    r.run(5);
+    // Blenda! is in the line too, so the coach goes straight on to finish Weeva! with a swap.
+    expect(r.view()).toMatchObject({ status: 'open', call: { id: 'swop', combo: 'weeva' } });
+    expect(r.view().combo!.steps).toEqual([
+      { label: 'Blenda!', done: true }, { label: 'Swop! Lows', done: false },
+      { label: 'Swop! Mids', done: false }, { label: 'Swop! Highs', done: false },
+    ]);
+  });
+
+  it('after a Drop!, calls the Backwud! that finishes Pull Up!, with its checklist, and drops it when the line ends', () => {
+    const r = rig();
+    r.run(1.98);
+    r.state.crossfader = 0;
+    r.state.A.eq.low = -1;
+    r.state.B = deck({ playing: false, position: 0, cue: 0 });
+    r.run(0.02);
+    r.state.B.playing = true;
+    r.engine.note({ t: r.now(), deck: 'B', type: 'play' });
+    r.run(0.2);
+    // Several combos start with a Drop! only in Pull Up!: its one part left is the call.
+    expect(r.view()).toMatchObject({ status: 'open', call: { id: 'backwud', combo: 'pull-up', out: 'A', in: 'B' } });
+    expect(r.view().combo).toEqual({ id: 'pull-up', name: 'Pull Up!', steps: [{ label: 'Backwud!', done: false }, { label: 'Drop!', done: true }] });
+    // B goes away again: the line is cancelled, so the combo can't finish.
+    r.state.B.volume = 0;
+    r.run(3);
     expect(r.view().status).toBeNull();
   });
 

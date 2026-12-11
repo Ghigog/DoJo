@@ -294,6 +294,42 @@
   50% { opacity: 1; transform: scale(1) rotate(45deg); }
 }
 
+/* Long tricks under way: name, a bar in the group colour with bar lines and a star at each mark, the count. */
+.dojo-tricks-progress { grid-column: 1 / -1; grid-row: 3; display: grid; gap: 2px; padding-left: var(--space-2); }
+.dojo-tricks-progress:empty { display: none; }
+.dojo-progress {
+  display: grid;
+  grid-template-columns: 5.5em 160px auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: 8px;
+}
+.dojo-progress-name,
+.dojo-progress-count { font-size: var(--text-1); font-weight: 800; letter-spacing: var(--tracking-label); text-transform: uppercase; white-space: nowrap; }
+.dojo-progress-count { margin-left: 22px; font-family: var(--font-mono); font-weight: 700; }
+.dojo-progress-track { position: relative; height: 10px; border: var(--line-thin) solid var(--color-ink); background: var(--color-card); }
+.dojo-progress-fill {
+  height: 100%;
+  width: calc(var(--p) * 100%);
+  background: var(--stripe);
+  transition: width 120ms linear;
+}
+.dojo-progress-bar-line { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 100%); width: 1px; background: var(--color-ink-faint); }
+.dojo-progress-mark {
+  position: absolute;
+  top: -9px;
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+  padding: 0 2px;
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+  color: var(--color-ink-faint);
+  font-size: 9px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.dojo-progress-mark[data-reached='true'] { background: var(--stripe); color: var(--color-card); }
+
 /* Running total: an ink strip with a red shadow, NOT BANKED YET under it while the line is open. */
 /* Its children join the card's grid: the strip on the second row, NOT BANKED YET at the first's end. */
 .dojo-tricks-total { display: contents; }
@@ -393,6 +429,7 @@
   .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame { animation: none; }
   .dojo-tricks-fill { transition: none; }
   .dojo-sparkle { animation: none; opacity: 1; }
+  .dojo-progress-fill { transition: none; }
   .dojo-tricks-open,
   .dojo-tricks-open:hover,
   .dojo-tricks-open:active { transition: none; transform: none; }
@@ -415,6 +452,8 @@
   .dojo-trick-stars { font-size: var(--text-1); }
   .dojo-trick-next { font-size: 9px; }
   .dojo-trick-next::before { content: none; }
+  .dojo-progress { grid-template-columns: 96px auto; }
+  .dojo-progress-name { display: none; }
   .dojo-trick-name { font-size: var(--text-3); }
   .dojo-trick-pts { font-size: var(--text-2); }
   .dojo-trick-icon { width: 24px; height: 24px; }

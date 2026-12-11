@@ -487,5 +487,38 @@ describe('trick engine', () => {
       expect(cut(STEP)).toBe(3);
     });
   });
+
+  describe('progress', () => {
+    const progressOf = (r: ReturnType<typeof rig>, key: string) =>
+      r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.key === key) : []));
+
+    it('shows a fade moving toward its stars, then clears once it lands', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = -0.9;
+      r.run(5, (p) => (r.state.crossfader = -0.9 + 1.9 * p));
+      const fade = progressOf(r, 'raida');
+      expect(fade.length).toBeGreaterThan(4);
+      expect(fade.at(-1)!.value).toBeGreaterThan(fade[0].value);
+      expect(fade[0].marks).toEqual([{ at: 4, stars: 2 }, { at: 8, stars: 3 }]);
+      r.run(3);
+      const last = r.events.filter((e) => e.type === 'progress').at(-1);
+      expect(last?.type === 'progress' && last.items.some((p) => p.key === 'raida')).toBe(false);
+    });
+
+    it('counts a blend through its three stars', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position });
+      r.state.crossfader = 0;
+      r.run(2.2);
+      r.state.A.eq.low = -1;
+      r.run(4);
+      const blend = progressOf(r, 'blenda');
+      expect(blend.at(-1)!.value).toBeGreaterThan(8);
+      expect(blend[0].marks.map((m) => m.stars)).toEqual([1, 2, 3]);
+    });
+  });
 });
 

@@ -1,4 +1,4 @@
-import { BANDS, type Band, type TrickId } from './catalog';
+import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, type Band, type ComboId, type TrickId } from './catalog';
 import type { TrickEvent } from './engine';
 import {
   audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
@@ -30,6 +30,15 @@ export interface CalledTrick {
   /** The deck playing when the call came (the one to mix out of) and the other one, so the call can name them. */
   out?: DeckId;
   in?: DeckId;
+  /** Called to finish this combo (a part of it already landed in the line). */
+  combo?: ComboId;
+}
+
+/** A combo call's checklist: each part, ticked once it's in the line. */
+export interface ComboSteps {
+  id: ComboId;
+  name: string;
+  steps: { label: string; done: boolean }[];
 }
 
 export interface CallView {
@@ -41,6 +50,8 @@ export interface CallView {
   /** For a double drop: beats until the playing deck starts its next 8-bar section, else null. */
   sectionIn: number | null;
   points?: number;
+  /** For a call that finishes a combo: its parts so far. */
+  combo?: ComboSteps;
 }
 
 export interface CallerOptions {
@@ -95,6 +106,16 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
   return list.filter((c) => !inLine.has(c.band ? `${c.id}:${c.band}` : c.id));
 }
 
+/** A combo's checklist against the keys in the line. */
+export function stepsFor(id: ComboId, inLine: ReadonlySet<string>): ComboSteps {
+  const c = COMBOS.find((x) => x.id === id)!;
+  return {
+    id,
+    name: c.name,
+    steps: comboParts(id).map((n) => ({ label: needLabel(n).replace(' (any band)', ''), done: [...inLine].some((k) => meets(n, k)) })),
+  };
+}
+
 export function createTrickCaller({ onChange = () => {}, random = Math.random }: CallerOptions = {}) {
   let paused = false;
   let call: CalledTrick | null = null;
@@ -112,6 +133,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   const heardSince: Record<DeckId, number | null> = { A: null, B: null };
   let shown = '';
   let sectionIn: number | null = null;
+  let comboDue = false;
 
   const view = (): CallView => ({
     call: status ? call : null,
@@ -119,6 +141,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     barsLeft: Math.max(0, Math.ceil(WINDOW_BARS - callBars)),
     sectionIn: status === 'open' ? sectionIn : null,
     ...(status === 'landed' ? { points } : {}),
+    ...(status && call?.combo ? { combo: stepsFor(call.combo, inLine) } : {}),
   });
   function emit() {
     const v = view();
@@ -166,6 +189,10 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
       else heardSince[id] = null;
     }
     if (paused) return;
+    if (comboDue) {
+      comboDue = false;
+      if (callCombo()) return;
+    }
     const side = sides();
     const main = side ? s.decks[side.out] : null;
     const beat = main ? beatSeconds(main) : null;
@@ -210,6 +237,44 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     emit();
   }
 
+  /**
+   * After a trick lands, the coach calls the part that would finish a combo: of the combos the line has started,
+   * the one with the fewest parts left whose next part fits the decks now. Taken instead of the next random call,
+   * never over an open one.
+   */
+  function callCombo(): boolean {
+    if (paused || !lineOpen || status === 'open' || !last) return false;
+    const side = sides();
+    // Both decks heard: the mix is still under way (once the old track has gone, the line is about to bank).
+    if (!side?.both) return false;
+    const fits = candidates(last, side, inLine);
+    let best: { call: CalledTrick; left: number } | null = null;
+    for (const c of COMBOS) {
+      if (inLine.has(comboKey(c.id))) continue;
+      const parts = comboParts(c.id);
+      const done = parts.filter((n) => [...inLine].some((k) => meets(n, k)));
+      const left = parts.filter((n) => !done.includes(n));
+      if (!done.length || !left.length || (best && best.left <= left.length)) continue;
+      // The first part left that the decks allow now.
+      for (const need of left) {
+        const [id, band] = need.split(':') as [TrickId, Band | '*' | undefined];
+        const fit = fits.find((f) => f.id === id && (band === undefined || band === '*' || f.band === band));
+        if (fit) {
+          best = { call: { ...fit, combo: c.id }, left: left.length };
+          break;
+        }
+      }
+    }
+    if (!best) return false;
+    call = { ...best.call, out: side.out, in: side.in };
+    recent = [call.id, ...recent].slice(0, 2);
+    status = 'open';
+    callBars = 0;
+    quietBars = 0;
+    emit();
+    return true;
+  }
+
   /** Feed the engine's events here, after the engine has seen the snapshot. */
   function trick(e: TrickEvent) {
     switch (e.type) {
@@ -219,13 +284,16 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
         break;
       case 'trick': {
         for (const entry of e.entries) inLine.add(entry.key);
+        if (e.upgrade) break;
         const hit = e.entries.find((x) => x.called);
         if (hit && status === 'open') {
           points = hit.points;
           landedAt = last?.t ?? 0;
           end('landed');
-          emit();
         }
+        // On the next snapshot (the engine may award before this one shows the new deck heard), the coach calls the
+        // part that finishes a combo: straight on from a landed call, the checklist showing the tick.
+        comboDue = true;
         break;
       }
       case 'land':
@@ -233,6 +301,8 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
       case 'cancel':
         lineOpen = false;
         inLine = new Set();
+        // A combo call can't finish once its line has gone.
+        if (status === 'open' && call?.combo) end();
         // Let the mix breathe before the next call.
         if (status === null) quietBars = Math.min(quietBars, waitBars - SETTLE_BARS);
         break;

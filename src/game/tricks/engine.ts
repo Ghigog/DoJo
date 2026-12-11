@@ -18,7 +18,23 @@ export type TrickEvent =
   | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier; detail?: string }
   /** The line ended with no trick: `empty` when the old track left (it landed bare), else the new one went away again. */
   | { type: 'cancel'; empty?: boolean }
-  | { type: 'heat'; heat: number; tier: Tier };
+  | { type: 'heat'; heat: number; tier: Tier }
+  /** Long tricks under way, for the progress bars: empty when none is. */
+  | { type: 'progress'; items: Progress[] };
+
+/** A long trick under way: how far it has got, and where each star is earned. */
+export interface Progress {
+  /** The trick's line key ("wosha:low"). */
+  key: string;
+  id: TrickId;
+  band?: Band;
+  /** How far, in `unit`s: beats (shown as bars) or chop cuts. */
+  value: number;
+  max: number;
+  unit: 'beats' | 'cuts';
+  /** Where each star is earned along the bar. */
+  marks: { at: number; stars: Stars }[];
+}
 
 export interface TrickState {
   heat: number;
@@ -136,6 +152,8 @@ interface Line {
   bassBeats: number;
   /** Minging! was held off while a fade moved: the Raida! was with tracks not matched (★ at most). */
   fadeDrift: boolean;
+  /** The progress bars last sent, to send only changes. */
+  progressKey: string;
   driftSince: number | null;
   mudSince: number | null;
   loudSince: number | null;
@@ -215,7 +233,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     line = {
       out, in: incoming, start: s.t, entries: [], awarded: new Set(),
       outSilentSince: null, inSilentSince: null, noneSince: null,
-      blendBeats: 0, bassBeats: 0, fadeDrift: false, driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
+      blendBeats: 0, bassBeats: 0, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
       pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
     };
     onEvent({ type: 'open' });
@@ -482,6 +500,71 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     }
   }
 
+  /**
+   * Long tricks under way, for the progress bars: Raida! once the faders start handing over, Blenda! while the
+   * blend holds, Wosha! while a band rolls down, Chop! once the cuts start, Marsta! while the by-ear match holds.
+   * Each goes once it reaches ★★★ (or stops).
+   */
+  function progress(s: Snapshot) {
+    if (!line) return;
+    const L = line;
+    const beat = beatOf(s, L.in);
+    const starsOf = (key: string) => L.entries.find((e) => e.key === key)?.stars ?? 0;
+    const items: Progress[] = [];
+    const span = history.filter((h) => h.t >= L.start);
+    // Raida!: the out fader came down (or in's went up) since the line opened, cleanly, and out is still heard.
+    if (span.length > 1 && !L.awarded.has('raida') && audible(s, L.out) && clean(span, L)) {
+      const outMax = Math.max(...span.map((h) => faderGain(h, L.out)));
+      const inMin = Math.min(...span.map((h) => faderGain(h, L.in)));
+      if (outMax - faderGain(s, L.out) >= 0.05 || faderGain(s, L.in) - inMin >= 0.05) {
+        items.push({
+          key: 'raida', id: 'raida', value: (s.t - L.start) / beat, max: RAIDA_FULL_BEATS, unit: 'beats',
+          marks: [{ at: RAIDA_BEATS, stars: L.fadeDrift ? 1 : 2 }, { at: RAIDA_FULL_BEATS, stars: 3 }],
+        });
+      }
+    }
+    // Blenda!: a bar together, then a bass down for 1 and 3 bars, on one bar.
+    if (L.blendBeats > 0 && starsOf('blenda') < 3) {
+      items.push({
+        key: 'blenda', id: 'blenda', value: Math.min(4, L.blendBeats) + L.bassBeats, max: 4 + BLEND_BASS_BEATS, unit: 'beats',
+        marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 4 + BLEND_BASS_BEATS, stars: 3 }],
+      });
+    }
+    for (const band of BANDS) {
+      // Wosha!: out's band on its way down, steadily, from where it was last up.
+      const v = s.decks[L.out].eq[band];
+      const from = lastUpBefore(L.out, band, s.t);
+      if (v < UP - 0.05 && v > DOWN && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`) &&
+        steady(L.out, band, from, s.t, beat)) {
+        items.push({
+          key: `wosha:${band}`, id: 'wosha', band, value: (s.t - from) / beat, max: 32, unit: 'beats',
+          marks: [{ at: WASH_BEATS, stars: 1 }, { at: 16, stars: 2 }, { at: 32, stars: 3 }],
+        });
+      }
+      // Chop!: cuts on the beat so far.
+      const kills = decks[L.out].kills[band].filter((k) => k.onBeat && k.t >= L.start - 16 * beat && s.t - k.t <= 4 * beat);
+      if (kills.length && starsOf(`chop:${band}`) < 3) {
+        items.push({
+          key: `chop:${band}`, id: 'chop', band, value: Math.min(8, kills.length), max: 8, unit: 'cuts',
+          marks: [{ at: 4, stars: 1 }, { at: 8, stars: 3 }],
+        });
+      }
+    }
+    // Marsta!: the by-ear match held, toward a bar (★) and 4 bars (★★★).
+    const since = decks[L.in].byEarSince;
+    if (since !== null && starsOf('marsta') < 3) {
+      items.push({
+        key: 'marsta', id: 'marsta', value: (s.t - since) / beat, max: 16, unit: 'beats',
+        marks: [{ at: MARSTA_BEATS, stars: 1 }, { at: 16, stars: 3 }],
+      });
+    }
+    // Send on a change of a quarter beat (or a cut), not every sample.
+    const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.marks.map((m) => m.stars)]));
+    if (key === L.progressKey) return;
+    L.progressKey = key;
+    onEvent({ type: 'progress', items });
+  }
+
   /** Whether out's and in's band both sat above −0.3 for more than a beat since the line opened. */
   function overlapped(L: Line, band: Band, beat: number): boolean {
     let since: number | null = null;
@@ -644,6 +727,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (line) {
       detect(s);
       bails(s);
+      progress(s);
     }
     if (line) {
       const L = line as Line;
