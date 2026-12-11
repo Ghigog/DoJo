@@ -12,6 +12,7 @@ import {
   isAllowedRequest,
   isBotCheck,
   listingFromInfo,
+  mixSeed,
 } from './youtube-helper';
 
 /** A stand-in yt-dlp: answers --version, -J and downloads, and counts downloads. */
@@ -22,6 +23,7 @@ function fakeYtDlp(dir: string): string {
     `#!/bin/sh
 case " $* " in  # spaced, so a temp folder name such as .tmp-…-Jx2 is not taken for -J
   *--version*) echo 2026.12.06 ;;
+  *" -j "*list=RDaaaaaaaaaaa*) sleep 0.3; echo '{"id":"aaaaaaaaaaa","title":"One","duration":61,"playlist_title":"Mix - One"}'; echo '{"id":"ccccccccccc","title":"Three","duration":63,"playlist_title":"Mix - One"}' ;;
   *" -j "*--flat-playlist*) echo "$*" >> "${dir}/args.log"; echo '{"id":"aaaaaaaaaaa","title":"One","duration":61,"playlist_title":"Warm-up"}'; echo '{"id":"bbbbbbbbbbb","title":"[Deleted video]","playlist_title":"Warm-up"}'; echo '{"id":"ccccccccccc","title":"Three","duration":63,"playlist_title":"Warm-up"}' ;;
   *--flat-playlist*) echo "$*" >> "${dir}/args.log"; echo '{"title":"Warm-up","entries":[{"id":"aaaaaaaaaaa","title":"One","duration":61},{"id":"bbbbbbbbbbb","title":"[Deleted video]"}]}' ;;
   *" -J "*xxxxxxxxxxx*) echo 'ERROR: [youtube] xxxxxxxxxxx: Video unavailable' >&2; exit 1 ;;
@@ -75,6 +77,12 @@ describe('pure helpers', () => {
   it("keeps yt-dlp's reason from its last error line", () => {
     expect(errorFromStderr('WARNING: x\nERROR: [youtube] abcdefghijk: Video unavailable\n')).toBe('Video unavailable');
     expect(errorFromStderr('')).toContain('yt-dlp -U');
+  });
+
+  it('finds a Mix seed video, and none in other playlists', () => {
+    expect(mixSeed('RD14e_Z0v-n_8')).toBe('14e_Z0v-n_8');
+    expect(mixSeed('RDAMVM14e_Z0v-n_8')).toBe('14e_Z0v-n_8');
+    expect(mixSeed('PLwarm')).toBeNull();
   });
 
   it('types audio by extension', () => {
@@ -138,6 +146,27 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     } finally {
       server.close();
     }
+  });
+
+  it("opens a Mix on its seed video at once (oEmbed), then adds yt-dlp's tracks without repeating it", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ title: 'One', author_name: 'Kiko Brandt' })));
+    const mixHelper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir, fetch });
+    const job = mixHelper.listStream('RDaaaaaaaaaaa');
+    const firsts: string[][] = [];
+    await new Promise<void>((done) => {
+      const stop = job.watch(() => {
+        firsts.push(job.entries.map((e) => e.id));
+        if (job.done) {
+          stop();
+          done();
+        }
+      });
+    });
+    expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain('oembed');
+    expect(firsts[0]).toEqual(['aaaaaaaaaaa']); // the seed, before yt-dlp printed anything
+    expect(job.title).toBe('Mix - One');
+    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'ccccccccccc']);
+    expect(job.entries[0]).toMatchObject({ title: 'One', channel: 'Kiko Brandt' });
   });
 
   it("reads a YouTube Mix from its seed video's page, capped at its first 25 tracks", async () => {

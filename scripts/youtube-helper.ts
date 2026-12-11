@@ -76,6 +76,12 @@ const text = (...values: unknown[]): string | undefined => {
 };
 const UNAVAILABLE = /^\[(private|deleted|unavailable)/i;
 
+/** A Mix's seed video ("RD<id>", "RDAMVM<id>"), or null for any other playlist. */
+export function mixSeed(playlistId: string): string | null {
+  const seed = playlistId.slice(-11);
+  return isMix(playlistId) && playlistId.length >= 13 && VIDEO_ID.test(seed) ? seed : null;
+}
+
 /** One playable entry of a listing, or null (private, deleted, live). */
 export function entryFromInfo(e: RawEntry): HelperEntry | null {
   if (typeof e.id !== 'string' || !VIDEO_ID.test(e.id)) return null;
@@ -199,6 +205,8 @@ export interface HelperOptions {
   cookiesFrom?: string;
   /** Clock, for the pause after a bot check. */
   now?: () => number;
+  /** For the Mix seed's title (YouTube's oEmbed); default the global fetch. */
+  fetch?: typeof fetch;
 }
 
 export function createYouTubeHelper({
@@ -206,6 +214,7 @@ export function createYouTubeHelper({
   cacheDir = resolve('.cache/youtube'),
   cookiesFrom,
   now = Date.now,
+  fetch: doFetch = globalThis.fetch,
 }: HelperOptions = {}) {
   /** Which yt-dlp to run; a failed lookup is tried again on the next request. */
   let found: Promise<string> | null = null;
@@ -291,6 +300,24 @@ export function createYouTubeHelper({
       for (const l of [...listeners]) l();
     };
     listJobs.set(id, { job, at: now() });
+    const seen = new Set<string>();
+    let fromYtDlp = 0;
+    const add = (entry: HelperEntry) => {
+      if (seen.has(entry.id)) return;
+      seen.add(entry.id);
+      job.entries.push(entry);
+    };
+    // A Mix comes from one watch page, so yt-dlp prints all of it at once, seconds in. Its seed
+    // video is known from the id: YouTube's oEmbed names it in a blink, so the crate opens on it.
+    const seed = mixSeed(id);
+    if (seed) {
+      void seedEntry(seed).then((entry) => {
+        if (!entry || job.done || job.entries.length) return;
+        job.title ??= `Mix - ${entry.title}`;
+        add(entry);
+        changed();
+      });
+    }
     const end = isMix(id) ? MIX_ENTRIES : MAX_PLAYLIST_ENTRIES;
     // --lazy-playlist: without it yt-dlp reads every page of the playlist before printing the first entry.
     const args = ['-j', '--flat-playlist', '--lazy-playlist', '--playlist-end', String(end), '--no-warnings', playlistUrl(id)];
@@ -305,12 +332,15 @@ export function createYouTubeHelper({
           }
           job.title ??= text(info.playlist_title) ?? 'YouTube';
           const entry = entryFromInfo(info);
-          if (entry) job.entries.push(entry);
+          if (entry) {
+            fromYtDlp++;
+            add(entry);
+          }
           changed();
         }),
       )
       .then((r) => {
-        if (r.code !== 0 && !job.entries.length) job.error = failed(r.stderr);
+        if (r.code !== 0 && !fromYtDlp) job.error = failed(r.stderr);
       })
       .catch((err: unknown) => {
         job.error = err instanceof HelperError ? err : new HelperError(500, 'The YouTube helper failed.');
@@ -322,6 +352,21 @@ export function createYouTubeHelper({
         changed();
       });
     return job;
+  }
+
+  /** A video's title and channel from YouTube's oEmbed (no yt-dlp start-up), or null. */
+  async function seedEntry(videoId: string): Promise<HelperEntry | null> {
+    try {
+      const watch = `https://www.youtube.com/watch?v=${videoId}`;
+      const res = await doFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { title?: unknown; author_name?: unknown };
+      return entryFromInfo({ id: videoId, title: body.title, channel: body.author_name });
+    } catch {
+      return null;
+    }
   }
 
   async function download(id: string): Promise<string> {
