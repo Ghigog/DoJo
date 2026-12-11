@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { addTrick, restar, tierFor } from '../../game/tricks/scoring';
 import { createTricks, LAND_MS, MAX_POPS, MOOD_MS, progressText } from './tricks';
 import { ICON_IDS, trickIcon } from './icons';
+import type { Progress } from '../../game/tricks/engine';
 
 function rig() {
   const timers: { fn: () => void; ms: number }[] = [];
@@ -84,6 +85,16 @@ describe('trick HUD', () => {
     expect(progressText({ value: 3, max: 8, unit: 'cuts' })).toBe('3 / 8 cuts');
     t.handle({ type: 'land', line: [], total: 0, heatGain: 0, heat: 0, tier: tierFor(0), score: 0 });
     expect(t.pops.querySelector('.dojo-progress')).toBeNull();
+  });
+
+  it('shows a Marsta! hold building before any line opens, and hides it when the hold stops', () => {
+    const { t } = rig();
+    const marsta: Progress = { key: 'marsta', id: 'marsta', value: 2, max: 4, unit: 'beats', marks: [{ at: 4, stars: 1 }] };
+    t.handle({ type: 'progress', items: [marsta] });
+    expect(t.pops.dataset.state).toBe('line');
+    expect(t.pops.querySelector('.dojo-progress')!.textContent).toContain('Marsta!');
+    t.handle({ type: 'progress', items: [] });
+    expect(t.pops.dataset.state).toBe('idle');
   });
 
   it('lays the popups over the board, not over the stage', () => {
