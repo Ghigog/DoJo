@@ -93,11 +93,21 @@ export function createApp(root: HTMLElement): void {
     },
   });
   const marks = createCoachMarks(root);
+  /** The lesson step the coach last selected a deck for. */
+  let lastStep: string | null = null;
   const tutor = createTutor({
     onChange: (view) => {
       tutorial.render(view);
       // Point at the controls the open step needs; nothing while a card waits for OK.
-      marks.set(view.card ? [] : targetsFor(view.trick, view.stepId, view.out));
+      const targets = view.card ? [] : targetsFor(view.trick, view.stepId, view.out);
+      marks.set(targets);
+      // A new step whose controls are all on one deck selects that deck, so its keys (S, Space, N...) act there.
+      const stepKey = view.card ? null : `${view.trick}:${view.stepId}:${view.out}`;
+      if (stepKey && stepKey !== lastStep) {
+        const sides = new Set(targets.filter((x) => x.control !== 'crossfader-end').map((x) => x.deck).filter((d) => d !== null));
+        if (sides.size === 1) shortcuts?.activate([...sides][0]);
+      }
+      lastStep = stepKey ?? lastStep;
     },
     onMood: (mood) => coach?.setMood(mood),
     // A failed try starts both tracks again from the top, so every retry begins from the same setup.

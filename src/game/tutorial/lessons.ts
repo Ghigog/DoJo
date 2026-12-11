@@ -180,6 +180,7 @@ const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08
 
 const faderDown: Step = {
   id: 'fader-down',
+  // Met by either control: the fader down, or the crossfader over on the other deck's side.
   say: (c) => `Deck ${c.in} fader down.`,
   done: inSilent,
   undone: (c) => `Deck ${c.in}'s fader came up.`,
@@ -223,14 +224,22 @@ const killInLow: Step = {
   undone: (c) => `Deck ${c.in}'s Low came back up.`,
 };
 
+/** The incoming deck's fader is up but the crossfader keeps it out: say so. */
+export function inHint(c: Ctx): string | null {
+  if (faderGain(c.s, c.in) >= 0.5) return null;
+  if (c.i.volume >= 0.7) return `Crossfader toward deck ${c.in}.`;
+  return null;
+}
+
+// "In" is what the room hears: the channel fader and the crossfader together, so either one brings a deck in.
 const bringInUp: Step = {
   id: 'bring-in-up',
-  say: (c) => `Deck ${c.in} fader up.`,
+  say: (c) => `Bring deck ${c.in} in.`,
   done: (c) => audible(c.s, c.in) && faderGain(c.s, c.in) >= 0.5,
   frees: ['fader-down'],
   breathe: 1,
   praise: 'Both in.',
-  hint: phaseHint,
+  hint: (c) => inHint(c) ?? phaseHint(c),
 };
 
 const cueIn = (onPhrase = false): Step => ({
@@ -256,10 +265,11 @@ const cueIn = (onPhrase = false): Step => ({
 
 const openPausedFader: Step = {
   id: 'open-paused',
-  say: (c) => `Deck ${c.in} fader up.`,
+  say: (c) => `Open deck ${c.in}.`,
   done: (c) => !c.i.playing && faderGain(c.s, c.in) >= 0.5,
-  undone: (c) => (c.i.playing ? `Deck ${c.in} is playing.` : `Deck ${c.in}'s fader came down.`),
+  undone: (c) => (c.i.playing ? `Deck ${c.in} is playing.` : `Deck ${c.in} went quiet.`),
   frees: ['fader-down'],
+  hint: inHint,
 };
 
 const xfadeOut: Step = {
@@ -312,11 +322,12 @@ export const LESSONS: readonly Lesson[] = [
     key: 'raida',
     intro: 'Fade one track into the next.',
     steps: [
-      xfadeOut, inFaderUp, playIn, sync, align, killInLow,
+      // Faders only: no EQ in this one.
+      xfadeOut, inFaderUp, playIn, sync, align,
       awaits('raida', (c) => `Slide the crossfader to deck ${c.in} over 2 bars.`, {
         praise: name('raida'),
       }),
-      landIt((c) => `Deck ${c.in} Low back up.`),
+      landIt((c) => `Let deck ${c.in} play on.`),
     ],
     miss: (m) => m.rideBeats !== null && m.rideBeats < 8
       ? `${Math.max(1, Math.round(m.rideBeats))} beats. Take 8 or more.`
@@ -426,7 +437,7 @@ export const LESSONS: readonly Lesson[] = [
         hint: matchHint,
       },
       align, killInLow,
-      awaits('marsta', (c) => `Deck ${c.in} fader up.`, { praise: name('marsta') }),
+      awaits('marsta', (c) => `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: inHint }),
       finishBlend,
     ],
     miss: () => 'Match by slider, lock the kicks, hold a bar.',
@@ -633,7 +644,7 @@ export const COMBO_LESSONS: readonly Lesson[] = [
         hint: matchHint,
       },
       align, killInLow,
-      awaits('marsta', (c) => `Deck ${c.in} fader up.`, { praise: name('marsta') }),
+      awaits('marsta', (c) => `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: inHint }),
       awaits('blenda', () => 'Hold both together a bar.', { praise: comboName('old-skool') }),
       finishBlend,
     ],

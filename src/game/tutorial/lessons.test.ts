@@ -18,10 +18,14 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-type Kit = { st: { crossfader: number }; o: DeckSnap; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+type Kit = { st: { crossfader: number; B: DeckSnap }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type'] }) => void; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+
+/** Trick keys the engine awarded in the last play-through. */
+const landedKeys: string[] = [];
 
 /** Plays a lesson through. With `scripts`, those steps are played that way, and the first miss is returned. */
 function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
+  landedKeys.length = 0;
   // The app's side of a step's `act`: the coach detunes the incoming deck like a hand move on its slider.
   const tutor = createTutor({
     lessons: TUTORIAL.filter((l) => l.key === key),
@@ -31,7 +35,10 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       note({ deck: side, type: 'tempo' });
     },
   });
-  const engine = createTrickEngine((e) => tutor.trick(e));
+  const engine = createTrickEngine((e) => {
+    if (e.type === 'trick') landedKeys.push(...e.entries.map((x) => x.key));
+    tutor.trick(e);
+  });
   let t = 0;
   const st = { A: deck(), B: deck({ playing: false }), crossfader: 0, level: 0.3 };
   const snap = (): Snapshot => ({
@@ -84,7 +91,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     }
     done.add(id);
     if (scripts[id]) {
-      scripts[id]({ st, o, hint: () => tutor.view().hint, run, waitBeat, tick });
+      scripts[id]({ st, o, note, hint: () => tutor.view().hint, run, waitBeat, tick });
       tick();
       continue;
     }
@@ -167,6 +174,48 @@ describe('every lesson can be finished', () => {
       expect(v.stars[0]).toBeGreaterThanOrEqual(1);
     });
   }
+});
+
+describe('the crossfader counts as volume', () => {
+  it('takes deck B out with the crossfader, then brings it in with the crossfader alone', () => {
+    let hint: string | null = null;
+    const v = playThrough('blenda', {
+      // Deck B's fader stays up the whole lesson.
+      'fader-down': ({ st }) => { st.crossfader = -1; },
+      'bring-in-up': ({ st, hint: h, run }) => {
+        run(0.2);
+        hint = h();
+        st.crossfader = 0;
+      },
+    });
+    expect(hint).toBe('Crossfader toward deck B.');
+    expect(v.tone, v.text).toBe('done');
+  });
+});
+
+describe('a missed Drop! says why', () => {
+  it('a press of Play a fifth of a second late', () => {
+    const v = playThrough('drop', {
+      'do-drop': ({ st, run, waitBeat, tick, note }) => {
+        waitBeat();
+        run(0.2);
+        st.B.playing = true;
+        tick();
+        note({ deck: 'B', type: 'play' });
+      },
+    });
+    expect(v.card?.term).toBe('No Drop!');
+    expect(v.text).toMatch(/2\d\d ms late\. Press Play right on a beat\./);
+  });
+});
+
+describe('the Raida! lesson', () => {
+  it('is faders only: no step touches an EQ', () => {
+    const raida = TUTORIAL.find((l) => l.key === 'raida')!;
+    expect(raida.steps.map((x) => x.id).filter((id) => /low|mid|high/.test(id))).toEqual([]);
+    expect(playThrough('raida').tone).toBe('done');
+    expect(landedKeys).toContain('raida');
+  });
 });
 
 describe('a missed Kat! says why', () => {

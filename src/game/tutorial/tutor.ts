@@ -1,7 +1,7 @@
 import { BAILS, GROUP_LABEL, MODS, TRICKS, type BailId, type ComboId, type Group, type ModId, type Stars, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatAt, beatSeconds, biggestDrop, faderGain, matched, other, phaseGap, type ControlEvent, type DeckId,
+  audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, type ControlEvent, type DeckId,
   type Snapshot,
 } from '../tricks/signals';
 import {
@@ -124,6 +124,14 @@ export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
   return null;
 }
 
+/** Why a press of Play at the Drop! step wasn't a Drop!: how far off the beat it was, or what else to check. */
+export function dropMiss(off: number | null, beat: number): string {
+  if (off !== null && Math.abs(off) > katWindowBeats(beat)) {
+    return `${Math.round(Math.abs(off) * beat * 1000)} ms ${off < 0 ? 'early' : 'late'}. Press Play right on a beat.`;
+  }
+  return 'Play from the cue, with the fader open, on a beat.';
+}
+
 export function createTutor({
   onChange = () => {}, onMood = () => {}, onRetry = () => {}, onAct = () => {}, onNextLesson = () => {}, storage, lessons = TUTORIAL,
 }: TutorOptions = {}) {
@@ -170,6 +178,8 @@ export function createTutor({
   let backNote: string | null = null;
   /** Steps whose `act` the app already did in this try. */
   let acted = new Set<string>();
+  /** The incoming deck was started at a Drop! step: when, and how far off the outgoing deck's beat (beats, signed). */
+  let playAt: { t: number; off: number | null; beat: number } | null = null;
 
   function load(): { lesson: number; results: Record<string, LessonResult>; skipped?: string[] } {
     try {
@@ -235,6 +245,7 @@ export function createTutor({
     tries += 1;
     stepIndex = 0;
     acted = new Set();
+    playAt = null;
     got = new Set();
     synced = false;
     blendBeats = 0;
@@ -368,6 +379,14 @@ export function createTutor({
 
   /** Feed control events (Sync, play, load) here too. */
   function note(e: ControlEvent) {
+    if (e.type === 'play' && running() && last && e.deck === other(out) && lesson()!.steps[stepIndex]?.id === 'do-drop') {
+      const o = last.decks[out];
+      const beat = beatSeconds(o) ?? beatNow(last);
+      const b = beatAt(o);
+      const at = b === null ? null : b + (o.playing ? Math.max(0, e.t - last.t) / beat : 0);
+      playAt = { t: e.t, off: at === null ? null : at - Math.round(at), beat };
+      return;
+    }
     if (e.type !== 'sync' || !running()) return;
     synced = true;
     if (lesson()?.noSync) missTry('minging', 'Sync pressed', 'No Sync in this one: your ears do the matching.');
@@ -380,6 +399,15 @@ export function createTutor({
     if (phase === 'off' || phase === 'done') return emit();
 
     if (running()) track(s, prev);
+    // Started at the Drop! step but the engine saw no Drop!: say how far off the beat the press was.
+    if (running() && playAt && s.t - playAt.t > 0.6) {
+      const p = playAt;
+      playAt = null;
+      if (!got.has('drop')) {
+        missTry('minging', 'No Drop!', dropMiss(p.off, p.beat));
+        return emit();
+      }
+    }
 
     // The intro, the praise and the result wait on their card's OK.
     if (phase === 'intro' && !card && !gateText(s, lineOpen)) beginTry(s);
