@@ -338,8 +338,6 @@ export function createDeck({
 
   // Tempo
   const tempoReadout = text('output', 'dojo-deck-tempo-value', formatTempo(0));
-  const tempoChip = text('span', 'label dojo-deck-tempo-chip', 'Tempo');
-  tempoChip.setAttribute('aria-hidden', 'true');
   tempoReadout.setAttribute('aria-hidden', 'true');
   const applyTempo = (percent: number) => {
     player.setTempo(percent);
@@ -374,7 +372,7 @@ export function createDeck({
   const nudgeSlower = keyCap(',');
   const nudgeFaster = keyCap('.');
   nudgeKeys.append(nudgeSlower, nudgeFaster);
-  tempoHead.append(tempoChip, nudgeKeys, tempoReadout);
+  tempoHead.append(nudgeKeys, tempoReadout);
   const scale = document.createElement('div');
   scale.className = 'dojo-deck-tempo-scale';
   scale.setAttribute('aria-hidden', 'true');
