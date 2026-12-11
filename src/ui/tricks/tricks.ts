@@ -267,6 +267,8 @@ export function createTricks(options: TricksOptions = {}) {
   }
 
   let shown: LineEntry[] = [];
+  /** A line is open in the engine (between 'open' and its land, bail or cancel). */
+  let lineOpen = false;
 
   function renderProgress(items: readonly Progress[]) {
     meters.replaceChildren(...items.slice(0, 2).map(progressRow));
@@ -277,6 +279,7 @@ export function createTricks(options: TricksOptions = {}) {
   function handle(e: TrickEvent) {
     switch (e.type) {
       case 'open':
+        lineOpen = true;
         clearPops();
         shown = [];
         pops.dataset.state = 'line';
@@ -294,6 +297,7 @@ export function createTricks(options: TricksOptions = {}) {
         showTotal(e.line, true);
         break;
       case 'land': {
+        lineOpen = false;
         meters.replaceChildren();
         scoreValue.textContent = fmt(e.score);
         scoreBox.setAttribute('aria-label', `Set score ${fmt(e.score)}. Show the trick list`);
@@ -313,6 +317,7 @@ export function createTricks(options: TricksOptions = {}) {
         break;
       }
       case 'bail': {
+        lineOpen = false;
         meters.replaceChildren();
         renderHeat(e.heat, e.tier);
         const b = BAILS[e.id];
@@ -335,13 +340,21 @@ export function createTricks(options: TricksOptions = {}) {
         break;
       }
       case 'cancel':
+        lineOpen = false;
         fadeAfter(0);
         break;
       case 'heat':
         renderHeat(e.heat, e.tier);
         break;
       case 'progress':
-        if (pops.dataset.state === 'line') renderProgress(e.items);
+        if (lineOpen) {
+          if (pops.dataset.state === 'line') renderProgress(e.items);
+        } else if (e.items.length && (pops.dataset.state === 'idle' || pops.dataset.state === 'line')) {
+          // No line yet: a hold building in the headphones (Marsta!) shows on its own.
+          stopFade();
+          pops.dataset.state = 'line';
+          renderProgress(e.items);
+        } else if (!e.items.length && pops.dataset.state === 'line') clearPops();
         break;
     }
   }

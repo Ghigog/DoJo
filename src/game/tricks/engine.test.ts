@@ -379,6 +379,45 @@ describe('trick engine', () => {
     expect(r.names()).not.toContain('marsta');
   });
 
+  it('scores Marsta! after a Sync once the DJ knocks either deck off the match and finds it again by hand', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.run(1);
+    r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
+    r.run(1);
+    // Off and back by hand on deck A, the playing deck: from here the match is by ear.
+    r.state.A.tempo = 2;
+    r.engine.note({ t: r.now(), deck: 'A', type: 'tempo' });
+    r.run(1);
+    r.state.A.tempo = 0;
+    r.engine.note({ t: r.now(), deck: 'A', type: 'tempo' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position + 8, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(10);
+    r.state.B.volume = 1;
+    r.run(0.5);
+    expect(r.names()).toContain('marsta');
+  });
+
+  it('keeps a by-ear match held in the headphones for when the deck comes in, even if the beats drift after', () => {
+    const r = rig();
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.run(1);
+    r.state.B = deck({ playing: true, position: r.state.A.position + 8, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(10);
+    // A hold building with no line open shows as a progress bar.
+    const free = r.events.filter((e) => e.type === 'progress' && e.items.some((p) => p.id === 'marsta'));
+    expect(free.length).toBeGreaterThan(0);
+    // The beats slip a quarter beat (a nudge too far), then B comes in: the held match still counts.
+    r.state.B.position += 0.125;
+    r.run(1);
+    r.state.B.volume = 1;
+    r.run(0.5);
+    expect(r.names()).toContain('marsta');
+  });
+
   describe('stars', () => {
     const starsOf = (r: ReturnType<typeof rig>, key: string) => {
       let stars: number | undefined;

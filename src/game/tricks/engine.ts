@@ -112,6 +112,11 @@ interface DeckTrack {
   byEarSince: number | null;
   /** Tempo range while matched by ear (a nudge moves it), for Marsta! ★★★. */
   byEarTempo: { min: number; max: number } | null;
+  /**
+   * Marsta! stars already earned by a by-ear match held before any line opened (lined up in the headphones, or
+   * with both decks up after a bail), kept until a Sync, a reload or a hand tempo move off the match. 0: none.
+   */
+  byEarHeld: number;
 }
 
 const newTrack = (): DeckTrack => ({
@@ -136,6 +141,7 @@ const newTrack = (): DeckTrack => ({
   settleUntil: -Infinity,
   byEarSince: null,
   byEarTempo: null,
+  byEarHeld: 0,
 });
 
 interface Line {
@@ -183,6 +189,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let last: Snapshot | null = null;
   /** The trick the coach has called (see `caller.ts`): the first one landed while it's set earns the boost. */
   let call: { id: TrickId; band?: Band } | null = null;
+  /** Last progress sent while no line is open (Marsta!'s hold), so it's sent on a change only. */
+  let freeProgressKey = '[]';
 
   const beatOf = (s: Snapshot, id: DeckId) => beatSeconds(s.decks[id]) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
 
@@ -237,7 +245,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
     };
     onEvent({ type: 'open' });
-    if (byEar(s, incoming)) once(s, 'marsta', 'marsta', undefined, undefined, marstaStars(s, incoming));
+    freeProgressKey = '';
+    const held = matched(s.decks[incoming], s.decks[out]) ? decks[incoming].byEarHeld : 0;
+    if (byEar(s, incoming) || held) {
+      const now = byEar(s, incoming) ? marstaStars(s, incoming) : 1;
+      once(s, 'marsta', 'marsta', undefined, undefined, Math.max(now, held) as Stars);
+    }
     const drop = decks[incoming].pendingDrop;
     if (drop && s.t - drop.t <= 0.5) once(s, 'drop', 'drop', undefined, drop.mods, drop.stars);
     decks[incoming].pendingDrop = null;
@@ -263,6 +276,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       tr.byEarTempo = ok
         ? { min: Math.min(tr.byEarTempo?.min ?? d.tempo, d.tempo), max: Math.max(tr.byEarTempo?.max ?? d.tempo, d.tempo) }
         : null;
+      const clean = since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since;
+      if (!clean) tr.byEarHeld = 0;
+      else if (!line && byEar(s, id)) tr.byEarHeld = Math.max(tr.byEarHeld, marstaStars(s, id));
     }
   }
   /** Marsta! stars now: ★★ speeds within 0.25% and kicks within 1/16; ★★★ within 0.1%, held 4 bars, no nudge. */
@@ -501,6 +517,24 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   }
 
   /**
+   * With no line open, Marsta!'s hold still shows while it builds (matching in the headphones), toward the bar
+   * that earns it; it scores when that deck comes in.
+   */
+  function freeProgress(s: Snapshot) {
+    const items: Progress[] = [];
+    for (const id of ['A', 'B'] as const) {
+      const since = decks[id].byEarSince;
+      if (since === null || items.length) continue;
+      const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
+      items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }] });
+    }
+    const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4)]));
+    if (key === freeProgressKey) return;
+    freeProgressKey = key;
+    onEvent({ type: 'progress', items });
+  }
+
+  /**
    * Long tricks under way, for the progress bars: Raida! once the faders start handing over, Blenda! while the
    * blend holds, Wosha! while a band rolls down, Chop! once the cuts start, Marsta! while the by-ear match holds.
    * Each goes once it reaches ★★★ (or stops).
@@ -706,7 +740,14 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const tr = decks[id];
       if (!tr.tempoMoved) continue;
       tr.tempoMoved = false;
-      if (!matched(s.decks.A, s.decks.B) && tempoGap(s.decks.A, s.decks.B) !== null) tr.lastOffMatch = s.t;
+      // Either deck's slider leaving the decks unmatched starts a fresh by-ear match for both (a Sync before
+      // that no longer counts against it), and drops a held one.
+      if (!matched(s.decks.A, s.decks.B) && tempoGap(s.decks.A, s.decks.B) !== null) {
+        for (const x of [decks.A, decks.B]) {
+          x.lastOffMatch = s.t;
+          x.byEarHeld = 0;
+        }
+      }
     }
     for (const tr of Object.values(decks)) {
       if (tr.pendingScratcha !== null && s.t - tr.pendingScratcha > 8) tr.pendingScratcha = null;
@@ -731,7 +772,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       detect(s);
       bails(s);
       progress(s);
-    }
+    } else freeProgress(s);
     if (line) {
       const L = line as Line;
       const beat = beatOf(s, L.in);
@@ -765,6 +806,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     switch (e.type) {
       case 'load':
         tr.lastLoad = e.t;
+        tr.byEarHeld = 0;
         break;
       case 'sync':
         tr.lastSync = e.t;
