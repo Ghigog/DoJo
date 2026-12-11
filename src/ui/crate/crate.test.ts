@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { READING_TEXT } from '../../library/bpm-chip';
 import { EMPTY_TITLE, READING_CRATE_TEXT, createCrate, loadedToast, type Crate } from './crate';
-import { createFakeCrate, singleArtistTracks, threeArtistTracks } from './fake-crate';
+import { createFakeCrate, createTrickleCrate, fakeTracks, singleArtistTracks, threeArtistTracks, TRICKLE_PROFILES } from './fake-crate';
 
 let crate: Crate | null = null;
 
@@ -39,6 +39,44 @@ describe('createCrate', () => {
     expect(stage.dataset.side).toBe('A');
   });
 
+
+  it('fills in album by album: blank sleeves at the back, new albums drop in, a tag says what is left', () => {
+    const source = createTrickleCrate(fakeTracks().slice(0, 30), TRICKLE_PROFILES.cloud, { id: 'koofr', name: 'Koofr' });
+    const { crate, q } = setup({ sources: [source] });
+    crate.open();
+    source.restart();
+    expect(q('.dojo-crate').dataset.state).toBe('filling');
+    expect(crate.el.querySelectorAll('.dojo-crate-card.is-ghost').length).toBe(3);
+    expect(q('.dojo-crate-note').hidden).toBe(true);
+    expect(q('.dojo-crate-progress-text').textContent).toBe('Finding tracks…');
+    vi.advanceTimersByTime(1500);
+    const first = crate.el.querySelectorAll('.dojo-crate-albums [role="option"]').length;
+    expect(first).toBeGreaterThan(0);
+    expect(q('.dojo-crate-progress-text').textContent).toMatch(/^(Finding tracks · \d+|Filling crate · \d+\/\d+)$/);
+    // The albums already there don't drop again; the ones that arrive later do.
+    expect(crate.el.querySelectorAll('.dojo-crate-card.is-new').length).toBeLessThanOrEqual(first);
+    let dropping = 0;
+    for (let t = 0; t < 2000; t += 100) {
+      vi.advanceTimersByTime(100);
+      dropping = Math.max(dropping, crate.el.querySelectorAll('.dojo-crate-card.is-new').length);
+    }
+    expect(crate.el.querySelectorAll('.dojo-crate-albums [role="option"]').length).toBeGreaterThan(first);
+    expect(dropping).toBeGreaterThan(0);
+    vi.advanceTimersByTime(10_000);
+    expect(q('.dojo-crate').dataset.state).toBe('ready');
+    expect(crate.el.querySelectorAll('.dojo-crate-card.is-ghost').length).toBe(0);
+    expect(q('.dojo-crate-progress-text').textContent).toMatch(/^Reading BPM · \d+ to go$/);
+    vi.advanceTimersByTime(600_000);
+    expect(q('.dojo-crate-progress').hidden).toBe(true);
+    source.stop();
+  });
+
+  it('opens a full crate without dropping its albums in', () => {
+    const { crate } = setup();
+    crate.open();
+    expect(crate.el.querySelectorAll('.dojo-crate-card.is-new').length).toBe(0);
+    expect(crate.el.querySelector<HTMLElement>('.dojo-crate-progress')!.hidden).toBe(true);
+  });
 
   it('prints no hint caption under the opened crate', () => {
     const { crate } = setup();

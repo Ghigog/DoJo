@@ -128,6 +128,10 @@ interface Entry {
 
 export const EMPTY_TITLE = 'No crate yet';
 export const EMPTY_TEXT = 'Pick your music with Local, Cloud or Stream below.';
+/** How long an arriving album takes to drop into the crate (the CSS animation), and the gap between drops. */
+const DROP_MS = 520;
+const DROP_GAP_MS = 110;
+
 export const READING_CRATE_TEXT = 'Reading your crate…';
 export const loadedToast = (title: string, side: Side) => `${title} → deck ${side}`;
 
@@ -168,7 +172,17 @@ export function createCrate(options: CrateOptions): Crate {
   /** Every album of every source, artist by artist (A–Z), each artist's albums together. */
   let entries: Entry[] = [];
   let albumsBuilt = '';
+  /** Blank sleeves at the back of the stack while albums are still coming in. */
+  let ghosts = 0;
+  /** When each album drawn so far dropped (or drops) into the crate; one not in here is new. */
+  const seen = new Map<string, number>();
+  /** When the latest drop starts, so albums arriving together fall one after another. */
+  let lastDrop = -Infinity;
+  /** False until the first albums are drawn, so a crate that opens full doesn't rain cards. */
+  let seenAny = false;
   let thumb = 0;
+  /** The DJ has flicked or pulled since these sources were set: arriving albums keep their place. */
+  let moved = false;
   let pulled: number | null = null;
   let pulledId: string | null = null;
   let out = false;
@@ -217,6 +231,13 @@ export function createCrate(options: CrateOptions): Crate {
     tagRow.append(b);
     return b;
   });
+  const progress = h('span', 'dojo-crate-tag dojo-crate-progress mono');
+  progress.setAttribute('role', 'status');
+  progress.hidden = true;
+  const progressText = h('span', 'dojo-crate-progress-text');
+  const progressBar = h('span', 'dojo-crate-progress-bar');
+  progress.append(progressText, progressBar);
+  tagRow.append(progress);
   tagRow.hidden = tags.length === 0;
 
   const scrub = h('div', 'dojo-crate-scrub');
@@ -397,9 +418,31 @@ export function createCrate(options: CrateOptions): Crate {
     const nodes: HTMLElement[] = [];
     for (let i = end - 1; i >= start; i--) {
       const card = h('div', 'dojo-crate-card dojo-crate-face');
+      if (lvl === albumLevel && i >= entries.length) {
+        card.classList.add('is-ghost');
+        card.setAttribute('aria-hidden', 'true');
+        lvl.cards.push({ el: card, chip: card, index: i });
+        nodes.push(card);
+        continue;
+      }
       card.id = `${uid}-${idPrefix}-${i}`;
       card.setAttribute('role', 'option');
       const chip = make(i, card);
+      if (lvl === albumLevel) {
+        // A rebuild while a card is still falling carries on its fall (a negative delay).
+        const id = entryId(entries[i]);
+        const now = performance.now();
+        if (!seen.has(id)) {
+          const at = seenAny ? Math.max(now, lastDrop + DROP_GAP_MS) : -Infinity;
+          if (seenAny) lastDrop = at;
+          seen.set(id, at);
+        }
+        const at = seen.get(id)!;
+        if (now < at + DROP_MS) {
+          card.classList.add('is-new');
+          card.style.setProperty('--drop-delay', `${Math.round(at - now)}ms`);
+        }
+      }
       const index = i;
       card.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -409,12 +452,13 @@ export function createCrate(options: CrateOptions): Crate {
       nodes.push(card);
     }
     lvl.stack.replaceChildren(...nodes);
+    if (lvl === albumLevel && entries.length) seenAny = true;
   }
 
   const buildCards = () =>
     buildLevel(
       albumLevel,
-      entries.length,
+      entries.length + ghosts,
       thumb,
       'card',
       (i, card) => {
@@ -495,7 +539,8 @@ export function createCrate(options: CrateOptions): Crate {
     entries = groupArtists(list).flatMap((g, group) =>
       g.items.map((e, k) => ({ ...e, group, first: k === 0, bucket: g.bucket })),
     );
-    if (prevThumbId) {
+    // Until the DJ flicks, the front of the stack stays in front while albums arrive.
+    if (prevThumbId && moved) {
       const found = entries.findIndex((e) => entryId(e) === prevThumbId);
       if (found >= 0) thumb = found;
     }
@@ -509,8 +554,12 @@ export function createCrate(options: CrateOptions): Crate {
       } else pulled = found;
     }
 
-    const albumsKey = entries.map((e) => `${entryId(e)}\u0000${e.album.tracks.length}`).join('\u0001');
-    if (albumsKey !== albumsBuilt || windowStart(entries.length, thumb) !== albumLevel.start) {
+    // Still filling: a few blank sleeves at the back say more albums are on the way.
+    const coming = states.some((s) => s.status === 'scanning' && (s.listing || (s.waiting ?? 0) > 0));
+    ghosts = coming ? 3 : 0;
+    const albumsKey =
+      entries.map((e) => `${entryId(e)}\u0000${e.album.tracks.length}`).join('\u0001') + `\u0002${ghosts}`;
+    if (albumsKey !== albumsBuilt || windowStart(entries.length + ghosts, thumb) !== albumLevel.start) {
       albumsBuilt = albumsKey;
       buildCards();
       buildTapes();
@@ -521,6 +570,7 @@ export function createCrate(options: CrateOptions): Crate {
     const peer = getPeerBpm();
     for (const c of albumLevel.cards) {
       const e = entries[c.index];
+      if (!e) continue;
       const chip = albumChip(e.album.tracks.map((t) => t.bpm), peer);
       setChip(c.chip, chip);
       c.el.setAttribute('aria-label', cardLabel(e, chip));
@@ -557,12 +607,14 @@ export function createCrate(options: CrateOptions): Crate {
     });
     if (menuFor) renderList();
 
+    renderProgress(states);
+
     // Status note when there is nothing to flick through.
-    const scanning = states.some((s) => s.status === 'scanning');
+    const scanning = states.some((s) => s.status === 'scanning') && !coming;
     const errors = states.filter((s) => s.status === 'error').map((s) => s.error ?? '');
     const empty = entries.length === 0;
-    note.hidden = !empty;
-    el.dataset.state = empty ? (scanning ? 'reading' : errors.length ? 'error' : 'empty') : 'ready';
+    note.hidden = !empty || coming;
+    el.dataset.state = coming ? 'filling' : empty ? (scanning ? 'reading' : errors.length ? 'error' : 'empty') : 'ready';
     if (empty) {
       if (scanning) {
         noteTitle.textContent = READING_CRATE_TEXT;
@@ -579,6 +631,38 @@ export function createCrate(options: CrateOptions): Crate {
       'aria-label',
       `Crate for deck ${side}: ${plural(entries.length, 'album')}, artist by artist. Arrow keys flip through, Enter pulls one out, Escape closes.`,
     );
+  }
+
+  /** The paper tag over the crate that says what is still coming in: files, tags, then BPMs. */
+  function renderProgress(states: CrateState[]): void {
+    let found = 0;
+    let waiting = 0;
+    let reading = 0;
+    let listing = false;
+    for (const s of states) {
+      if (s.status === 'error') continue;
+      found += s.found ?? 0;
+      waiting += s.waiting ?? 0;
+      reading += s.reading;
+      listing ||= s.status === 'scanning' && !!s.listing;
+    }
+    let text = '';
+    let done = 1;
+    if (listing) {
+      text = found ? `Finding tracks · ${found}` : 'Finding tracks…';
+      done = 0;
+    } else if (waiting > 0) {
+      text = `Filling crate · ${found - waiting}/${found}`;
+      done = (found - waiting) / found;
+    } else if (reading > 0) {
+      text = `Reading BPM · ${reading} to go`;
+      done = found ? (found - reading) / found : 0;
+    }
+    progress.hidden = !text;
+    progress.dataset.phase = listing ? 'listing' : waiting > 0 ? 'filling' : 'bpm';
+    progressText.textContent = text;
+    progressBar.style.setProperty('--done', String(done));
+    tagRow.hidden = tags.length === 0 && !text;
   }
 
   // ---- Crates card ----
@@ -783,7 +867,8 @@ export function createCrate(options: CrateOptions): Crate {
     const next = clamp(n, 0, count() - 1);
     if (next === thumb) return;
     thumb = next;
-    if (windowStart(entries.length, thumb) !== albumLevel.start) buildCards();
+    moved = true;
+    if (windowStart(entries.length + ghosts, thumb) !== albumLevel.start) buildCards();
     refreshContent();
     layout();
   }
@@ -801,6 +886,7 @@ export function createCrate(options: CrateOptions): Crate {
     pulled = n;
     pulledId = entryId(e);
     thumb = n;
+    moved = true;
     out = false;
     raised = 0;
     playBlip('press');
@@ -990,6 +1076,10 @@ export function createCrate(options: CrateOptions): Crate {
       out = false;
     }
     sources = [...list];
+    moved = false;
+    seen.clear();
+    seenAny = false;
+    lastDrop = -Infinity;
     unsubscribes = sources.map((s) => s.subscribe(render));
     albumsBuilt = '\u0000stale'; // differs from any real key, so the cards rebuild
     render();

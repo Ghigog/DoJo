@@ -54,6 +54,64 @@ describe('createLibraryCrate', () => {
     expect(await cache.get('id:B/x.mp3')).toEqual({ tags: null, tagsVersion: TAGS_VERSION, bpm: null }); // undecodable
   });
 
+  it('fills in folder by folder, each track once its tags are read', async () => {
+    const one = fakeFile('A/one.mp3', { bpm: 120, partial: true });
+    const two = fakeFile('B/two.mp3', { bpm: 122, partial: true });
+    let finish!: () => void;
+    const provider: CrateProvider = {
+      id: 'p',
+      name: 'Crate',
+      async scan(_signal, onFound) {
+        onFound?.([one]);
+        await new Promise<void>((r) => (finish = r));
+        onFound?.([two]);
+        return [one, two];
+      },
+    };
+    const tagsFor = new Map<string, (t: TrackTags) => void>();
+    let calls = 0;
+    const readTags = vi.fn(
+      () => new Promise<TrackTags | null>((r) => tagsFor.set(calls++ === 0 ? 'one' : 'two', r as (t: TrackTags) => void)),
+    );
+    const crate = createLibraryCrate(provider, {
+      cache: createMemoryCache(),
+      decode: async () => buffer(120),
+      analyse: async () => 120,
+      readTags,
+      notifyDelay: 0,
+    });
+    await vi.waitFor(() => expect(tagsFor.has('one')).toBe(true));
+    expect(crate.state()).toMatchObject({ status: 'scanning', listing: true, found: 1, waiting: 1, albums: [] });
+    tagsFor.get('one')!({ album: 'First', artist: 'Kiko' });
+    await vi.waitFor(() => expect(crate.state().albums.map((a) => a.title)).toEqual(['First']));
+    expect(crate.state()).toMatchObject({ listing: true, waiting: 0 });
+    finish();
+    await vi.waitFor(() => expect(tagsFor.has('two')).toBe(true));
+    expect(crate.state()).toMatchObject({ status: 'scanning', listing: false, found: 2, waiting: 1 });
+    tagsFor.get('two')!({ album: 'Second', artist: 'Lola' });
+    await crate.idle();
+    expect(crate.state()).toMatchObject({ status: 'ready', listing: false, found: 2, waiting: 0 });
+    expect(crate.state().albums.map((a) => a.title).sort()).toEqual(['First', 'Second']);
+  });
+
+  it('lets a track in untagged when its up-front tag read fails', async () => {
+    const file = { ...fakeFile('A/one.mp3', { bpm: 120 }), reader: async () => Promise.reject(new Error('offline')) };
+    const provider: CrateProvider = { id: 'p', name: 'Crate', scan: async () => [file] };
+    const crate = createLibraryCrate(provider, {
+      cache: createMemoryCache(),
+      decode: async () => buffer(120),
+      analyse: async () => 120,
+      readTags: async (read) => {
+        await read(0, 10);
+        return null;
+      },
+      notifyDelay: 0,
+    });
+    await crate.idle();
+    expect(crate.state()).toMatchObject({ status: 'ready', waiting: 0 });
+    expect(crate.state().albums.flatMap((a) => a.tracks.map((t) => t.key))).toEqual(['A/one.mp3']);
+  });
+
   it('uses the cache instead of analysing again', async () => {
     const cache = createMemoryCache();
     await cache.put('id:A/one.mp3', { bpm: 128, tags: { album: 'Saltwater', title: 'One' } });
