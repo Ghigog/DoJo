@@ -35,6 +35,7 @@ import { createTrickCaller } from '../game/tricks/caller';
 import { createCoachCall } from '../ui/coach-call/coach-call';
 import { createTrickList } from '../ui/trick-list/trick-list';
 import { createTutor } from '../game/tutorial/tutor';
+import { beltFor } from '../game/tutorial/belt';
 import { createTutorial } from '../ui/tutorial/tutorial';
 import { createCoachMarks } from '../ui/tutorial/coach-marks';
 import { targetsFor } from '../game/tutorial/targets';
@@ -98,6 +99,8 @@ export function createApp(root: HTMLElement): void {
   const tutor = createTutor({
     onChange: (view) => {
       tutorial.render(view);
+      // The coach's jacket wears the colour of the last lesson group the DJ has finished.
+      coach?.setBelt(beltFor(tutor.progress()));
       // Point at the controls the open step needs; nothing while a card waits for OK.
       const targets = view.card ? [] : targetsFor(view.trick, view.stepId, view.out);
       marks.set(targets);
@@ -663,6 +666,7 @@ export function createApp(root: HTMLElement): void {
   coach = createCharacter({
     getLevel: () => mixer.getLevel(),
     isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
+    belt: beltFor(tutor.progress()),
   });
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';

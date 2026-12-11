@@ -52,8 +52,16 @@ function paletteFrom(colour: (token: string) => string): Palette {
   return { ...roles, confetti: CONFETTI_TOKENS.map(colour) };
 }
 
-/** The app palette: CSS variables, so the coach follows tokens.css. */
-export const CSS_PALETTE: Palette = paletteFrom((t) => `var(--color-${t})`);
+/**
+ * The app palette: CSS variables, so the coach follows tokens.css. The jacket (hood and body) and
+ * its pocket read `--coach-jacket` / `--coach-pocket` first: the belt colour the DJ has earned in
+ * Teach me (character.css). With none set the jacket is card white, like a white belt.
+ */
+export const CSS_PALETTE: Palette = {
+  ...paletteFrom((t) => `var(--color-${t})`),
+  hoodie: 'var(--coach-jacket, var(--color-card))',
+  pocket: 'var(--coach-pocket, var(--color-tool-volume))',
+};
 
 /** Literal colours for files that can't read CSS (favicons), parsed from tokens.css text. */
 export function paletteFromTokens(tokensCss: string): Palette {

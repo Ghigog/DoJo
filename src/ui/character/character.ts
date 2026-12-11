@@ -9,6 +9,7 @@ import {
   type Detail,
   type Mood,
 } from './coach-svg';
+import type { Group } from '../../game/tricks/catalog';
 import './character.css';
 
 export type { Detail, Mood } from './coach-svg';
@@ -19,6 +20,8 @@ export interface CharacterOptions {
   /** Detail tier, or 'auto' (default) to pick it from the rendered height. */
   detail?: Detail | 'auto';
   mood?: Mood;
+  /** The Teach me group whose colour the jacket wears (`beltFor`); null or omitted is white. */
+  belt?: Group | null;
 }
 
 /** How long the celebrate confetti stays in the DOM (the CSS animation is a little shorter). */
@@ -32,10 +35,17 @@ function toTransform(p: Pose): string {
   return `translateY(${p.y.toFixed(1)}px) rotate(${p.rotate}deg) scale(${p.scaleX.toFixed(3)}, ${p.scaleY.toFixed(3)})`;
 }
 
-export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'auto', mood: initialMood = 'neutral' }: CharacterOptions) {
+export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'auto', mood: initialMood = 'neutral', belt = null }: CharacterOptions) {
   const el = document.createElement('div');
   el.className = 'dojo-character';
   el.setAttribute('aria-hidden', 'true');
+
+  /** The jacket's colour: a data attribute that character.css turns into `--coach-jacket`. */
+  function setBelt(next: Group | null) {
+    if (next) el.dataset.belt = next;
+    else delete el.dataset.belt;
+  }
+  setBelt(belt);
 
   const reduceQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const reduced = () => reduceQuery?.matches === true;
@@ -147,6 +157,8 @@ export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'a
     el,
     setMood,
     setDetail,
+    setBelt,
+    getBelt: () => (el.dataset.belt as Group | undefined) ?? null,
     getMood: () => mood,
     getDetail: () => detail,
     destroy() {
