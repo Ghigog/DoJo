@@ -662,10 +662,13 @@
 /* Mirrored decks: wherever the decks stand either side of the mixer, deck B is deck A's mirror image,
    so Sync, the disc and the rest sit on the side facing the mixer on both. The rows flip through
    direction: rtl; what must still read or move left to right (text, sliders, the waveform and its
-   times, the FX pad's axes and its effect order) is set back to ltr. Phones in portrait stack the
+   times, the FX pad's axes and its effect order) is set back to ltr, and so is the deck bar. Phones in portrait stack the
    decks, so nothing flips there. */
 @media (min-width: 760px), (orientation: landscape) and (max-height: 500px) {
   .dojo-deck[data-deck='B'] { direction: rtl; }
+  /* The deck bar doesn't flip: badge, track name, BPM, as on deck A, so the BPM stays at the right end,
+     clear of the coach's bubble, which can cover the B badge at the bar's left end. */
+  .dojo-deck[data-deck='B'] .dojo-deck-header { direction: ltr; }
   .dojo-deck[data-deck='B'] :is(
     .dojo-deck-title, .dojo-deck-track, .dojo-deck-bpm-value, .dojo-deck-bpm, .dojo-deck-meta,
     .dojo-deck-message, .dojo-deck-sync-note, .dojo-deck-remote, .dojo-deck-time, .dojo-deck-stage,
