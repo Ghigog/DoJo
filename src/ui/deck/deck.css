@@ -478,3 +478,35 @@
 .dojo-deck-remote.is-error .dojo-deck-remote-text { color: var(--color-bad); }
 .dojo-deck[data-state='ready'] .dojo-deck-zone,
 .dojo-deck[data-state='playing'] .dojo-deck-zone { grid-auto-flow: column; gap: var(--space-2); }
+
+/* Very short landscape (under 380px tall): one transport row (play, cue, tempo readout, Sync) under the
+   waveform and the slider under that. The sync note gives way; the BPM in the deck bar still says '–'. */
+@media (orientation: landscape) and (max-height: 380px) {
+  .dojo-deck-header { min-height: 36px; }
+  .dojo-deck-title { flex-basis: 36px; font-size: var(--text-5); }
+  .dojo-deck-actions { height: 36px; }
+  .dojo-deck-actions .dojo-button { min-height: 36px; height: 36px; }
+  .dojo-deck-body {
+    grid-template-columns: 44px 44px auto minmax(0, 1fr);
+    column-gap: var(--space-2);
+    grid-template-rows: minmax(28px, 1fr) auto auto;
+    padding: var(--space-1) var(--space-2);
+  }
+  .dojo-deck-play, .dojo-deck-cue { min-width: 44px; min-height: 44px; }
+  .dojo-deck-play { width: 44px; height: 44px; }
+  .dojo-deck-play .dojo-button-icon { font-size: 24px; }
+  .dojo-deck-cue { width: 44px; height: 44px; font-size: var(--text-3); }
+  .dojo-deck-tempo-value { font-size: var(--text-2); }
+  .dojo-deck-sync-target { display: none; }
+  .dojo-deck-sync-note { display: none; }
+  .dojo-deck-tempo { display: contents; }
+  .dojo-deck-tempo-value { grid-column: 3; grid-row: 2; }
+  .dojo-deck-tempo .dojo-deck-sync { grid-column: 4; grid-row: 2; }
+  .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1 / -1; grid-row: 3; height: 40px; }
+  .dojo-deck[data-state='error'] .dojo-deck-zone { grid-row: 1 / 3; }
+}
+/* Small phones in landscape (an iPhone SE): no room for the readout; the slider's bubble shows the tempo. */
+@media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
+  .dojo-deck-tempo-value { display: none; }
+  .dojo-deck-tempo .dojo-deck-sync .dojo-button { min-width: 0; padding: 0 var(--space-2); }
+}

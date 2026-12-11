@@ -171,3 +171,17 @@
   transform: translateY(-50%);
   margin-left: var(--space-2);
 }
+
+/* Very short landscape (under 380px tall): smaller knobs and fader so the crossfader stays on screen. */
+@media (orientation: landscape) and (max-height: 380px) {
+  .dojo-mixer-deck { font-size: var(--text-4); }
+  .dojo-mixer-eq .dojo-knob { width: 36px; height: 36px; }
+  .dojo-mixer .dojo-slider.is-vertical { height: 76px; }
+  .dojo-mixer-cross { padding: 0 var(--space-3) var(--space-1); }
+  .dojo-mixer-cross .dojo-slider.is-horizontal { height: 40px; }
+  .dojo-mixer-cross-head { display: none; }
+}
+@media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
+  .dojo-mixer-channel { column-gap: var(--space-1); padding: var(--space-1); }
+  .dojo-mixer .dojo-slider.is-vertical { width: 44px; }
+}
