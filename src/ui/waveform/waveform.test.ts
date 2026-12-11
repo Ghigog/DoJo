@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { beatTickStep, createWaveform } from './waveform';
+import { beatTickStep, createWaveform, sectionsFit } from './waveform';
 
 HTMLCanvasElement.prototype.getContext = () => null;
 
@@ -116,5 +116,14 @@ describe('beatTickStep', () => {
   });
   it('draws none without a grid', () => {
     expect(beatTickStep(0, 300, 600)).toBe(0);
+  });
+});
+
+describe('sectionsFit', () => {
+  it('marks 8-bar sections when they sit at least 4 px apart', () => {
+    expect(sectionsFit(124, 300, 600)).toBe(true); // ~31 px a section
+    expect(sectionsFit(124, 120, 64)).toBe(true); // ~8 px, a phone's deck
+    expect(sectionsFit(174, 600, 64)).toBe(false); // ~1 px: a red comb, left unmarked
+    expect(sectionsFit(0, 300, 600)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import './waveform.css';
-import { ease, isOnBeat, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
+import { PHRASE_BEATS } from '../../game/tricks/signals';
+import { ease, isOnBeat, isSectionStart, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
 
 export type WaveformState = 'empty' | 'loading' | 'ready';
 
@@ -11,6 +12,14 @@ export interface WaveformOptions {
 const KEY_SEEK_SECONDS = 5;
 /** Beat ticks closer than this (px) thin out to every 4th, 16th, … beat. */
 const MIN_TICK_GAP = 5;
+/** Section starts closer than this (px) would be a red comb: they are left unmarked (the zoom shows them). */
+const MIN_SECTION_GAP = 4;
+
+/** True when 8-bar sections sit far enough apart on a waveform `width` px wide to mark each one. Pure. */
+export function sectionsFit(bpm: number, duration: number, width: number): boolean {
+  if (!(bpm > 0) || !(duration > 0) || !(width > 0)) return false;
+  return ((PHRASE_BEATS * 60) / bpm / duration) * width >= MIN_SECTION_GAP;
+}
 
 /** The beat grid the ticks are drawn from: `offset` is the first beat, in seconds of track. */
 export interface WaveformBeats {
@@ -111,14 +120,26 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     const step = beats ? beatTickStep(beats.bpm, duration, w) : 0;
     if (beats && step > 0) {
       const period = 60 / beats.bpm;
-      ctx.fillStyle = faint;
+      const marks = sectionsFit(beats.bpm, duration, w);
       // The grid runs back into the intro too: the first beat is where the music starts.
       const n0 = -Math.floor(beats.offset / period / step) * step;
+      ctx.fillStyle = faint;
       for (let n = n0, t = beats.offset + n0 * period; t <= duration; n += step, t = beats.offset + n * period) {
+        if (marks && isSectionStart(n)) continue; // drawn red below
         const x = Math.round((t / duration) * w);
         const len = n % (step * 4) === 0 ? 7 : 4;
         ctx.fillRect(x, 0, 1, len);
         ctx.fillRect(x, h - len, 1, len);
+      }
+      // The first beat of each 8-bar section is red, taller and wider: where a Dabbul Drop! lands.
+      if (marks) {
+        ctx.fillStyle = color('--color-section');
+        const s0 = -Math.floor(beats.offset / period / PHRASE_BEATS) * PHRASE_BEATS;
+        for (let n = s0, t = beats.offset + s0 * period; t <= duration; n += PHRASE_BEATS, t = beats.offset + n * period) {
+          const x = Math.round((t / duration) * w);
+          ctx.fillRect(x - 1, 0, 2, 10);
+          ctx.fillRect(x - 1, h - 10, 2, 10);
+        }
       }
     }
 
@@ -193,13 +214,23 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
         ctx.globalAlpha = 1;
       }
       const hitBeat = onBeatNow() ? Math.round((progress - beats.offset) / period) : null;
+      const section = color('--color-section');
       for (let n = first; beats.offset + n * period <= Math.min(t1, duration); n += step) {
         const t = beats.offset + n * period;
         if (t < 0) continue;
         const x = Math.round(xOf(t));
-        const len = n % (step * 4) === 0 ? 12 : 7;
-        ctx.fillStyle = n === hitBeat ? blue : c.ink;
-        const width = n === hitBeat ? 3 : 2;
+        const opens = isSectionStart(n);
+        if (opens) {
+          // A section start: a dashed red line right through, so the drop point reads at a glance and
+          // never looks like the solid playhead.
+          ctx.globalAlpha = 0.6 * zoom;
+          ctx.fillStyle = section;
+          for (let y = 18; y < h - 18; y += 8) ctx.fillRect(x - 1, y, 2, Math.min(4, h - 18 - y));
+          ctx.globalAlpha = 1;
+        }
+        const len = opens ? 16 : n % (step * 4) === 0 ? 12 : 7;
+        ctx.fillStyle = n === hitBeat ? blue : opens ? section : c.ink;
+        const width = n === hitBeat || opens ? 3 : 2;
         ctx.fillRect(x - Math.floor(width / 2), 0, width, len);
         ctx.fillRect(x - Math.floor(width / 2), h - len, width, len);
       }

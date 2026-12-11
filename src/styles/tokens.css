@@ -30,6 +30,8 @@
   --color-brand: var(--color-tool-crossfader);
   /* The playhead and its beat tick turn this blue while the playhead sits on a beat (scratching or paused). */
   --color-beat-hit: var(--color-tool-tempo);
+  /* The first beat of each 8-bar section on the waveforms: the coach's red (his cap), where a drop lands. */
+  --color-section: var(--color-brand);
 
   /* Status */
   --color-good: #00b86b;
