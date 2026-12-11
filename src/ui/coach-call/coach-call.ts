@@ -45,7 +45,7 @@ export function callWords(c: CalledTrick): CallWords {
     case 'chop':
       return { head: `Chop ${o}'s ${SOUND[band]}`, how: `Flick ${o}'s ${knob} all the way down and back up, 4 times in 2 bars, each on a beat.` };
     case 'scratcha':
-      return { head: `Scratch ${i} in`, how: `Open ${i}'s fader, scratch its record back and forth, then let go on a beat of ${o}.` };
+      return { head: `Scratch ${i} in`, how: `With ${i} playing, open its fader, rock its record back and forth, then let go on a beat of ${o} while ${i}'s playhead is blue.` };
     case 'dabbul':
       return {
         head: 'Drop both basses together',

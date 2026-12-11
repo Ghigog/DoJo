@@ -172,6 +172,52 @@ describe('trick engine', () => {
     expect(r.names()).toContain('drop');
   });
 
+  describe('Scratcha!', () => {
+    /** A playing, beatmatched B with its fader down; opens it, rocks the record, lets go `late` beats off A's grid. */
+    function scratchIn(r: ReturnType<typeof rig>, late: number) {
+      r.run(4);
+      r.state.B = deck({ playing: true, position: 10, volume: 0 });
+      r.run(2);
+      r.state.B.volume = 1;
+      r.state.crossfader = 0;
+      for (let k = 0; k < 6; k++) {
+        const delta = k % 2 ? 0.1 : -0.1;
+        r.state.B.position += delta;
+        r.engine.note({ t: r.now(), deck: 'B', type: 'scratch', delta });
+        r.run(STEP);
+      }
+      r.state.B.position = r.state.A.position + 8 - late * 0.5; // let go: B's beat `late` beats off A's
+      r.engine.note({ t: r.now(), deck: 'B', type: 'scratch-end' });
+      r.run(2);
+    }
+
+    it('scores a rolling deck scratched in and let go on the beat', () => {
+      const r = rig();
+      scratchIn(r, 0.05);
+      expect(r.names()).toContain('scratcha');
+    });
+
+    it('gives none when the let-go lands a quarter beat off', () => {
+      const r = rig();
+      scratchIn(r, 0.25);
+      expect(r.names()).not.toContain('scratcha');
+    });
+
+    it('gives none for a stopped deck: letting go of its record leaves it stopped', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: false, position: 0, volume: 1 });
+      r.state.crossfader = 0;
+      for (let k = 0; k < 6; k++) {
+        r.engine.note({ t: r.now(), deck: 'B', type: 'scratch', delta: k % 2 ? 0.1 : -0.1 });
+        r.run(STEP);
+      }
+      r.engine.note({ t: r.now(), deck: 'B', type: 'scratch-end' });
+      r.run(2);
+      expect(r.names()).not.toContain('scratcha');
+    });
+  });
+
   it('keeps the counting free of key presses: Chop! from the knob value alone', () => {
     const r = rig();
     r.run(2);

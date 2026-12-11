@@ -134,10 +134,10 @@ describe('trick caller', () => {
   });
 
   it('counts a called double drop in to the playing deck\'s next 8-bar section', () => {
-    // With B stopped the third candidate is the double drop.
+    // With B stopped the second candidate is the double drop.
     const s0: Snapshot = { t: 0, decks: { A: deck(), B: deck({ playing: false }) }, crossfader: -1, level: 0.3 };
     const n = candidates(s0, { out: 'A', in: 'B', both: false }, new Set()).length;
-    const r = rig(() => 2.5 / n);
+    const r = rig(() => 1.5 / n);
     r.run(WARMUP_BARS * BAR + 1); // A is on beat 34: the next section starts on beat 64
     expect(r.view().call).toMatchObject({ id: 'dabbul', out: 'A', in: 'B' });
     expect(r.view().sectionIn).toBe(30);
@@ -170,11 +170,13 @@ describe('candidates', () => {
     expect(list.some((c) => c.id === 'blenda')).toBe(false);
   });
 
-  it('offers a drop, a scratch-in or a double drop only while the new track is stopped', () => {
+  it('offers a drop or a double drop only while the new track is stopped, a scratch-in only while it rolls', () => {
     const stopped = candidates(snap({}, { playing: false }), { out: 'A', in: 'B', both: false }, new Set());
     const rolling = candidates(snap({}, { playing: true, volume: 0 }), { out: 'A', in: 'B', both: false }, new Set());
-    expect(stopped.map((c) => c.id)).toEqual(expect.arrayContaining(['drop', 'scratcha', 'dabbul']));
-    expect(rolling.some((c) => ['drop', 'scratcha', 'dabbul'].includes(c.id))).toBe(false);
+    expect(stopped.map((c) => c.id)).toEqual(expect.arrayContaining(['drop', 'dabbul']));
+    expect(stopped.some((c) => c.id === 'scratcha')).toBe(false);
+    expect(rolling.some((c) => ['drop', 'dabbul'].includes(c.id))).toBe(false);
+    expect(rolling.map((c) => c.id)).toContain('scratcha');
   });
 });
 

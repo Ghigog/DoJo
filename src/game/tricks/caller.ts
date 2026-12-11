@@ -58,8 +58,9 @@ export interface Sides {
 }
 
 /**
- * Tricks that make sense from where the decks are now. One deck heard: a way to bring the other in (a drop, a
- * scratch-in or a double drop only while it's stopped), or by-ear matching when the tempos are apart. Both
+ * Tricks that make sense from where the decks are now. One deck heard: a way to bring the other in (a drop or a
+ * double drop only while it's stopped; a scratch-in only while it rolls, matched, with its fader down, because
+ * letting go of a stopped record leaves it stopped), or by-ear matching when the tempos are apart. Both
  * heard: something to do with the mix, on a band that can still move (a swap needs out's band up and in's
  * down). Tricks already in the open line are left out.
  */
@@ -72,7 +73,8 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
   if (!sides.both) {
     // Tempos apart: matching by ear is the only trick that doesn't trainwreck.
     if (gap !== null && gap > MATCHED) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
-    if (!inc.playing) list.push({ id: 'drop' }, { id: 'scratcha' }, { id: 'dabbul' });
+    if (!inc.playing) list.push({ id: 'drop' }, { id: 'dabbul' });
+    else if (matched(out, inc)) list.push({ id: 'scratcha' });
     list.push({ id: 'raida' }, { id: 'blenda' }, { id: 'backwud' });
     if (matched(out, inc)) list.push({ id: 'kat' });
     for (const band of BANDS) {
