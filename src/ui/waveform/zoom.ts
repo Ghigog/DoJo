@@ -1,8 +1,10 @@
 /**
- * Pure maths for the waveform's scratch zoom and its on-beat highlight.
+ * Pure maths for the waveform's zoom and its on-beat highlight.
  *
- * While the DJ scratches, the waveform zooms in on the playhead (ZOOM_BEATS beats either side
- * at full zoom) so they can see the beat they are about to drop on; the playhead turns blue
+ * Paused, the waveform shows the whole track. Playing, it zooms to PLAY_ZOOM_BEATS beats either
+ * side of the playhead and scrolls under it, so two decks' beats can be lined up by eye. While
+ * the DJ scratches it zooms closer still (ZOOM_BEATS beats either side) so they can see the beat
+ * they are about to drop on; the playhead turns blue
  * whenever it sits within ON_BEAT_FRACTION of a beat, the same window the trick engine
  * counts as on the beat.
  */
@@ -28,9 +30,11 @@ export function isBarStart(n: number): boolean {
 
 /** How far off a beat (in beats) still counts as on it. Same as the trick engine's ON_BEAT. */
 export const ON_BEAT_FRACTION = 1 / 8;
-/** Beats shown either side of the playhead when fully zoomed in. */
+/** Beats shown either side of the playhead while scratching. */
 export const ZOOM_BEATS = 2;
-/** Seconds shown either side of the playhead when fully zoomed in on a track with no BPM. */
+/** Beats shown either side of the playhead while playing: 16 in all, two 8-beat stretches. */
+export const PLAY_ZOOM_BEATS = 8;
+/** Seconds shown either side of the playhead while scratching a track with no BPM. */
 export const ZOOM_SECONDS = 1;
 
 export interface BeatGridLike {
@@ -50,9 +54,28 @@ export function isOnBeat(seconds: number, grid: BeatGridLike | null): boolean {
   return offBeat(seconds, grid) <= ON_BEAT_FRACTION;
 }
 
-/** Half the width of the fully zoomed window, in seconds. */
-export function zoomHalfSpan(grid: BeatGridLike | null): number {
-  return grid && grid.bpm > 0 ? ZOOM_BEATS * (60 / grid.bpm) : ZOOM_SECONDS;
+/** Half the width of the fully zoomed window, in seconds: `beats` either side (scratching's by default). */
+export function zoomHalfSpan(grid: BeatGridLike | null, beats = ZOOM_BEATS): number {
+  return grid && grid.bpm > 0 ? beats * (60 / grid.bpm) : ZOOM_SECONDS * (beats / ZOOM_BEATS);
+}
+
+/** The view a waveform heads for: the whole track (amount 0) or `half` seconds either side of the playhead. */
+export interface ZoomView {
+  amount: number;
+  half: number;
+}
+
+/** Paused: the whole track. Playing: 16 beats. Scratching (playing or not): 4 beats. Pure. */
+export function viewFor(grid: BeatGridLike | null, playing: boolean, scratching: boolean): ZoomView {
+  if (scratching) return { amount: 1, half: zoomHalfSpan(grid, ZOOM_BEATS) };
+  return { amount: playing ? 1 : 0, half: zoomHalfSpan(grid, PLAY_ZOOM_BEATS) };
+}
+
+/** Part way (`t`, 0 … 1) from view `a` to `b`; the half-span moves on a log scale so zooming feels even. Pure. */
+export function mixView(a: ZoomView, b: ZoomView, t: number): ZoomView {
+  const x = Math.min(1, Math.max(0, t));
+  const half = a.half > 0 && b.half > 0 ? Math.exp(Math.log(a.half) + (Math.log(b.half) - Math.log(a.half)) * x) : b.half;
+  return { amount: a.amount + (b.amount - a.amount) * x, half };
 }
 
 /**
