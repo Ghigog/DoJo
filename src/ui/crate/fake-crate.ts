@@ -154,13 +154,16 @@ export function createTrickleCrate(
     notify();
     const folders = [...new Set(tracks.map((t) => t.folder))];
     const blank = (t: ScannedTrack): ScannedTrack => ({ ...t, bpm: undefined });
+    // Uneven but repeatable timings, so demos and tests play the same way every time.
+    let seed = 7;
+    const jitter = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const tagQueue: ScannedTrack[] = [];
     let busy = 0;
     const pump = () => {
       while (busy < profile.parallel && tagQueue.length) {
         const t = tagQueue.shift()!;
         busy++;
-        later(profile.tagMs * (0.6 + Math.random() * 0.8), () => {
+        later(profile.tagMs * (0.6 + jitter() * 0.8), () => {
           busy--;
           shown.set(t.key, blank(t));
           notify();
@@ -183,7 +186,7 @@ export function createTrickleCrate(
       const order = [...shown.keys()];
       const next = (i: number) => {
         if (i >= order.length) return;
-        later(profile.bpmMs * (0.7 + Math.random() * 0.6), () => {
+        later(profile.bpmMs * (0.7 + jitter() * 0.6), () => {
           const t = shown.get(order[i])!;
           const real = tracks.find((x) => x.key === t.key)!;
           shown.set(t.key, { ...t, bpm: real.bpm ?? 124 });

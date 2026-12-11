@@ -25,8 +25,12 @@ export interface CrateProvider {
   id: string;
   /** Shown on folder cards for the crate's root, and in messages. */
   name: string;
-  /** Lists every audio file in the crate, sub-folders included. */
-  scan(signal: AbortSignal): Promise<CrateFile[]>;
+  /**
+   * Lists every audio file in the crate, sub-folders included. A provider that
+   * walks folders can pass each folder's files to `onFound` as it goes, so the
+   * crate starts filling before the walk ends.
+   */
+  scan(signal: AbortSignal, onFound?: (files: CrateFile[]) => void): Promise<CrateFile[]>;
 }
 
 export interface LibraryDeps {
@@ -80,6 +84,8 @@ export const scanErrorText = (name: string) => `Couldn't read ${name}. Check it'
  * Builds a crate's library in the background: scans the provider, applies what
  * the cache knows, reads tags (up front when the provider allows partial reads),
  * then works out each track's BPM one at a time and stores it locally.
+ * It fills in as it goes: a track joins `albums` once its tags are in (or once
+ * it is clear they can't be read up front), so albums arrive one by one.
  */
 export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): LibraryCrate {
   const { cache, decode, analyse, analyseKey, readTags = defaultReadTags, notifyDelay = 250 } = deps;
@@ -95,6 +101,9 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
   let priority: string[] = [];
   /** Tracks whose cached tags came from an older reader: shown, but read again. */
   const stale = new Set<string>();
+  /** Found, but held back from `albums` until their tags are read. */
+  const waiting = new Set<string>();
+  let listing = true;
 
   function changed(): void {
     dirty = true;
@@ -107,12 +116,23 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
 
   function state(): CrateState {
     if (dirty) {
-      albums = groupAlbums([...tracks.values()], provider.name);
+      albums = groupAlbums(
+        [...tracks.values()].filter((t) => !waiting.has(t.key)),
+        provider.name,
+      );
       dirty = false;
     }
     let reading = 0;
     for (const t of tracks.values()) if (t.bpm === undefined) reading++;
-    return { status, ...(error ? { error } : {}), albums, reading };
+    return {
+      status,
+      ...(error ? { error } : {}),
+      albums,
+      reading,
+      listing: status === 'scanning' && listing,
+      found: tracks.size,
+      waiting: waiting.size,
+    };
   }
 
   function update(key: string, patch: Partial<ScannedTrack>): void {
@@ -174,30 +194,73 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     await cache.put(file.identity, found);
   }
 
-  async function run(): Promise<void> {
+  /** Reads one file's tags with partial reads, then lets its track into the crate. */
+  async function readUpFront(f: CrateFile): Promise<void> {
+    if (abort.signal.aborted) return;
+    // A read that fails (network, no range support) says nothing about the tags: leave them for the full download.
+    let failed = false;
+    const reader: RangeReader = (offset, length) =>
+      f.reader!(offset, length).catch((err: unknown) => {
+        failed = true;
+        throw err;
+      });
+    let tags: TrackTags | null | undefined;
     try {
-      const found = await provider.scan(abort.signal);
-      for (const f of found) {
-        files.set(f.key, f);
-        tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder, ...(f.hint ? { hint: f.hint } : {}) });
-      }
+      tags = await readTags(reader, f.size);
     } catch {
-      if (abort.signal.aborted) return;
-      status = 'error';
-      error = scanErrorText(provider.name);
+      failed = true;
+    }
+    if (abort.signal.aborted) return;
+    waiting.delete(f.key);
+    if (failed || tags === undefined) {
       changed();
       return;
     }
+    stale.delete(f.key);
+    update(f.key, { tags });
+    await cache.put(f.identity, { tags, tagsVersion: TAGS_VERSION });
+  }
 
+  // Tags up front where partial reads are cheap, a few files at a time, as files are found.
+  const tagQueue: CrateFile[] = [];
+  let tagWorkers = 0;
+  let tagsDrained: (() => void) | null = null;
+  function pumpTags(): void {
+    while (tagWorkers < 4 && tagQueue.length && !abort.signal.aborted) {
+      const f = tagQueue.shift()!;
+      tagWorkers++;
+      void readUpFront(f).catch(() => undefined).finally(() => {
+        tagWorkers--;
+        pumpTags();
+        if (!tagWorkers && !tagQueue.length) tagsDrained?.();
+      });
+    }
+  }
+  const tagsDone = () =>
+    tagWorkers || tagQueue.length ? new Promise<void>((resolve) => (tagsDrained = resolve)) : Promise.resolve();
+
+  /** New files from the scan: cache first, then tags for the rest. */
+  async function arrive(batch: CrateFile[]): Promise<void> {
+    const fresh = batch.filter((f) => !files.has(f.key));
+    if (!fresh.length) return;
+    for (const f of fresh) {
+      files.set(f.key, f);
+      tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder, ...(f.hint ? { hint: f.hint } : {}) });
+      // Files whose tags can be read up front wait for them, so they land in the right album.
+      if (f.reader) waiting.add(f.key);
+    }
+    changed();
     // What the cache already knows.
     await Promise.all(
-      [...files.values()].map(async (f) => {
+      fresh.map(async (f) => {
         const hit = await cache.get(f.identity).catch(() => undefined);
         if (!hit) return;
         const patch: Partial<ScannedTrack> = {};
         if (hit.tags !== undefined) {
           patch.tags = hit.tags;
+          // Older tags still place the track; they are read again in the background.
           if (hit.tagsVersion !== TAGS_VERSION) stale.add(f.key);
+          waiting.delete(f.key);
         }
         if (typeof hit.genre === 'string' && hit.genre) patch.genre = hit.genre;
         if (hit.bpm !== undefined) patch.bpm = hit.bpm;
@@ -206,26 +269,31 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
         update(f.key, patch);
       }),
     );
+    if (abort.signal.aborted) return;
+    tagQueue.push(...fresh.filter((f) => waiting.has(f.key) || (f.reader && stale.has(f.key))));
+    pumpTags();
+  }
 
-    // Tags up front where partial reads are cheap, a few files at a time.
-    const needTags = [...files.values()].filter(
-      (f) => f.reader && (tracks.get(f.key)?.tags === undefined || stale.has(f.key)),
-    );
-    await pool(needTags, 4, async (f) => {
+  async function run(): Promise<void> {
+    const arrivals: Promise<void>[] = [];
+    try {
+      const found = await provider.scan(abort.signal, (batch) => arrivals.push(arrive(batch)));
+      arrivals.push(arrive(found));
+      await Promise.all(arrivals);
+    } catch {
       if (abort.signal.aborted) return;
-      // A read that fails (network, no range support) says nothing about the tags: leave them for the full download.
-      let failed = false;
-      const reader: RangeReader = (offset, length) =>
-        f.reader!(offset, length).catch((err: unknown) => {
-          failed = true;
-          throw err;
-        });
-      const tags = await readTags(reader, f.size);
-      if (failed || abort.signal.aborted) return;
-      stale.delete(f.key);
-      update(f.key, { tags });
-      await cache.put(f.identity, { tags, tagsVersion: TAGS_VERSION });
-    });
+      status = 'error';
+      error = scanErrorText(provider.name);
+      files.clear();
+      tracks.clear();
+      waiting.clear();
+      tagQueue.length = 0;
+      changed();
+      return;
+    }
+    listing = false;
+    changed();
+    await tagsDone();
     if (abort.signal.aborted) return;
     status = 'ready';
     changed();
@@ -283,12 +351,4 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
       listeners.clear();
     },
   };
-}
-
-async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) await work(items[next++]);
-  };
-  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
 }

@@ -128,6 +128,10 @@ interface Entry {
 
 export const EMPTY_TITLE = 'No crate yet';
 export const EMPTY_TEXT = 'Pick your music with Local, Cloud or Stream below.';
+/** How long an arriving album takes to drop into the crate (the CSS animation), and the gap between drops. */
+const DROP_MS = 520;
+const DROP_GAP_MS = 110;
+
 export const READING_CRATE_TEXT = 'Reading your crate…';
 export const loadedToast = (title: string, side: Side) => `${title} → deck ${side}`;
 
@@ -170,8 +174,10 @@ export function createCrate(options: CrateOptions): Crate {
   let albumsBuilt = '';
   /** Blank sleeves at the back of the stack while albums are still coming in. */
   let ghosts = 0;
-  /** Albums already drawn once; one that isn't drops into the crate. */
-  const seen = new Set<string>();
+  /** When each album drawn so far dropped (or drops) into the crate; one not in here is new. */
+  const seen = new Map<string, number>();
+  /** When the latest drop starts, so albums arriving together fall one after another. */
+  let lastDrop = -Infinity;
   /** False until the first albums are drawn, so a crate that opens full doesn't rain cards. */
   let seenAny = false;
   let thumb = 0;
@@ -410,7 +416,6 @@ export function createCrate(options: CrateOptions): Crate {
     const end = Math.min(count, start + CARD_WINDOW);
     lvl.cards = [];
     const nodes: HTMLElement[] = [];
-    let dropped = 0;
     for (let i = end - 1; i >= start; i--) {
       const card = h('div', 'dojo-crate-card dojo-crate-face');
       if (lvl === albumLevel && i >= entries.length) {
@@ -424,12 +429,19 @@ export function createCrate(options: CrateOptions): Crate {
       card.setAttribute('role', 'option');
       const chip = make(i, card);
       if (lvl === albumLevel) {
+        // A rebuild while a card is still falling carries on its fall (a negative delay).
         const id = entryId(entries[i]);
-        if (seenAny && !seen.has(id)) {
-          card.classList.add('is-new');
-          card.style.setProperty('--drop-delay', `${dropped++ * 110}ms`);
+        const now = performance.now();
+        if (!seen.has(id)) {
+          const at = seenAny ? Math.max(now, lastDrop + DROP_GAP_MS) : -Infinity;
+          if (seenAny) lastDrop = at;
+          seen.set(id, at);
         }
-        seen.add(id);
+        const at = seen.get(id)!;
+        if (now < at + DROP_MS) {
+          card.classList.add('is-new');
+          card.style.setProperty('--drop-delay', `${Math.round(at - now)}ms`);
+        }
       }
       const index = i;
       card.addEventListener('click', (ev) => {
@@ -1067,6 +1079,7 @@ export function createCrate(options: CrateOptions): Crate {
     moved = false;
     seen.clear();
     seenAny = false;
+    lastDrop = -Infinity;
     unsubscribes = sources.map((s) => s.subscribe(render));
     albumsBuilt = '\u0000stale'; // differs from any real key, so the cards rebuild
     render();

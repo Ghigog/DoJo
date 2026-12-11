@@ -62,14 +62,15 @@ export function createSourceProvider(source: MusicSource, rootPath: string, name
   return {
     id: `${sourceId}:${root || '/'}`,
     name,
-    async scan(signal) {
+    async scan(signal, onFound) {
       const out: CrateFile[] = [];
       const walk = async (path: string, depth: number): Promise<void> => {
         if (signal.aborted) throw signal.reason;
         const listing = await source.list(path || '/');
+        const here: CrateFile[] = [];
         for (const f of listing.files) {
           const rel = f.path.slice(root.length).replace(/^\/+/, '');
-          out.push({
+          here.push({
             key: f.path,
             name: f.name,
             folder: relativeFolder(`x/${rel}`),
@@ -80,6 +81,9 @@ export function createSourceProvider(source: MusicSource, rootPath: string, name
             ...(source.readRange ? { reader: rangeReader(source, f.path, f.size, signal) } : {}),
           });
         }
+        out.push(...here);
+        // Each folder's files go to the crate as soon as they are listed.
+        if (here.length) onFound?.(here);
         if (depth >= MAX_DEPTH) return;
         for (const folder of listing.folders) await walk(folder.path, depth + 1);
       };
