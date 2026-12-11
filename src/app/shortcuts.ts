@@ -1,7 +1,6 @@
 import { createGlides, type KeyControl } from './glide';
 import type { ShortcutRow, ShortcutSheet } from '../ui/shortcut-sheet/shortcut-sheet';
 import type { ChannelHandle, CrossfaderHandle } from '../ui/mixer/mixer-panel';
-import { DEFAULT_VOLUME } from '../ui/mixer/mixer-panel';
 import type { EqBand } from '../audio/mixer/mixer';
 import { altKey } from '../ui/key-hints/modifier';
 import { playBlip } from '../ui/ui-sounds';
@@ -21,8 +20,8 @@ export type ShortcutAction =
   | { type: 'glide'; target: GlideTarget; direction: -1 | 1; fast: boolean }
   /** Alt / Option: jump to the next stop that way (an end, or Flat / 80% between). */
   | { type: 'snap'; target: GlideTarget; direction: -1 | 1 }
-  /** Q / E: fade that deck's fader out, or back in to where it was; Alt cuts at once. */
-  | { type: 'fader'; deck: DeckId; fast: boolean; snap: boolean }
+  /** Q / E: that deck's EQ back to flat (all three bands), whichever deck is selected. */
+  | { type: 'flattenEq'; deck: DeckId }
   | { type: 'centre' }
   | { type: 'nudge'; direction: -1 | 1 }
   | { type: 'genres' }
@@ -60,9 +59,9 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['J', 'K'], action: 'Turn Mid down / up' },
   { keys: ['N', 'M'], action: 'Turn Low down / up' },
   { keys: ['↑', '↓'], action: 'Slide the fader up / down on the selected deck' },
-  { keys: ['Q', 'E'], action: 'Fade Deck A / B out, or back in to where it was (any deck selected)' },
+  { keys: ['Q', 'E'], action: "Reset Deck A / B's EQ: High, Mid and Low back to flat (any deck selected)" },
   { keys: ['⇧'], action: 'With any of the keys above: twice as fast' },
-  { keys: [altKey('U'), altKey('I')], action: 'Jump to the next stop: kill, Flat or full for EQ (J/K, N/M too); 0, 80% or full for ↑/↓; Q/E cut at once' },
+  { keys: [altKey('U'), altKey('I')], action: 'Jump to the next stop: kill, Flat or full for EQ (J/K, N/M too); 0, 80% or full for ↑/↓' },
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
   { keys: ['H'], action: 'Show / hide the key hints on the controls' },
   { keys: ['?'], action: 'Show / hide this sheet' },
@@ -79,7 +78,7 @@ const GLIDE_KEYS: Record<string, { target: GlideTarget; direction: -1 | 1 }> = {
   n: { target: 'low', direction: -1 }, m: { target: 'low', direction: 1 },
   ArrowUp: { target: 'volume', direction: 1 }, ArrowDown: { target: 'volume', direction: -1 },
 };
-const FADER_KEYS: Record<string, DeckId> = { q: 'A', e: 'B' };
+const EQ_RESET_KEYS: Record<string, DeckId> = { q: 'A', e: 'B' };
 
 /** The key as the shortcuts name it: lower-case letters, or the physical letter under Alt. */
 function keyName(e: KeyEventLike): string {
@@ -95,8 +94,8 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
   const lower = key.length === 1 ? key.toLowerCase() : key;
   const glide = GLIDE_KEYS[lower];
   if (glide) return alt ? { type: 'snap', ...glide } : { type: 'glide', ...glide, fast: shift };
-  const fader = FADER_KEYS[lower];
-  if (fader) return { type: 'fader', deck: fader, fast: shift, snap: alt };
+  const eqDeck = EQ_RESET_KEYS[lower];
+  if (eqDeck) return { type: 'flattenEq', deck: eqDeck };
   // Alt / Option only snaps; every other Alt chord stays the browser's (Alt+← is Back).
   if (alt) return null;
   switch (lower) {
@@ -168,8 +167,6 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
-  /** The level each deck's fader had when Q / E took it out, to fade back in to. */
-  const faderWas: Record<DeckId, number | null> = { A: null, B: null };
   const glides = createGlides();
 
   function setActive(id: DeckId) {
@@ -193,31 +190,12 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
     else if (moving) playBlip('release');
   }
 
-  /** Q / E: a still fader up fades out (remembering its level), one at 0 fades back in; a moving one speeds up. */
-  function toggleFader(deck: DeckId, fast: boolean, snap: boolean) {
-    const control = controlFor('volume', deck);
-    if (!control) return;
-    const moving = glides.direction(control) as -1 | 0 | 1;
-    if (snap) {
-      glides.stop(control);
-      if (control.getValue() > control.min) {
-        faderWas[deck] = control.getValue();
-        control.jump(control.min);
-      } else {
-        control.jump(faderWas[deck] ?? DEFAULT_VOLUME);
-      }
-      return;
-    }
-    if (moving !== 0) {
-      glide(control, moving, fast);
-      return;
-    }
-    if (control.getValue() > control.min) {
-      faderWas[deck] = control.getValue();
-      glide(control, -1, fast, control.min);
-    } else {
-      glide(control, 1, fast, faderWas[deck] ?? DEFAULT_VOLUME);
-    }
+  /** Q / E: stop any EQ glide on that deck and put all three bands back to flat. */
+  function flattenEq(deck: DeckId) {
+    const channel = mixer?.channels[deck];
+    if (!channel) return;
+    for (const band of ['high', 'mid', 'low'] as const) glides.stop(channel.eq[band]);
+    channel.flattenEqs();
   }
 
   function releaseAll() {
@@ -265,7 +243,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
         if (control) glides.snap(control, action.direction);
         break;
       }
-      case 'fader': toggleFader(action.deck, action.fast, action.snap); break;
+      case 'flattenEq': flattenEq(action.deck); break;
       case 'centre':
         glides.stop(crossfader);
         crossfader.centre();

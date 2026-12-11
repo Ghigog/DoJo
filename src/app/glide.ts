@@ -40,7 +40,7 @@ interface Run {
 export interface GlideTap {
   /** Taps this press counts for: 2 with Shift, so the speed doubles. */
   taps?: number;
-  /** Where a new glide stops instead of the next stop (Q / E fading back in to the old level). */
+  /** Where a new glide stops instead of the next stop . */
   end?: number;
 }
 

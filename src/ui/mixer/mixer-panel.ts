@@ -30,6 +30,8 @@ export interface ChannelHandle {
   reset(volume: number): void;
   /** Every EQ band back to flat, silently (no blip); the fader stays. */
   resetEqs(): void;
+  /** Q / E: every EQ band back to flat, with the reset blip and a glimpse of each knob. */
+  flattenEqs(): void;
 }
 
 export interface MixerPanel {
@@ -80,7 +82,23 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
   const heading = document.createElement('h2');
   heading.textContent = 'Mixer';
   heading.setAttribute('aria-hidden', 'true');
-  bar.append(heading);
+  // Each channel's deck letter rides in the bar, over its channel (A left, B right), with its
+  // Q / E cap (flattens that deck's EQ, whichever deck is selected, so the cap always shows).
+  const tags = {} as Record<DeckId, HTMLElement>;
+  for (const id of DECKS) {
+    const tag = document.createElement('span');
+    tag.className = 'dojo-mixer-deck';
+    tag.dataset.deck = id;
+    tag.textContent = id;
+    tag.setAttribute('aria-hidden', 'true');
+    const resetKey = id === 'A' ? 'Q' : 'E';
+    const cap = keyCap(resetKey, { always: true });
+    cap.classList.add('dojo-mixer-toggle-key');
+    tag.append(cap);
+    tag.title = `Deck ${id} channel · ${resetKey} puts its EQ back to flat`;
+    tags[id] = tag;
+  }
+  bar.append(tags.A, heading, tags.B);
 
   const channels = document.createElement('div');
   channels.className = 'dojo-mixer-channels';
@@ -93,9 +111,10 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     const strip = document.createElement('div');
     strip.className = 'dojo-mixer-channel';
     strip.dataset.deck = id;
-    const title = document.createElement('h2');
-    title.className = 'dojo-mixer-deck';
-    title.textContent = id;
+    const title = document.createElement('h3');
+    title.className = 'dojo-mixer-head';
+    title.textContent = 'EQ';
+    title.setAttribute('aria-hidden', 'true');
 
     const knobs = document.createElement('div');
     knobs.className = 'dojo-mixer-eq';
@@ -124,12 +143,7 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     });
     channel.setVolume(DEFAULT_VOLUME);
     volume.el.dataset.coach = `${id}:fader`;
-    const toggleKey = id === 'A' ? 'Q' : 'E';
-    // Q / E work whichever deck is selected, so their cap shows on both strips.
-    const toggleCap = keyCap(toggleKey, { always: true });
-    toggleCap.classList.add('dojo-mixer-toggle-key');
-    title.append(toggleCap);
-    volume.el.title = `Fader: tap ↑ / ↓ to slide it (selected deck; tap again: faster, Shift: twice as fast) · ${altKey('↑')} / ${altKey('↓')} jump to 0, 80% or full · ${toggleKey} fades deck ${id} out and back in`;
+    volume.el.title = `Fader: tap ↑ / ↓ to slide it (selected deck; tap again: faster, Shift: twice as fast) · ${altKey('↑')} / ${altKey('↓')} jump to 0, 80% or full`;
 
     /** A knob or fader as the keys see it: `apply` passes its (step-rounded) value to the sound. */
     const keyControl = (
@@ -164,6 +178,14 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
           eq[band].setValue(0);
           channel.setEq(band, 0);
         }
+      },
+      flattenEqs() {
+        for (const { band } of BANDS) {
+          eq[band].setValue(0);
+          channel.setEq(band, 0);
+          flash(eq[band], timers);
+        }
+        playBlip('reset');
       },
       reset(value) {
         for (const { band } of BANDS) {
@@ -275,7 +297,10 @@ export function createMixerPanel({ mixer, onActivate }: MixerPanelOptions): Mixe
     crossfader: crossfade,
     channels: handles,
     setActive(active) {
-      for (const id of DECKS) strips[id].toggleAttribute('data-active', id === active);
+      for (const id of DECKS) {
+        strips[id].toggleAttribute('data-active', id === active);
+        tags[id].toggleAttribute('data-active', id === active);
+      }
     },
   };
 }
