@@ -111,7 +111,7 @@ describe('trick caller', () => {
     expect(r.view()).toMatchObject({ status: 'open', call: { id: 'swop', combo: 'weeva' } });
     expect(r.view().combo!.steps).toEqual([
       { label: 'Blenda!', done: true }, { label: 'Swop! Lows', done: false },
-      { label: 'Swop! Mids', done: false }, { label: 'Swop! Highs', done: false },
+      { label: 'Swop! Highs', done: false }, { label: 'Swop! Mids', done: false },
     ]);
   });
 

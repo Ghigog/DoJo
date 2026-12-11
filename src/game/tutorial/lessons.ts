@@ -1,7 +1,7 @@
 import { altKey } from '../../ui/key-hints/modifier';
-import { BAND_LABEL, TRICKS, type Band, type TrickId } from '../tricks/catalog';
+import { BAND_LABEL, COMBOS, GROUPS, TRICKS, type Band, type ComboId, type Group, type TrickId } from '../tricks/catalog';
 import {
-  AUDIBLE_GAIN, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
+  AUDIBLE_GAIN, KILLED, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
   type Snapshot,
 } from '../tricks/signals';
 
@@ -78,7 +78,10 @@ export interface Step {
 export type StepAct = 'detune-in';
 
 export interface Lesson {
+  /** The trick the lesson is about; for a combo lesson, the part its last steps point at (for the control marks). */
   trick: TrickId;
+  /** A combo lesson: it lands with the named combo. */
+  combo?: ComboId;
   band?: Band;
   /** The line entry key the lesson is about ("swop:low"). */
   key: string;
@@ -498,5 +501,194 @@ export const LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** The lesson's title, with its band for banded tricks ("Swop! (Lows)"). */
-export const lessonTitle = (l: Lesson) => `${TRICKS[l.trick].name}${l.band ? ` (${BAND_LABEL[l.band]})` : ''}`;
+const comboName = (id: ComboId) => COMBOS.find((c) => c.id === id)!.name;
+
+/**
+ * All three of in's bands down, for the three swaps. Its Mid stops just short of the bottom: a deck with its Low
+ * and Mid both killed isn't heard at all, and the swaps need both decks heard.
+ */
+const killInAll: Step = {
+  id: 'kill-in-all',
+  say: (c) => `Turn deck ${c.in}'s Low and High all the way down, and its Mid down to just above the bottom (so it's still heard). You'll swap them in one at a time.`,
+  done: (c) => c.i.eq.low <= DOWN && c.i.eq.mid <= DOWN && c.i.eq.mid > KILLED && c.i.eq.high <= DOWN,
+  hint: (c) => (c.i.eq.mid <= KILLED ? `Deck ${c.in}'s Mid is right at the bottom: bring it up a touch so it's still heard.` : null),
+  undone: (c) => `One of deck ${c.in}'s EQs came back up.`,
+};
+
+const inLowUp: Step = {
+  id: 'in-low-up',
+  say: (c) => `Keep deck ${c.in}'s Low up for this one. Both basses hit together on the drop.`,
+  done: (c) => c.i.eq.low >= UP,
+  undone: (c) => `Deck ${c.in}'s Low went down.`,
+};
+
+const swapBand = (band: Band, first: boolean) => awaits(`swop:${band}`, (c) => {
+  const knob = BAND_LABEL[band].replace(/s$/, '');
+  const when = first ? 'On a beat' : 'At least a bar after the last one, on a beat';
+  return `${when}, swap the ${BAND_LABEL[band]}: deck ${c.out}'s ${knob} down and deck ${c.in}'s ${knob} up, together.`;
+}, { countdown: true, praise: `${name('swop')} ${BAND_LABEL[band]} handed over.` });
+
+/**
+ * Combo lessons, after Dabbul Drop! in the gold lesson: each walks through its parts one at a time, and lands
+ * with the named combo.
+ */
+export const COMBO_LESSONS: readonly Lesson[] = [
+  {
+    trick: 'raida',
+    combo: 'kickflip',
+    key: 'combo:kickflip',
+    intro: 'Kickflip! A Swop! and a Raida! in one mix: swap the basses, then ride the old track out.',
+    steps: [
+      faderDown, playIn, sync, align, killInLow, bringInUp, swapBand('low', true),
+      awaits('raida', (c) => `Now ride it: bring deck ${c.out}'s fader down slowly, over two bars, till it's gone.`, {
+        id: 'do-raida-fader',
+        praise: `${comboName('kickflip')} Fade and swap.`,
+      }),
+      landIt((c) => `Let deck ${c.in} play on its own to land it.`),
+    ],
+    miss: () => 'Swap the basses first, then take the old track out slowly with its fader, over two bars.',
+  },
+  {
+    trick: 'swop',
+    combo: 'trippul',
+    key: 'combo:trippul',
+    intro: 'Trippul Swop! Swap all three bands, one at a time, at least a bar apart.',
+    steps: [
+      faderDown, playIn, sync, align, killInAll, bringInUp,
+      // The Mids last: once the old track's Low and Mid are both down it's no longer heard, and the mix lands.
+      swapBand('low', true), swapBand('high', false), swapBand('mid', false),
+      landIt((c) => `Fade deck ${c.out} out to land it.`),
+    ],
+    miss: () => 'Swap the Lows, the Mids and the Highs, each on its own beat, at least a bar apart.',
+  },
+  {
+    trick: 'swop',
+    combo: 'weeva',
+    key: 'combo:weeva',
+    intro: 'Weeva! The long techno blend: hold both tracks together, then swap all three bands.',
+    steps: [
+      faderDown, playIn, sync, align, killInAll, bringInUp,
+      awaits('blenda', () => 'Keep both playing together, kicks locked, for a bar.', { praise: `${name('blenda')} Now the swaps.` }),
+      // The Mids last: once the old track's Low and Mid are both down it's no longer heard, and the mix lands.
+      swapBand('low', true), swapBand('high', false), swapBand('mid', false),
+      landIt((c) => `Fade deck ${c.out} out to land it.`),
+    ],
+    miss: () => 'Hold the blend a bar, then swap all three bands at least a bar apart.',
+  },
+  {
+    trick: 'backwud',
+    combo: 'pull-up',
+    key: 'combo:pull-up',
+    intro: 'Pull Up! Drop the new track in, then spin the old one back out.',
+    steps: [
+      cueIn(), sync, killInLow, openPausedFader,
+      awaits('drop', (c) => `Press play on deck ${c.in} right on a beat.`, { countdown: true, praise: `${name('drop')} Now the rewind.` }),
+      awaits('backwud', (c) => `Spin deck ${c.out} back: drag its record hard backwards, then pull its fader straight down.`, {
+        praise: `${comboName('pull-up')} Pull up!`,
+      }),
+      landIt((c) => `Let deck ${c.in} carry on to land it.`),
+    ],
+    miss: () => 'Drop the new track on a beat, then rewind the old one and cut it within two beats.',
+  },
+  {
+    trick: 'chop',
+    band: 'low',
+    combo: 'tea',
+    key: 'combo:tea',
+    intro: 'Tea! Tease the bass: chop the old track\'s Low, then swap the basses.',
+    steps: [
+      faderDown, playIn, sync, align, killInLow, bringInUp,
+      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low: kill it and bring it back on the beat, four times in two bars.`, {
+        praise: `${name('chop')} Now hand the bass over.`,
+      }),
+      swapBand('low', true),
+      landIt((c) => `Fade deck ${c.out} out to land it.`),
+    ],
+    miss: () => 'Chop the old Low four times on the beat, then swap the basses.',
+  },
+  {
+    trick: 'marsta',
+    combo: 'old-skool',
+    key: 'combo:old-skool',
+    noSync: true,
+    intro: 'Proper Old Skool! Match by ear, no Sync, then hold the blend.',
+    steps: [
+      faderDown,
+      {
+        id: 'tempo-off',
+        say: (c) => `The coach knocks deck ${c.in}'s tempo off. You'll find the match yourself.`,
+        done: (c) => !matched(c.o, c.i),
+        keep: () => true,
+        act: 'detune-in',
+      },
+      playIn,
+      {
+        id: 'match-ear',
+        say: (c) => `Move deck ${c.in}'s tempo slider until it matches deck ${c.out}. Don't press Sync.`,
+        done: (c) => matched(c.o, c.i),
+        undone: (c) => `Deck ${c.in}'s tempo moved.`,
+        frees: ['tempo-off'],
+        holdBeats: 2,
+        breathe: 1,
+        praise: 'Matched by ear. Lovely.',
+        hint: matchHint,
+      },
+      align, killInLow,
+      awaits('marsta', (c) => `Bring deck ${c.in}'s fader up.`, { praise: `${name('marsta')} Now hold it.` }),
+      awaits('blenda', () => 'Keep both playing together, kicks locked, for a bar.', { praise: `${comboName('old-skool')} By ear.` }),
+      finishBlend,
+    ],
+    miss: () => 'Match by ear (no Sync), bring the new track in and hold the blend a bar.',
+  },
+  {
+    trick: 'dabbul',
+    combo: 'trabbul',
+    key: 'combo:trabbul',
+    intro: 'Dabbul Trabbul! A double drop, then hand the bass over with a swap.',
+    steps: [
+      faderDown, cueIn(true), sync, openPausedFader, inLowUp,
+      awaits('dabbul', (c) => `Press play on deck ${c.in} exactly as deck ${c.out} hits its next section. I'll count you in.`, {
+        countdown: true,
+        praise: `${name('dabbul')} Now the swap.`,
+      }),
+      {
+        id: 'in-low-down',
+        say: (c) => `Take deck ${c.in}'s Low down for a moment.`,
+        done: (c) => c.i.eq.low <= DOWN,
+        frees: 'all',
+      },
+      swapBand('low', true),
+      landIt((c) => `Fade deck ${c.out} out to land it.`),
+    ],
+    miss: () => 'Double drop on the section, take the new Low down, then swap the basses.',
+  },
+  {
+    trick: 'kat',
+    combo: 'kat-froat',
+    key: 'combo:kat-froat',
+    intro: 'Kat Froat! Scratch the new track in, then cut the old one out.',
+    steps: [
+      faderDown, playIn, sync, align, killInLow,
+      awaits('scratcha', (c) => `Open deck ${c.in}'s fader and scratch its record, then let go on a beat of deck ${c.out} while deck ${c.in}'s playhead is blue.`, {
+        praise: `${name('scratcha')} Now the cut.`,
+      }),
+      awaits('kat', (c) => `Cut: slam deck ${c.out}'s fader down in one quick move, right on a beat.`, {
+        id: 'do-kat-fader',
+        countdown: true,
+        praise: `${comboName('kat-froat')} Sharp.`,
+      }),
+      landIt((c) => `Let deck ${c.in} play on its own to land it.`),
+    ],
+    miss: () => 'Scratch the new track in on the beat, then slam the old fader down on a beat.',
+  },
+];
+
+/** A lesson's trick group: its trick's, or gold for a combo lesson. */
+export const lessonGroup = (l: Lesson): Group => (l.combo ? 'special' : TRICKS[l.trick].group);
+
+/** The tutorial in the picker's order: Fade, EQ, Deck, then Combos & specials (Dabbul Drop!, then every combo). */
+export const TUTORIAL: readonly Lesson[] = GROUPS.flatMap((g) => [...LESSONS, ...COMBO_LESSONS].filter((l) => lessonGroup(l) === g));
+
+/** The lesson's title, with its band for banded tricks ("Swop! (Lows)"), or the combo's name. */
+export const lessonTitle = (l: Lesson) =>
+  l.combo ? comboName(l.combo) : `${TRICKS[l.trick].name}${l.band ? ` (${BAND_LABEL[l.band]})` : ''}`;

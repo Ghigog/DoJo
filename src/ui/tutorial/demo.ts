@@ -9,7 +9,7 @@ const root = document.getElementById('demo')!;
 root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);justify-items:start';
 
 const base: TutorView = {
-  on: true, lesson: 2, total: 11, title: 'Swop! (Lows)', trick: 'swop', text: '', hint: null, tone: 'say',
+  on: true, lesson: 4, total: 19, title: 'Swop! (Lows)', trick: 'swop', combo: null, group: 'eq', text: '', hint: null, tone: 'say',
   countdown: null, pulse: null, stepId: null, out: null, step: 1, steps: 8, card: null, stars: [3, 2, null, null, null, null, null, null, null, null, null], skipped: [false, false, false, true, false, false, false, false, false, false, false],
 };
 const views: Partial<TutorView>[] = [
@@ -31,7 +31,7 @@ const views: Partial<TutorView>[] = [
 for (const v of views) {
   const slot = document.createElement('div');
   slot.style.cssText = 'position:relative;width:80px;height:96px;margin-bottom:120px;background:var(--color-ink-faint)';
-  const t = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {}, onReset() {}, onGoTo() {} });
+  const t = createTutorial({ onPick() {}, getProgress: () => [], onStop() {}, onSkip() {}, onRestart() {}, onDismiss() {}, onReset() {}, onGoTo() {} });
   t.render({ ...base, ...v });
   slot.append(t.bubble);
   root.append(slot);
@@ -46,6 +46,6 @@ const cards: TutorView['card'][] = [
 ];
 let shown = 0;
 const showCard = () => failing.render({ ...base, card: cards[shown % cards.length] });
-const failing = createTutorial({ onStart() {}, onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss: () => { shown += 1; showCard(); } });
+const failing = createTutorial({ onPick() {}, getProgress: () => [], onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss: () => { shown += 1; showCard(); } });
 showCard();
 document.body.append(failing.card);

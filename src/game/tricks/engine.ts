@@ -565,11 +565,14 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     onEvent({ type: 'progress', items });
   }
 
-  /** Whether out's and in's band both sat above −0.3 for more than a beat since the line opened. */
+  /**
+   * Whether out's and in's band both sat above −0.3 for more than a beat since the line opened (or since a double
+   * drop landed: its bar of two basses is the trick, so a bass swap after it, Dabbul Trabbul!, still counts).
+   */
   function overlapped(L: Line, band: Band, beat: number): boolean {
     let since: number | null = null;
     for (const h of history) {
-      if (h.t < L.start) continue;
+      if (h.t < Math.max(L.start, L.dabbulAt)) continue;
       const over = h.decks[L.out].eq[band] > -0.3 && h.decks[L.in].eq[band] > -0.3;
       since = over ? (since ?? h.t) : null;
       if (since !== null && h.t - since > beat) return true;

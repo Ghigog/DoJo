@@ -125,7 +125,7 @@ export interface ComboDef {
 /** Checked in order, so a combo can need an earlier one (Weeva! needs Trippul Swop!). */
 export const COMBOS: readonly ComboDef[] = [
   { id: 'kickflip', name: 'Kickflip!', term: 'Fade with a swap', points: 400, needs: ['raida', 'swop:*'] },
-  { id: 'trippul', name: 'Trippul Swop!', term: 'Three-band swap', points: 750, needs: ['swop:low', 'swop:mid', 'swop:high'], note: 'Each swap at least 4 beats apart.' },
+  { id: 'trippul', name: 'Trippul Swop!', term: 'Three-band swap', points: 750, needs: ['swop:low', 'swop:high', 'swop:mid'], note: 'Each swap at least 4 beats apart. Mids last: with its Low and Mid both down, the old track is gone.' },
   { id: 'pull-up', name: 'Pull Up!', term: 'Rewind and drop', points: 500, needs: ['backwud', 'drop'] },
   { id: 'tea', name: 'Tea!', term: 'Bass tease', points: 400, needs: ['chop:low', 'swop:low'] },
   { id: 'old-skool', name: 'Proper Old Skool!', term: 'Blend by ear', points: 500, needs: ['marsta', 'blenda'] },

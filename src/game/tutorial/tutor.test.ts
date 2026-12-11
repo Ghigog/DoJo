@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTrickEngine } from '../tricks/engine';
 import type { DeckSnap, Snapshot } from '../tricks/signals';
-import { LESSONS, signedPhase, beatsToPhrase } from './lessons';
+import { LESSONS, signedPhase, beatsToPhrase, TUTORIAL } from './lessons';
 import { createTutor, gateText, starsFor, STORAGE_KEY, type TutorView } from './tutor';
 
 const BPM = 120; // a beat every 0.5 s, a bar every 2 s
@@ -33,7 +33,7 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     onRetry: (out) => retries.push(out),
     onNextLesson: () => (fresh.n += 1),
     storage,
-    lessons: LESSONS.filter((l) => lessonKeys.includes(l.key)),
+    lessons: lessonKeys.map((k) => TUTORIAL.find((l) => l.key === k)!),
   });
   const engine = createTrickEngine((e) => tutor.trick(e));
   let t = 0;
@@ -112,7 +112,7 @@ describe('tutor lesson', () => {
     r.tutor.start();
     expect(r.view().text).toBe('Swop! (Lows) The bass swap. Hand the bass line from one track to the other in one move.');
     expect(r.view().card).toEqual({
-      kind: 'intro', title: 'Swop! (Lows)', term: 'Lesson 1 of 1',
+      kind: 'intro', title: 'Swop! (Lows)', term: 'EQ 1 of 1',
       text: 'The bass swap. Hand the bass line from one track to the other in one move.',
     });
     // The intro waits for OK, however long it takes.
@@ -155,11 +155,12 @@ describe('tutor lesson', () => {
     r.until((v) => /Fade deck A out/.test(v.text));
     r.state.A.volume = 0;
     r.until((v) => v.tone === 'result');
-    expect(r.view().text).toMatch(/★★☆ Swop! \(Lows\) landed\. First try\./);
-    expect(r.view().card).toMatchObject({ kind: 'result', trick: 'swop', title: '★★☆', term: 'Swop! (Lows) landed' });
-    expect(r.view().stars).toEqual([2]);
+    // The swap's own stars (here ★, not on a beat), and the coach's tip for the next one.
+    expect(r.view().text).toBe('★☆☆ Swop! (Lows) landed. Land the swap on a beat for ★★.');
+    expect(r.view().card).toMatchObject({ kind: 'result', trick: 'swop', title: '★☆☆', term: 'Swop! (Lows) landed' });
+    expect(r.view().stars).toEqual([1]);
     r.until((v) => v.tone === 'done');
-    expect(JSON.parse(r.storage.data.get(STORAGE_KEY)!).results['swop:low'].stars).toBe(2);
+    expect(JSON.parse(r.storage.data.get(STORAGE_KEY)!).results['swop:low'].stars).toBe(1);
   });
 
   it('passes steps already met without a pause', () => {
@@ -235,6 +236,26 @@ describe('tutor lesson', () => {
     expect(r.view().hint).toMatch(/Press play/);
   });
 
+  it('teaches one group from the picker: from its first lesson short of ★★★, and stops at the group\'s end', () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ lesson: 0, results: { raida: { key: 'raida', tries: 1, landed: true, mods: [], stars: 3 } } }));
+    const r = rig(['raida', 'blenda', 'swop:low'], storage);
+    expect(r.tutor.progress().map((p) => [p.key, p.group, p.stars])).toEqual([
+      ['raida', 'fade', 3], ['blenda', 'fade', null], ['swop:low', 'eq', null],
+    ]);
+    r.tutor.startGroup('fade');
+    expect(r.view()).toMatchObject({ title: 'Blenda!', group: 'fade' });
+    expect(r.view().card?.term).toBe('Fade 2 of 2');
+    // Skipping the group's last lesson ends the group instead of moving on to the EQ lesson.
+    r.run(0.1);
+    r.tutor.skip();
+    expect(r.view().tone).toBe('done');
+    expect(r.view().text).toMatch(/^That's the Fade lesson\. 3 of 6 stars/);
+    // A trick picked on the card starts there.
+    r.tutor.startGroup('fade', 0);
+    expect(r.view().title).toBe('Raida!');
+  });
+
   it('skips a lesson unscored and resumes where it stopped', () => {
     const storage = memoryStorage();
     const r = rig(['raida', 'blenda'], storage);
@@ -304,11 +325,11 @@ describe('lesson helpers', () => {
     expect(beatsToPhrase(deck({ position: 15.6 }))).toBe(1);
   });
 
-  it('gives a star for landing, the first try and a modifier', () => {
-    expect(starsFor(false, 1, ['peng'])).toBe(0);
-    expect(starsFor(true, 3, [])).toBe(1);
-    expect(starsFor(true, 1, [])).toBe(2);
-    expect(starsFor(true, 1, ['mint'])).toBe(3);
+  it('scores a lesson with the stars its trick landed with, gold counting 3', () => {
+    expect(starsFor(false, 3)).toBe(0);
+    expect(starsFor(true, 0)).toBe(1);
+    expect(starsFor(true, 2)).toBe(2);
+    expect(starsFor(true, 'gold')).toBe(3);
   });
 
   it('has one lesson per trick, in the design doc order', () => {

@@ -43,6 +43,13 @@ const STEPS: Record<string, Spec> = {
   'tempo-off': [],
   'match-ear': [IN('tempo')],
   'in-low-up': [IN('low')],
+  // Combo lessons.
+  'kill-in-all': [IN('low'), IN('mid'), IN('high')],
+  'in-low-down': [IN('low')],
+  'do-swop:mid': [OUT('mid'), IN('mid')],
+  'do-swop:high': [OUT('high'), IN('high')],
+  'do-raida-fader': [OUT('fader')],
+  'do-kat-fader': [OUT('fader')],
   // The lesson's trick itself.
   'do-raida': [[null, 'crossfader']],
   'do-blenda': [],

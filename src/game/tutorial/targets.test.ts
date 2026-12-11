@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LESSONS } from './lessons';
+import { TUTORIAL } from './lessons';
 import { targetSpec, targetsFor } from './targets';
 
 describe('lesson step targets', () => {
   it('has an entry for every step of every lesson', () => {
-    const missing = LESSONS.flatMap((l) => l.steps.filter((s) => !targetSpec(l.trick, s.id)).map((s) => `${l.key} ${s.id}`));
+    const missing = TUTORIAL.flatMap((l) => l.steps.filter((s) => !targetSpec(l.trick, s.id)).map((s) => `${l.key} ${s.id}`));
     expect(missing).toEqual([]);
   });
 

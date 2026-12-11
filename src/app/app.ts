@@ -76,7 +76,8 @@ export function createApp(root: HTMLElement): void {
   // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
   // touches the music.
   const tutorial = createTutorial({
-    onStart: () => tutor.start(),
+    onPick: (group, at) => tutor.startGroup(group, at),
+    getProgress: () => tutor.progress(),
     onStop: () => tutor.stop(),
     onSkip: () => tutor.skip(),
     onRestart: () => tutor.restart(),
@@ -647,5 +648,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.card);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.card, tutorial.picker);
 }
