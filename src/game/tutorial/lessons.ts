@@ -30,6 +30,8 @@ export interface Ctx {
   blendBeats: number;
   /** The outgoing deck's lesson band on its way down since it was last up, or null while it sits up. */
   wash: Wash | null;
+  /** The lesson's first try, with the novice basics (`Step.basic`) still to show. */
+  first?: boolean;
 }
 
 /** A band being washed out: beats since it left "up", its biggest fall within one beat, and whether it got down. */
@@ -73,6 +75,10 @@ export interface Step {
    * itself up: 'detune-in' knocks the incoming deck's tempo off the match.
    */
   act?: StepAct;
+  /** A novice basic: shown on the lesson's first try only, skipped once it has been landed or skipped. */
+  basic?: boolean;
+  /** A step that only shows something: it moves on by itself after this many beats. */
+  wait?: number;
 }
 
 export type StepAct = 'detune-in';
@@ -276,16 +282,69 @@ const openPausedFader: Step = {
   hint: inHint,
 };
 
+// The novice basics, each where it first comes up: what a deck, a fader, the crossfader and an EQ are, which
+// deck is selected (the one the keys act on), and the three ways to move a control: mouse, scroll wheel, key.
+
+/** The arrow key that selects a deck. */
+const arrow = (d: DeckId) => (d === 'A' ? '←' : '→');
+
+const basic = (step: Step): Step => ({ ...step, basic: true, keep: () => true });
+
+const meetDeck = basic({
+  id: 'meet-deck',
+  say: (c) => `This is deck ${c.out}. It plays a track.`,
+  done: () => true,
+  wait: 4,
+});
+
+const pickIn = basic({
+  id: 'pick-in',
+  say: (c) => `Pick deck ${c.in}: click it, or press ${arrow(c.in)}.`,
+  done: (c) => c.s.selected === undefined || c.s.selected === c.in,
+});
+
+const pickOut = basic({
+  id: 'pick-out',
+  say: (c) => `Back to ${c.out}: press ${arrow(c.out)}.`,
+  done: (c) => c.s.selected === undefined || c.s.selected === c.out,
+});
+
+const faderKeyDown = basic({
+  id: 'fader-key-down',
+  say: () => 'Now tap ↓ till it\'s down.',
+  done: (c) => c.i.volume <= 0.05,
+  frees: ['in-volume-up'],
+});
+
+const faderKeyUp = basic({
+  id: 'fader-key-up',
+  say: () => 'And ↑ to bring it back.',
+  done: (c) => c.i.volume >= 0.8,
+  frees: ['fader-key-down'],
+});
+
+const eqDrag = basic({
+  id: 'eq-drag',
+  say: (c) => `These knobs are deck ${c.in}'s EQ. Drag the Low down a bit.`,
+  done: (c) => c.i.eq.low <= -0.3,
+});
+
+const eqScroll = basic({
+  id: 'eq-scroll',
+  say: () => 'Scroll on it to bring it back up.',
+  done: (c) => c.i.eq.low >= UP,
+});
+
 const xfadeOut: Step = {
   id: 'xfade-out',
-  say: (c) => `Crossfader to deck ${c.out}.`,
+  say: (c) => (c.first ? `This is the crossfader. Drag it to deck ${c.out}.` : `Crossfader to deck ${c.out}.`),
   done: (c) => (c.out === 'A' ? -c.s.crossfader : c.s.crossfader) >= 0.95,
   undone: () => 'The crossfader moved.',
 };
 
 const inFaderUp: Step = {
   id: 'in-volume-up',
-  say: (c) => `Deck ${c.in} fader up.`,
+  say: (c) => (c.first ? `This is deck ${c.in}'s fader, its volume. Push it up with the mouse.` : `Deck ${c.in} fader up.`),
   done: (c) => c.i.volume >= 0.8,
   undone: (c) => `Deck ${c.in}'s fader came down.`,
 };
@@ -327,7 +386,7 @@ export const LESSONS: readonly Lesson[] = [
     intro: 'Fade one track into the next.',
     steps: [
       // Faders only: no EQ in this one.
-      xfadeOut, inFaderUp, playIn, sync, align,
+      meetDeck, pickIn, pickOut, xfadeOut, inFaderUp, faderKeyDown, faderKeyUp, playIn, sync, align,
       awaits('raida', (c) => `Slide the crossfader to deck ${c.in} over 2 bars.`, {
         praise: name('raida'),
       }),
@@ -342,7 +401,9 @@ export const LESSONS: readonly Lesson[] = [
     key: 'blenda',
     intro: 'Play both tracks together.',
     steps: [
-      faderDown, playIn, sync, align, killInLow, { ...bringInUp, breathe: 0 },
+      faderDown, playIn, sync, align, eqDrag, eqScroll,
+      { ...killInLow, say: (c) => (c.first ? 'Now press N till it\'s at the bottom.' : killInLow.say(c)) },
+      { ...bringInUp, breathe: 0 },
       awaits('blenda', () => 'Hold both together a bar.', {
         praise: name('blenda'),
         hint: (c) => `${Math.min(4, Math.floor(c.blendBeats))} / 4 beats${phaseHint(c) === 'Locked.' ? '' : `. ${phaseHint(c) ?? ''}`}`,
