@@ -691,5 +691,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.card, tutorial.picker);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.picker);
 }

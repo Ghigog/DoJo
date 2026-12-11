@@ -11,7 +11,7 @@ import {
 /**
  * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
  * the music. It reads the same snapshots and engine events as the scoring HUD, says one instruction at a
- * time, waits for it to be met, and praises the big steps on a card the DJ dismisses with OK. A try ends when
+ * time, waits for it to be met, and praises the big steps in passing (never an OK mid-mix). A try ends when
  * the engine lands or bails the line; the coach scores the lesson (stars) or says what to fix and goes again.
  */
 
@@ -27,11 +27,11 @@ export interface LessonResult {
 }
 
 /**
- * Anything the coach says that used to time out: a lesson's intro, praise after a step, a lesson's result and,
- * above all, why a try failed. It waits on a card until the DJ presses OK, so there is time to read it.
+ * What the coach needs read while nothing is mixing: a lesson's intro, its result and why a try failed. It
+ * shows in the coach's bubble and waits for OK. Never mid-mix: praise after a step is said, not carded.
  */
 export interface TutorCard {
-  kind: 'intro' | 'praise' | 'result' | 'fail';
+  kind: 'intro' | 'result' | 'fail';
   /** The nasty on a fail card: the bail's own sticker, or the one closest to the miss. */
   nasty?: BailId;
   /** The trick the card is about, when it isn't the open lesson's: a result shows after the next lesson is up. */
@@ -180,6 +180,10 @@ export function createTutor({
   let acted = new Set<string>();
   /** The incoming deck was started at a Drop! step: when, and how far off the outgoing deck's beat (beats, signed). */
   let playAt: { t: number; off: number | null; beat: number } | null = null;
+  /** When the music has breathed long enough after a praised step (setup only; never once the mix is live). */
+  let breatheUntil = 0;
+  /** Praise said in front of the next step, once the mix is live: no pause, no OK. */
+  let praiseNote: { text: string; until: number } | null = null;
 
   function load(): { lesson: number; results: Record<string, LessonResult>; skipped?: string[] } {
     try {
@@ -246,6 +250,7 @@ export function createTutor({
     stepIndex = 0;
     acted = new Set();
     playAt = null;
+    praiseNote = null;
     got = new Set();
     synced = false;
     blendBeats = 0;
@@ -266,7 +271,7 @@ export function createTutor({
 
   function enterStep() {
     phase = 'step';
-    card = null; // a rewind during the praise takes its card away
+    card = null;
     metSinceEntry = true;
     holdSince = null;
     const step = lesson()!.steps[stepIndex];
@@ -412,6 +417,7 @@ export function createTutor({
     // The intro, the praise and the result wait on their card's OK.
     if (phase === 'intro' && !card && !gateText(s, lineOpen)) beginTry(s);
     if (running() && rewind(s)) return emit();
+    if (phase === 'breathe' && s.t >= breatheUntil) advance(s);
     if (phase === 'step') check(s);
     emit();
   }
@@ -502,8 +508,9 @@ export function createTutor({
     for (let guard = 0; guard < l.steps.length && phase === 'step'; guard++) {
       const step: Step = l.steps[stepIndex];
       const c = ctx(s);
-      text = backNote ? `${backNote} ${step.say(c)}` : step.say(c);
-      tone = backNote ? 'fix' : 'say';
+      const praised = praiseNote && s.t < praiseNote.until ? praiseNote.text : null;
+      text = backNote ? `${backNote} ${step.say(c)}` : praised ? `${praised} ${step.say(c)}` : step.say(c);
+      tone = backNote ? 'fix' : praised ? 'praise' : 'say';
       if (!step.done(c)) {
         if (step.act && !acted.has(step.id)) {
           acted.add(step.id);
@@ -518,10 +525,19 @@ export function createTutor({
       if (step.holdBeats && !metSinceEntry && s.t - holdSince < step.holdBeats * c.beat) return;
       if (stepIndex >= l.steps.length - 1) return; // the last step ends with the engine's land
       if (!metSinceEntry && step.breathe) {
+        const praise = step.praise ?? 'Nice.';
+        // Once both decks are live the next step may be a fix the mix needs now (a Low down after a drop):
+        // say the praise in front of it and carry straight on.
+        if (lineOpen) {
+          praiseNote = { text: praise, until: s.t + 3 };
+          advance(s);
+          continue;
+        }
+        // Setup: let the music breathe a moment, then the next step on its own. Nothing waits for an OK.
         phase = 'breathe';
-        text = step.praise ?? 'Nice.';
+        breatheUntil = s.t + step.breathe * 4 * c.beat;
+        text = praise;
         tone = 'praise';
-        card = { kind: 'praise', title: 'Nice!', term: lessonTitle(l), text };
         return;
       }
       advance(s);
@@ -633,7 +649,6 @@ export function createTutor({
         startLesson(false);
         if (lesson()) onNextLesson();
       }
-      else if (phase === 'breathe' && last) advance(last);
       emit();
     },
     /** Skips the current lesson, unscored. */

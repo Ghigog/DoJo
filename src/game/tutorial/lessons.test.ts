@@ -112,8 +112,9 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'do-raida': run(6, (p) => { st.crossfader = 2 * p - 1; }); break;
       case 'do-blenda': break;
       case 'do-swop:low': waitBeat(); o.eq.low = -1; i.eq.low = 0; break;
-      case 'do-swop:mid': waitBeat(); o.eq.mid = -1; i.eq.mid = 0; break;
-      case 'do-swop:high': waitBeat(); o.eq.high = -1; i.eq.high = 0; break;
+      // "A bar later": the next swap waits out the bar after the last one.
+      case 'do-swop:mid': run(4 * BEAT); waitBeat(); o.eq.mid = -1; i.eq.mid = 0; break;
+      case 'do-swop:high': run(4 * BEAT); waitBeat(); o.eq.high = -1; i.eq.high = 0; break;
       case 'kill-in-all': i.eq.low = -1; i.eq.mid = -0.8; i.eq.high = -1; break;
       case 'in-low-down': i.eq.low = -1; break;
       case 'do-raida-fader': run(5, (p) => (o.volume = 1 - p)); o.volume = 0; break;
