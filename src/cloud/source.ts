@@ -46,6 +46,12 @@ export interface MusicSource {
   connect(): Promise<void>;
   /** Lists one folder; `files` are audio only. */
   list(path: string): Promise<Listing>;
+  /**
+   * Lists one folder like `list`, handing over its files as they come in (a long
+   * playlist is listed a page at a time), when the source can. `title` is the
+   * folder's own title once known.
+   */
+  listEach?(path: string, onFiles: (files: SourceFile[], title?: string) => void, signal?: AbortSignal): Promise<Listing>;
   download(path: string, options?: DownloadOptions): Promise<Blob>;
   /**
    * Reads `length` bytes at `offset` (an HTTP Range request), when the source can.
