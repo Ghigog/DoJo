@@ -292,7 +292,8 @@ export function createYouTubeHelper({
     };
     listJobs.set(id, { job, at: now() });
     const end = isMix(id) ? MIX_ENTRIES : MAX_PLAYLIST_ENTRIES;
-    const args = ['-j', '--flat-playlist', '--playlist-end', String(end), '--no-warnings', playlistUrl(id)];
+    // --lazy-playlist: without it yt-dlp reads every page of the playlist before printing the first entry.
+    const args = ['-j', '--flat-playlist', '--lazy-playlist', '--playlist-end', String(end), '--no-warnings', playlistUrl(id)];
     binary()
       .then((bin) =>
         runLines(bin, [...cookieArgs, ...args], (line) => {
