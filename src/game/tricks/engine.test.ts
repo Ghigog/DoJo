@@ -46,6 +46,16 @@ function rig() {
 }
 
 describe('trick engine', () => {
+  it('scores Blenda! for 32 beats together with the beats a tenth of a beat apart (one bass down)', () => {
+    const r = rig();
+    r.run(4);
+    // B in on the beat but 0.05 s (a tenth of a beat) late, its bass down so the basses don't clash.
+    r.state.B = deck({ playing: true, position: r.state.A.position - 0.05, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(17);
+    expect(r.names()).toContain('blenda');
+  });
+
   it('scores The Blend: Raida! plus a high Swop!, and lands the line', () => {
     const r = rig();
     r.run(4);
