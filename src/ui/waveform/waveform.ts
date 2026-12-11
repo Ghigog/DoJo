@@ -1,6 +1,6 @@
 import './waveform.css';
 import { PHRASE_BEATS } from '../../game/tricks/signals';
-import { ease, isOnBeat, isSectionStart, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
+import { BAR_BEATS, ease, isBarStart, isOnBeat, isSectionStart, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
 
 export type WaveformState = 'empty' | 'loading' | 'ready';
 
@@ -123,11 +123,19 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       const marks = sectionsFit(beats.bpm, duration, w);
       // The grid runs back into the intro too: the first beat is where the music starts.
       const n0 = -Math.floor(beats.offset / period / step) * step;
-      ctx.fillStyle = faint;
+      // Every bar's first beat is a darker, wider ink tick, while every beat has a tick of its own.
+      const barMarks = step === 1;
       for (let n = n0, t = beats.offset + n0 * period; t <= duration; n += step, t = beats.offset + n * period) {
         if (marks && isSectionStart(n)) continue; // drawn red below
         const x = Math.round((t / duration) * w);
+        if (barMarks && isBarStart(n)) {
+          ctx.fillStyle = ink;
+          ctx.fillRect(x, 0, 2, 7);
+          ctx.fillRect(x, h - 7, 2, 7);
+          continue;
+        }
         const len = n % (step * 4) === 0 ? 7 : 4;
+        ctx.fillStyle = faint;
         ctx.fillRect(x, 0, 1, len);
         ctx.fillRect(x, h - len, 1, len);
       }
@@ -228,9 +236,11 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
           for (let y = 18; y < h - 18; y += 8) ctx.fillRect(x - 1, y, 2, Math.min(4, h - 18 - y));
           ctx.globalAlpha = 1;
         }
-        const len = opens ? 16 : n % (step * 4) === 0 ? 12 : 7;
+        // Bar starts stand taller and thicker than the other beats; section starts are red on top of that.
+        const bar = step <= BAR_BEATS && isBarStart(n);
+        const len = opens ? 16 : bar ? 13 : 7;
         ctx.fillStyle = n === hitBeat ? blue : opens ? section : c.ink;
-        const width = n === hitBeat || opens ? 3 : 2;
+        const width = n === hitBeat || opens || bar ? 3 : 2;
         ctx.fillRect(x - Math.floor(width / 2), 0, width, len);
         ctx.fillRect(x - Math.floor(width / 2), h - len, width, len);
       }
