@@ -185,3 +185,69 @@
   .dojo-mixer-channel { column-gap: var(--space-1); padding: var(--space-1); }
   .dojo-mixer .dojo-slider.is-vertical { width: 44px; }
 }
+
+/* Mirrored channels, every size: smaller knobs and a slimmer fader side by side, each channel's knobs on
+   the side facing the centre and its fader on the outside (A: fader | knobs, B: knobs | fader).
+   The strip's letter sits over it; on phones in portrait, over the fader. Knob labels sit outside
+   their knob too, so the knobs meet in the middle. */
+.dojo-mixer .dojo-mixer-channel {
+  display: grid;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: stretch;
+  justify-content: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-2);
+}
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] { grid-template-columns: auto auto; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] { grid-template-columns: auto auto; }
+.dojo-mixer .dojo-mixer-channel > .dojo-mixer-deck { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+.dojo-mixer .dojo-mixer-channel > .dojo-mixer-eq { grid-row: 2; align-self: center; }
+.dojo-mixer .dojo-mixer-channel > .dojo-mixer-volume { grid-row: 2; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-volume { grid-column: 1; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-eq { grid-column: 2; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-eq { grid-column: 1; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-volume { grid-column: 2; }
+/* A knob row: the knob, with its label over its down / up key caps on the outer side. */
+.dojo-mixer .dojo-mixer-knob {
+  display: grid;
+  grid-template-rows: auto auto;
+  align-items: center;
+  align-content: center;
+  gap: 2px var(--space-1);
+}
+.dojo-mixer .dojo-mixer-knob > .dojo-knob { grid-row: 1 / 3; }
+.dojo-mixer .dojo-mixer-knob > .dojo-mixer-label { grid-row: 1; width: auto; }
+.dojo-mixer .dojo-mixer-knob > .dojo-key { grid-row: 2; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob { grid-template-columns: auto auto auto; justify-content: end; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-knob { grid-column: 3; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-mixer-label { grid-column: 1 / 3; text-align: end; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-key:first-child { grid-column: 1; justify-self: end; }
+.dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-key:not(:first-child) { grid-column: 2; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob { grid-template-columns: auto auto auto; justify-content: start; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-knob { grid-column: 1; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-mixer-label { grid-column: 2 / 4; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-key:first-child { grid-column: 2; }
+.dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-key:not(:first-child) { grid-column: 3; justify-self: start; }
+.dojo-mixer .dojo-mixer-eq { gap: var(--space-2); }
+/* Fader caption: 'Fader' on one line, its ↑ / ↓ caps under it, so the column stays slim. */
+.dojo-mixer .dojo-mixer-volume .dojo-mixer-keys { flex-wrap: wrap; justify-content: center; max-width: 64px; row-gap: 2px; }
+.dojo-mixer .dojo-mixer-volume .dojo-mixer-keys > .dojo-mixer-label { order: -1; flex-basis: 100%; text-align: center; }
+.dojo-mixer { --mixer-knob: clamp(36px, 5.5dvh, 44px); }
+.dojo-mixer .dojo-mixer-eq .dojo-knob { width: var(--mixer-knob); height: var(--mixer-knob); }
+.dojo-mixer .dojo-mixer-volume { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); }
+/* The fader is as tall as the three knobs beside it. */
+.dojo-mixer .dojo-mixer-volume .dojo-slider.is-vertical { --across: 36px; width: 40px; height: calc(var(--mixer-knob) * 3); }
+
+/* Phones in portrait: no row for the letter; it sits over the fader. */
+@media (max-width: 759px) and (orientation: portrait) {
+  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-deck { grid-column: auto; justify-self: center; }
+  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-eq { grid-row: 1 / span 2; }
+  .dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-deck { grid-column: 1; }
+  .dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-deck { grid-column: 2; }
+}
+/* Very short landscape: the smallest knobs. */
+@media (orientation: landscape) and (max-height: 380px) {
+  .dojo-mixer { --mixer-knob: 34px; }
+  .dojo-mixer .dojo-mixer-eq { gap: var(--space-1); }
+}
