@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { candidates, createTrickCaller, GAP_BARS, WARMUP_BARS, WINDOW_BARS, type CallView } from './caller';
 import { createTrickEngine, type TrickEvent } from './engine';
-import { addTrick, CALL_HEAT, CALL_MULT, landLine } from './scoring';
+import { addTrick, CALL_HEAT, CALL_MULT, landLine, STAR_MULT } from './scoring';
 import type { DeckSnap, Snapshot } from './signals';
 
 const BPM = 120; // a bar every 2 s
@@ -104,9 +104,10 @@ describe('trick caller', () => {
     r.state.B.eq.low = -1;
     r.state.crossfader = 0;
     r.run(9);
-    const trick = r.events.find((e) => e.type === 'trick');
-    expect(trick?.type === 'trick' && trick.entries[0]).toMatchObject({ key: 'marsta', called: true, points: 600 * CALL_MULT });
-    expect(r.view()).toMatchObject({ status: 'landed', points: 600 * CALL_MULT, call: { id: 'marsta' } });
+    const trick = r.events.find((e) => e.type === 'trick' && e.entries[0].key === 'marsta');
+    const marsta = trick?.type === 'trick' ? trick.entries[0] : null;
+    expect(marsta).toMatchObject({ key: 'marsta', called: true, points: 600 * CALL_MULT * STAR_MULT[marsta!.stars!] });
+    expect(r.view()).toMatchObject({ status: 'landed', points: marsta!.points, call: { id: 'marsta' } });
     r.run(5);
     expect(r.view().status).toBeNull();
   });

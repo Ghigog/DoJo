@@ -1,4 +1,4 @@
-import { BAND_LABEL, BAILS, MODS, type TrickId } from '../../game/tricks/catalog';
+import { BAND_LABEL, BAILS, groupOf, MODS, TRICKS, type Group, type Stars, type TrickId } from '../../game/tricks/catalog';
 import type { TrickEvent } from '../../game/tricks/engine';
 import { BAIL_HEAT, CALL_MULT, comboOf, MAX_HEAT, sumOf, tierFor, type LineEntry, type Tier } from '../../game/tricks/scoring';
 import { trickIcon } from './icons';
@@ -23,20 +23,25 @@ export const MOOD_MS = 2500;
 /** Popups shown at once; older ones in the line drop off. */
 export const MAX_POPS = 4;
 
-/** The tool each trick is mostly about: its popup's stripe (design doc, "Trick popup"). */
-export const STRIPE: Record<TrickId, string> = {
-  raida: 'color-tool-volume',
-  blenda: 'color-tool-crossfader',
-  swop: 'color-tool-eq',
-  drop: 'color-tool-cue',
-  kat: 'color-tool-crossfader',
-  wosha: 'color-tool-eq',
-  marsta: 'color-tool-tempo',
-  backwud: 'color-ink',
-  chop: 'color-tool-eq',
-  scratcha: 'color-ink',
-  dabbul: 'color-tool-cue',
-};
+/** A trick group's accent: the popup's stripe and the trick list's rows. */
+export const groupColor = (g: Group) => `var(--color-group-${g})`;
+
+/** "★★☆": a trick's stars out of 3. */
+export const starText = (stars: Stars) => '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+/** The coach's tip for the next star, or null at ★★★ (and for specials and combos). */
+export function nextStarTip(e: Pick<LineEntry, 'kind' | 'id' | 'stars'>): string | null {
+  if (e.kind !== 'trick' || !e.stars || e.stars >= 3) return null;
+  return TRICKS[e.id as TrickId].next?.[e.stars - 1] ?? null;
+}
+
+/** Four sparkles around a gold card (decorative). */
+export function sparkles(): HTMLElement {
+  const box = el('span', 'dojo-sparkles');
+  box.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 4; i++) box.append(el('span', 'dojo-sparkle', '✦'));
+  return box;
+}
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const tierKey = (t: Tier) => t.name.toLowerCase().replace(' ', '-');
@@ -145,6 +150,7 @@ export function createTricks(options: TricksOptions = {}) {
     stack.replaceChildren();
     total.replaceChildren();
     result.replaceChildren();
+    pops.querySelector(':scope > .dojo-sparkles')?.remove();
     pops.dataset.state = 'idle';
   }
   clearPops();
@@ -160,7 +166,11 @@ export function createTricks(options: TricksOptions = {}) {
   function pop(e: LineEntry) {
     const card = el('div', 'dojo-trick-pop');
     card.dataset.kind = e.kind;
-    const stripe = `var(--${e.kind === 'combo' ? 'color-star' : STRIPE[e.id as TrickId]})`;
+    card.dataset.key = e.key;
+    const group = groupOf(e.kind, e.id);
+    card.dataset.group = group;
+    pops.dataset.group = group;
+    const stripe = groupColor(group);
     card.style.setProperty('--stripe', stripe);
     pops.style.setProperty('--stripe', stripe);
     // Cards tilt a couple of degrees either way, like the prototype; named combos a little more.
@@ -172,7 +182,13 @@ export function createTricks(options: TricksOptions = {}) {
     const ptsRow = el('div', 'dojo-trick-pts-row');
     ptsRow.append(el('span', 'dojo-trick-pts', `+${fmt(e.points)}`));
     if (REPEAT_NOTE[e.repeat]) ptsRow.append(el('span', 'dojo-trick-note', REPEAT_NOTE[e.repeat]));
-    body.append(el('div', 'dojo-trick-kind', kind), el('div', 'dojo-trick-name', e.name), ptsRow);
+    body.append(el('div', 'dojo-trick-kind', kind), el('div', 'dojo-trick-name', e.name));
+    if (e.stars) {
+      const stars = el('span', 'dojo-trick-stars', starText(e.stars));
+      stars.setAttribute('aria-label', `${e.stars} of 3 stars`);
+      body.append(stars);
+    }
+    body.append(ptsRow);
     if (e.mods.length || e.called) {
       const tags = el('div', 'dojo-trick-mods');
       // The coach's call: shown first, since it's the biggest boost on the card.
@@ -182,6 +198,11 @@ export function createTricks(options: TricksOptions = {}) {
     }
     if (e.called) card.dataset.called = 'true';
     card.append(el('div', 'dojo-trick-stripe'), icons, body);
+    const tip = nextStarTip(e);
+    if (tip) card.append(el('p', 'dojo-trick-next', tip));
+    // Gold sparkles round the whole popup (on the card itself its tilt would carry them over the text).
+    pops.querySelector(':scope > .dojo-sparkles')?.remove();
+    if (group === 'special') pops.append(sparkles());
     stack.append(card);
     while (stack.children.length > MAX_POPS) stack.firstElementChild?.remove();
   }
@@ -215,6 +236,10 @@ export function createTricks(options: TricksOptions = {}) {
         stopFade();
         result.replaceChildren();
         pops.dataset.state = 'line';
+        // A trick that earned another star, or that a Dabbul Drop! took the place of: its old card goes.
+        for (const key of [...(e.replaced ?? []), ...(e.upgrade ? e.entries.map((x) => x.key) : [])]) {
+          stack.querySelector(`.dojo-trick-pop[data-key="${key}"]`)?.remove();
+        }
         e.entries.forEach(pop);
         shown = e.line;
         showTotal(e.line, true);

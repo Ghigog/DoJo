@@ -22,7 +22,7 @@ export interface LessonResult {
   tries: number;
   landed: boolean;
   mods: ModId[];
-  /** 0 to 3: landed, +1 first try, +1 with a modifier (Peng!, Mint!, Banging!). */
+  /** 0 to 3: landed, +1 first try, +1 with a modifier (Peng!, Mint!). */
   stars: number;
 }
 

@@ -245,6 +245,55 @@
   white-space: nowrap;
 }
 
+/* Stars out of 3, paper on the trick's group colour. */
+.dojo-trick-stars {
+  align-self: center;
+  padding: 0 4px;
+  background: var(--stripe);
+  color: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+  font-size: var(--text-2);
+  letter-spacing: 1px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* The coach's tip for the next star, under the name. */
+.dojo-trick-next {
+  grid-column: 2;
+  margin: 0 0 0 var(--space-1);
+  font-size: var(--text-1);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+.dojo-trick-next::before { content: 'Coach: '; font-weight: 900; color: var(--color-ink); }
+
+/* Gold: Dabbul Drop! and the named combos, with sparkles that twinkle round the card. */
+.dojo-tricks-pops:not([data-state='line']) > .dojo-sparkles { display: none; }
+.dojo-tricks-pops[data-state='line'][data-group='special'] {
+  background: linear-gradient(115deg, var(--color-card) 55%, var(--color-gold-shine));
+  box-shadow: var(--shadow-md), 0 0 0 3px var(--color-group-special);
+}
+.dojo-sparkles { position: absolute; inset: -12px -16px -12px auto; width: 48px; pointer-events: none; }
+.dojo-sparkle {
+  position: absolute;
+  color: var(--color-group-special);
+  font-size: 14px;
+  line-height: 1;
+  -webkit-text-stroke: 1px var(--color-ink);
+  animation: dojo-sparkle 1200ms var(--ease-out) infinite;
+}
+/* Round the card's right edge, outside its text. */
+.dojo-sparkle:nth-child(1) { top: -2px; right: 2px; font-size: 18px; }
+.dojo-sparkle:nth-child(2) { top: 45%; right: -2px; font-size: 11px; animation-delay: 300ms; }
+.dojo-sparkle:nth-child(3) { bottom: -2px; right: 6px; font-size: 14px; animation-delay: 600ms; }
+.dojo-sparkle:nth-child(4) { top: -4px; right: 28px; font-size: 10px; animation-delay: 900ms; }
+@keyframes dojo-sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+
 /* Running total: an ink strip with a red shadow, NOT BANKED YET under it while the line is open. */
 /* Its children join the card's grid: the strip on the second row, NOT BANKED YET at the first's end. */
 .dojo-tricks-total { display: contents; }
@@ -343,6 +392,7 @@
   .dojo-tricks-stamp { animation: dojo-trick-fade var(--motion-fast) linear both; }
   .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame { animation: none; }
   .dojo-tricks-fill { transition: none; }
+  .dojo-sparkle { animation: none; opacity: 1; }
   .dojo-tricks-open,
   .dojo-tricks-open:hover,
   .dojo-tricks-open:active { transition: none; transform: none; }
@@ -362,6 +412,9 @@
   .dojo-tricks-sticker-tier { font-size: 7px; }
   .dojo-tricks-pops { column-gap: var(--space-2); row-gap: 2px; }
   .dojo-trick-mods { display: none; }
+  .dojo-trick-stars { font-size: var(--text-1); }
+  .dojo-trick-next { font-size: 9px; }
+  .dojo-trick-next::before { content: none; }
   .dojo-trick-name { font-size: var(--text-3); }
   .dojo-trick-pts { font-size: var(--text-2); }
   .dojo-trick-icon { width: 24px; height: 24px; }

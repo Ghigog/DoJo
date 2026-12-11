@@ -7,7 +7,7 @@ import type { Band, BailId, ComboId, TrickId } from '../../game/tricks/catalog';
  */
 export type IconId = TrickId | ComboId | BailId;
 
-type FileId = Exclude<IconId, 'swop' | 'the-blend'> | `swop-${Band}`;
+type FileId = Exclude<IconId, 'swop' | 'kickflip'> | `swop-${Band}`;
 
 const files = import.meta.glob<string>('./icons/*.png', { eager: true, import: 'default' });
 const url = (name: FileId): string => {
@@ -22,13 +22,13 @@ const img = (name: FileId) =>
 /** The icon's markup, decorative (aria-hidden). Swop! shows the band it swapped (lows if none). */
 export function trickIcon(id: IconId, band?: Band): string[] {
   if (id === 'swop') return [img(`swop-${band ?? 'low'}`)];
-  // The Blend wears both its parts, like the icon sheet.
-  if (id === 'the-blend') return [img('raida'), img('swop-high')];
+  // Kickflip! (The Blend on the icon sheet) wears both its parts.
+  if (id === 'kickflip') return [img('raida'), img('swop-high')];
   return [img(id)];
 }
 
 export const ICON_IDS: readonly IconId[] = [
   'raida', 'blenda', 'swop', 'drop', 'kat', 'wosha', 'marsta', 'backwud', 'chop', 'scratcha', 'dabbul',
-  'the-blend', 'trippul', 'pull-up', 'tea', 'old-skool', 'weeva', 'trabbul', 'kat-froat',
+  'kickflip', 'trippul', 'pull-up', 'tea', 'old-skool', 'weeva', 'trabbul', 'kat-froat',
   'minging', 'rank', 'naff', 'narsty',
 ];

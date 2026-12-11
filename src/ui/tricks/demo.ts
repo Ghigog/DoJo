@@ -2,7 +2,7 @@ import '../../styles/fonts';
 import '../../styles/tokens.css';
 import '../../styles/global.css';
 import { createButton } from '../controls';
-import { BAILS, TRICKS, type BailId, type TrickId } from '../../game/tricks/catalog';
+import { BAILS, TRICKS, type BailId, type Stars, type TrickId } from '../../game/tricks/catalog';
 import { addTrick, tierFor, type LineEntry } from '../../game/tricks/scoring';
 import { createTricks } from './tricks';
 import { ICON_IDS, trickIcon } from './icons';
@@ -21,6 +21,7 @@ const tricks = createTricks({ onMood: (m) => (mood.textContent = `coach: ${m}`) 
 header.append(tricks.board, mood);
 
 let line: LineEntry[] = [];
+let stars: Stars = 1;
 let heat = 0;
 let score = 0;
 const land = () => {
@@ -33,7 +34,7 @@ const land = () => {
 };
 const trick = (id: TrickId, band?: 'low' | 'mid' | 'high', called = false) => {
   if (!line.length) tricks.handle({ type: 'open' });
-  const entries = addTrick(line, id, band, id === 'swop' ? ['peng'] : [], new Set(), called);
+  const entries = addTrick(line, id, band, id === 'swop' ? ['peng'] : [], new Set(), called, stars);
   line = [...line, ...entries];
   tricks.handle({ type: 'trick', entries, line, pending: 0 });
 };
@@ -51,6 +52,7 @@ add('Swop! Lows', () => trick('swop', 'low'));
 add('Swop! Mids', () => trick('swop', 'mid'));
 add('Called Kat!', () => trick('kat', undefined, true));
 add('Land line', land);
+for (const n of [1, 2, 3] as const) add('★'.repeat(n), () => (stars = n));
 for (const id of Object.keys(BAILS) as BailId[]) add(BAILS[id].name, () => bail(id));
 
 const sheet = document.createElement('div');

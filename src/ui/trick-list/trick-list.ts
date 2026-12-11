@@ -1,9 +1,9 @@
-import { BAILS, BAND_LABEL, COMBOS, MODS, TRICKS, type Band, type BailId, type ModId, type TrickId } from '../../game/tricks/catalog';
-import { BAIL_HEAT, CALL_HEAT, CALL_MULT, HEAT_HOLD_BARS, MAX_HEAT, TIERS } from '../../game/tricks/scoring';
+import { BAILS, BAND_LABEL, COMBOS, GROUP_LABEL, GROUPS, MODS, TRICKS, type Band, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
+import { BAIL_HEAT, CALL_HEAT, CALL_MULT, HEAT_HOLD_BARS, MAX_HEAT, STAR_HEAT, STAR_MULT, TIERS } from '../../game/tricks/scoring';
 import { WINDOW_BARS } from '../../game/tricks/caller';
 import { createButton } from '../controls';
 import { trickIcon } from '../tricks/icons';
-import { multText, STRIPE } from '../tricks/tricks';
+import { groupColor, multText, sparkles, starText } from '../tricks/tricks';
 import './trick-list.css';
 
 export type TrickListTab = 'tricks' | 'combos' | 'heat' | 'nasties';
@@ -34,15 +34,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const pct = (x: number) => `+${Math.round(x * 100)}%`;
 
-/** "swop:high" → "Swop! Highs", "combo:trippul" → "Trippul Swop!". */
+/** "swop:high" → "Swop! Highs", "swop:*" → "Swop! (any band)", "combo:trippul" → "Trippul Swop!". */
 export function needLabel(key: string): string {
   if (key.startsWith('combo:')) return COMBOS.find((c) => `combo:${c.id}` === key)?.name ?? key;
-  const [id, band] = key.split(':') as [TrickId, Band | undefined];
+  const [id, band] = key.split(':') as [TrickId, Band | '*' | undefined];
+  if (band === '*') return `${TRICKS[id].name} (any band)`;
   return band ? `${TRICKS[id].name} ${BAND_LABEL[band]}` : TRICKS[id].name;
 }
 
-/** Tricks with one key moment get Peng! and Banging!; every trick can get Mint!. */
-const modsFor = (id: TrickId): ModId[] => (TRICKS[id].timed ? ['peng', 'banging', 'mint'] : ['mint']);
+/** Tricks with one key moment get Peng!; every trick can get Mint!. */
+const modsFor = (id: TrickId): ModId[] => (TRICKS[id].timed ? ['peng', 'mint'] : ['mint']);
 
 function icons(markup: string[]): HTMLElement {
   const box = el('div', 'dojo-trick-list-icons');
@@ -53,7 +54,7 @@ function icons(markup: string[]): HTMLElement {
 /** One printed row: icons, name with its DJ term, how to land it, and the points at the end. */
 function row(iconMarkup: string[], name: string, term: string, how: string, points: string, stripe: string): HTMLLIElement {
   const item = el('li', 'dojo-trick-list-row');
-  item.style.setProperty('--stripe', `var(--${stripe})`);
+  item.style.setProperty('--stripe', stripe);
   const body = el('div', 'dojo-trick-list-body');
   const head = el('div', 'dojo-trick-list-head');
   head.append(el('span', 'dojo-trick-list-name', name), el('span', 'dojo-trick-list-term', term));
@@ -64,29 +65,55 @@ function row(iconMarkup: string[], name: string, term: string, how: string, poin
 
 function tricksPanel(): HTMLElement {
   const panel = el('div', 'dojo-trick-list-panel');
-  panel.append(el('p', 'dojo-trick-list-intro', 'Land these while one track hands over to the next. Points are before combo and heat.'));
-  const list = el('ul', 'dojo-trick-list-rows');
-  for (const [id, t] of Object.entries(TRICKS) as [TrickId, (typeof TRICKS)[TrickId]][]) {
-    // Swop! has a sticker per band; show all three.
-    const markup = id === 'swop' ? (['low', 'mid', 'high'] as const).map((b) => trickIcon(id, b)[0]) : trickIcon(id);
-    const item = row(markup, t.name, t.term, t.how, fmt(t.points), STRIPE[id]);
-    const mods = el('div', 'dojo-trick-list-tags');
-    if (t.banded) mods.append(el('span', 'dojo-trick-list-tag is-band', 'Per band'));
-    for (const m of modsFor(id)) mods.append(el('span', 'dojo-trick-list-tag', MODS[m].name));
-    item.querySelector('.dojo-trick-list-body')!.append(mods);
-    list.append(item);
+  panel.append(el('p', 'dojo-trick-list-intro',
+    `Land these while one track hands over to the next. Each earns up to three stars: ★ pays the points, ★★ ${multText(STAR_MULT[2])}, ★★★ ${multText(STAR_MULT[3])}. Points are before combo and heat.`));
+  const entries = Object.entries(TRICKS) as [TrickId, (typeof TRICKS)[TrickId]][];
+  for (const group of GROUPS) {
+    const tricks = entries.filter(([, t]) => t.group === group);
+    if (!tricks.length) continue;
+    const section = el('section', 'dojo-trick-list-group');
+    section.dataset.group = group;
+    section.style.setProperty('--stripe', groupColor(group));
+    section.append(el('h3', 'dojo-trick-list-group-h', GROUP_LABEL[group]));
+    const list = el('ul', 'dojo-trick-list-rows');
+    for (const [id, t] of tricks) {
+      // Swop! has a sticker per band; show all three.
+      const markup = id === 'swop' ? (['low', 'mid', 'high'] as const).map((b) => trickIcon(id, b)[0]) : trickIcon(id);
+      const item = row(markup, t.name, t.term, t.how, fmt(t.points), groupColor(group));
+      item.dataset.trick = id;
+      const body = item.querySelector('.dojo-trick-list-body')!;
+      if (t.stars) {
+        const ladder = el('ol', 'dojo-trick-list-stars');
+        t.stars.forEach((text, i) => {
+          const step = el('li', 'dojo-trick-list-star');
+          step.append(el('span', 'dojo-trick-list-star-mark', starText((i + 1) as Stars)), el('span', 'dojo-trick-list-star-text', text));
+          ladder.append(step);
+        });
+        body.append(ladder);
+      }
+      const mods = el('div', 'dojo-trick-list-tags');
+      if (t.banded) mods.append(el('span', 'dojo-trick-list-tag is-band', 'Per band'));
+      for (const m of modsFor(id)) mods.append(el('span', 'dojo-trick-list-tag', MODS[m].name));
+      body.append(mods);
+      if (group === 'special') item.append(sparkles());
+      list.append(item);
+    }
+    section.append(list);
+    panel.append(section);
   }
-  panel.append(list);
   return panel;
 }
 
 function combosPanel(): HTMLElement {
   const panel = el('div', 'dojo-trick-list-panel');
-  panel.append(el('p', 'dojo-trick-list-intro', 'Land all the parts in one line and the named combo pays on top.'));
+  panel.append(el('p', 'dojo-trick-list-intro', 'Land all the parts in one line, any stars, and the named combo pays on top.'));
   const list = el('ul', 'dojo-trick-list-rows');
+  list.dataset.group = 'special';
   for (const c of COMBOS) {
     const how = `In one line: ${c.needs.map(needLabel).join(' + ')}${c.note ? `. ${c.note}` : ''}`;
-    list.append(row(trickIcon(c.id), c.name, c.term, how, `+${fmt(c.points)}`, 'color-star'));
+    const item = row(trickIcon(c.id), c.name, c.term, how, `+${fmt(c.points)}`, groupColor('special'));
+    item.append(sparkles());
+    list.append(item);
   }
   panel.append(list);
   return panel;
@@ -136,7 +163,7 @@ function heatPanel(): HTMLElement {
   tiers.append(tierList);
   const rules = el('ul', 'dojo-trick-list-rules');
   for (const text of [
-    'A landed line: +10 heat for each different trick, +5 for each boost.',
+    `A landed line: +10 heat for each different trick, +5 for each boost, +${STAR_HEAT} for each star past the first.`,
     '+10 more when it holds a trick none of your last three lines had.',
     `A nasty: −${BAIL_HEAT} heat, and the open line is lost.`,
     `${HEAT_HOLD_BARS} bars after a line, heat cools a point a bar.`,
@@ -164,7 +191,7 @@ function heatPanel(): HTMLElement {
     `Now and then in free play the coach calls a trick. Land it within ${WINDOW_BARS} bars and its points count ${multText(CALL_MULT)}, on top of combo and heat.`));
   callRow.append(callBody, el('span', 'dojo-trick-list-pts', multText(CALL_MULT)));
   list.append(callRow);
-  boosts.append(list, el('p', 'dojo-trick-list-text is-soft', 'Peng! and Banging! need a trick with one key moment: a swap, drop, cut, rewind, chop, scratch-in or double drop.'));
+  boosts.append(list, el('p', 'dojo-trick-list-text is-soft', 'Peng! needs a trick with one key moment: a swap, drop, cut, rewind, chop, scratch-in or double drop. A ★★★ Drop! already lands on the section, so Peng! doesn\'t add to it.'));
   return panel;
 }
 
