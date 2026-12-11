@@ -263,9 +263,12 @@ export function createDeckPlayer(
   }
 
   function onEnd() {
-    // Pause at the end of the track.
+    // Pause at the end of the track, and hold the playhead there: the heard clock still trails
+    // the last blocks by the output latency, which would leave it a fraction short of the end
+    // and make the next Play run out again at once instead of starting the track over.
     cue = { ...cue, transport: 'paused' };
     setAudio(false);
+    anchor = duration();
     setState('ready');
   }
 
@@ -295,6 +298,7 @@ export function createDeckPlayer(
     play() {
       if (!isReady()) return;
       dropScratch();
+      // Play on a finished track starts it again from the top.
       if (duration() > 0 && position() >= duration()) seekTo(0);
       const from = position();
       const starting = cue.transport === 'paused';
