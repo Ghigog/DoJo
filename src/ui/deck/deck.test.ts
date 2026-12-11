@@ -342,6 +342,30 @@ describe("deck sync", () => {
     expect(deckB.el.textContent).toContain(NO_PEER_BPM_TEXT);
   });
 
+  it("says nothing about a missing BPM while the deck is empty", () => {
+    const deck = createDeck({ id: "A", player: fakePlayer().player });
+    expect(deck.el.querySelector(".dojo-deck-sync-note")!.textContent).toBe("");
+    expect(deck.el.textContent).not.toContain("No BPM");
+  });
+
+  it("says no BPM was found only once the read has finished", async () => {
+    const a = fakePlayer();
+    const buffer = { numberOfChannels: 0, duration: 1 } as unknown as AudioBuffer;
+    (a.player as unknown as { getBuffer: () => AudioBuffer }).getBuffer = () => buffer;
+    let finish: (bpm: number | null) => void = () => {};
+    const deck = createDeck({
+      id: "A",
+      player: a.player,
+      analyse: () => new Promise<number | null>((r) => { finish = r; }),
+    });
+    a.set("ready");
+    await flush();
+    expect(deck.el.textContent).not.toContain("No BPM");
+    finish(null);
+    await flush();
+    expect(deck.el.textContent).toContain("No BPM found for this track.");
+  });
+
   it("syncs deck B to deck A and shows the matched BPM", async () => {
     const { a, b, deckB } = await pair(120, 124);
     a.set("ready");
