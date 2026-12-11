@@ -249,7 +249,7 @@ export function createTricks(options: TricksOptions = {}) {
           icon,
           el('div', 'dojo-tricks-stamp-title', b.name),
           el('div', 'dojo-tricks-stamp-kind', b.term),
-          el('p', 'dojo-tricks-stamp-tip', b.tip),
+          el('p', 'dojo-tricks-stamp-tip', e.detail ?? b.tip),
           el('div', 'dojo-tricks-stamp-cost', `${e.lost > 0 ? `${fmt(e.lost)} points lost · ` : ''}heat −${BAIL_HEAT}`),
         );
         result.replaceChildren(card);

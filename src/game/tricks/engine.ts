@@ -1,16 +1,17 @@
 import { harmonicMatch } from '../../audio/key/key';
-import { BANDS, type Band, type BailId, type ComboId, type ModId, type TrickId } from './catalog';
+import { BAILS, BANDS, type Band, type BailId, type ComboId, type ModId, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, tierFor, type LineEntry, type Tier } from './scoring';
 import {
   audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
-  tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
+  playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 
 export type TrickEvent =
   | { type: 'open' }
   | { type: 'trick'; entries: LineEntry[]; line: LineEntry[]; pending: number }
   | { type: 'land'; line: LineEntry[]; total: number; heatGain: number; heat: number; tier: Tier; score: number }
-  | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier }
+  /** `detail`: what exactly went wrong, in plain words, when the engine can say (Minging!: speed or beats, by how much). */
+  | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier; detail?: string }
   /** The line ended with no trick: `empty` when the old track left (it landed bare), else the new one went away again. */
   | { type: 'cancel'; empty?: boolean }
   | { type: 'heat'; heat: number; tier: Tier };
@@ -73,6 +74,8 @@ interface DeckTrack {
   pendingScratcha: number | null;
   /** Until then the deck's playhead clock is settling after a start or jump: its phase isn't judged. */
   settleUntil: number;
+  /** Marsta!: since when this deck has played matched and on the other's beat, by hand (no Sync), fader up or not. */
+  byEarSince: number | null;
 }
 
 const newTrack = (): DeckTrack => ({
@@ -95,6 +98,7 @@ const newTrack = (): DeckTrack => ({
   pendingDrop: null,
   pendingScratcha: null,
   settleUntil: -Infinity,
+  byEarSince: null,
 });
 
 interface Line {
@@ -180,17 +184,34 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
     };
     onEvent({ type: 'open' });
-    const a = s.decks[out];
-    const b = s.decks[incoming];
-    // Marsta!: matched by ear, with no Sync on either deck since the incoming track loaded, or since its tempo
-    // slider was last moved off the match by hand (a loaded track syncs itself, so the load alone rarely counts).
-    const since = Math.max(decks[incoming].lastLoad, decks[incoming].lastOffMatch);
-    if (matched(a, b) && decks.A.lastSync < since && decks.B.lastSync < since && since > -Infinity) {
-      once(s, 'marsta', 'marsta');
-    }
+    if (byEar(s, incoming)) once(s, 'marsta', 'marsta');
     const drop = decks[incoming].pendingDrop;
     if (drop && s.t - drop.t <= 0.5) once(s, 'drop', 'drop', undefined, drop.mods);
     decks[incoming].pendingDrop = null;
+  }
+
+  /**
+   * Marsta!: the deck was matched by hand, speed and beats, and held there for a bar: no Sync on either deck since
+   * it loaded or since its tempo was last moved off the match. Judged while both play, the new deck's fader up or
+   * down (lining it up in the headphones counts).
+   */
+  const MARSTA_BEATS = 4;
+  function trackByEar(s: Snapshot) {
+    for (const id of ['A', 'B'] as const) {
+      const tr = decks[id];
+      const d = s.decks[id];
+      const o = s.decks[other(id)];
+      const since = Math.max(tr.lastLoad, tr.lastOffMatch);
+      const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
+      const gap = phaseGap(d, o);
+      const ok = d.playing && o.playing && since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since &&
+        matched(d, o) && settled && gap !== null && gap <= ON_BEAT;
+      tr.byEarSince = ok ? (tr.byEarSince ?? s.t) : null;
+    }
+  }
+  function byEar(s: Snapshot, id: DeckId): boolean {
+    const since = decks[id].byEarSince;
+    return since !== null && s.t - since >= MARSTA_BEATS * beatOf(s, id);
   }
 
   function close() {
@@ -218,13 +239,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     onEvent({ type: 'land', line: entries, total: result.total, heatGain: result.heatGain, heat, tier: tierFor(heat), score });
   }
 
-  function bail(s: Snapshot, id: BailId) {
+  function bail(s: Snapshot, id: BailId, detail?: string) {
     if (!line) return;
     const lost = lineTotal(line.entries, heat);
     heat = bailHeat(heat);
     close();
     lastLineEnd = s.t;
-    onEvent({ type: 'bail', id, lost, heat, tier: tierFor(heat) });
+    onEvent({ type: 'bail', id, lost, heat, tier: tierFor(heat), ...(detail ? { detail } : {}) });
   }
 
   /** EQ band crossings and kills, tracked for both decks all the time. */
@@ -273,6 +294,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const inc = s.decks[L.in];
     const beat = beatOf(s, L.in);
     const both = audible(s, L.out) && audible(s, L.in);
+
+    // Marsta!: lined up by hand during the line (once its clock settled after the drop-in).
+    if (byEar(s, L.in)) once(s, 'marsta', 'marsta');
 
     // Swop!: out's band goes down and in's comes up within a beat of each other, both heard as it starts, and the
     // two bands never both sat above −0.3 for more than a beat on the way.
@@ -406,7 +430,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const drifting = both && !scratching && s.t - L.start > 2 * beat && tg !== null &&
       (tg > 0.01 || (pg !== null && pg > ON_BEAT));
     L.driftSince = drifting ? (L.driftSince ?? s.t) : null;
-    if (L.driftSince !== null && s.t - L.driftSince >= 2 * beat) return bail(s, 'minging');
+    if (L.driftSince !== null && s.t - L.driftSince >= 2 * beat) return bail(s, 'minging', mingingDetail(s, L.out, L.in, pg));
 
     // Rank!: both basses up and heard for more than two bars (not right after a double drop).
     const mud = both && out.eq.low > -0.3 && inc.eq.low > -0.3 && s.t - L.dabbulAt > 32 * beat;
@@ -469,6 +493,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       } else tr.audibleSince = null;
     }
     trackBands(s, prev);
+    trackByEar(s);
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];
       if (!tr.tempoMoved) continue;
@@ -581,3 +606,28 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
 }
 
 export type TrickEngine = ReturnType<typeof createTrickEngine>;
+
+/**
+ * Why Minging! was called, in plain words: the speeds apart (and by how much), or the kicks apart (in ms, which
+ * deck is ahead, and whether a small speed gap is pulling them apart, as after matching by ear).
+ */
+export function mingingDetail(s: Snapshot, out: DeckId, inc: DeckId, phase: number | null): string {
+  const o = s.decks[out];
+  const i = s.decks[inc];
+  const tg = tempoGap(o, i) ?? 0;
+  const pi = playingBpm(i) ?? 0;
+  const po = playingBpm(o) ?? 0;
+  const fast = pi > po ? 'faster' : 'slower';
+  // As a share of deck out's speed, unless they're double or half time apart (then the gap tempoGap found).
+  const pct = po && Math.abs(pi / po - 1) < 0.25 ? Math.abs(pi / po - 1) : tg;
+  if (tg > 0.01) return `Deck ${inc} is ${(pct * 100).toFixed(1)}% ${fast} than deck ${out}. Sync it, or match the tempo slider.`;
+  const bi = beatAt(i);
+  const bo = beatAt(o);
+  const beat = beatSeconds(o) ?? 0.5;
+  if (phase === null || bi === null || bo === null) return BAILS.minging.tip;
+  const diff = bi - bo - Math.round(bi - bo); // > 0: the incoming deck's beats come early
+  const ms = Math.round(Math.abs(diff) * beat * 1000);
+  const where = diff > 0 ? 'ahead of' : 'behind';
+  const drift = tg >= 0.0005 ? ` It's ${(pct * 100).toFixed(1)}% ${fast}, so they keep drifting: nudge, or fine-tune its tempo.` : ' Nudge it back in line.';
+  return `Deck ${inc}'s kicks landed ${ms} ms ${where} deck ${out}'s.${drift}`;
+}

@@ -29,7 +29,7 @@ export interface DeckOptions {
   onBrowse?: () => void;
   /** Finds a track's BPM (or BPM and first beat); defaults to web-audio-beat-detector. */
   analyse?: (buffer: AudioBuffer) => Promise<number | BeatGrid | null>;
-  /** Called whenever Sync (the button, T, or auto-sync on load) sets this deck's tempo. */
+  /** Called whenever Sync (the button or its key) sets this deck's tempo. */
   onSync?: () => void;
   /** Called when the DJ moves this deck's tempo slider by hand (not Sync, not the nudge). */
   onTempo?: () => void;
@@ -138,8 +138,6 @@ export function createDeck({
   let peer: SyncPeer | null = null;
   let unsubscribePeer = () => {};
   let tooFar = false;
-  /** A new track syncs to the other deck once its BPM is found, unless the DJ moves the tempo first. */
-  let autoSyncPending = false;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 
@@ -361,7 +359,6 @@ export function createDeck({
     defaultValue: 0,
     format: formatTempo,
     onInput: (percent) => {
-      autoSyncPending = false; // the DJ's own tempo wins over auto-sync
       applyTempo(percent);
       onTempo?.();
     },
@@ -502,7 +499,6 @@ export function createDeck({
     waveform.setBeats(null);
     musicKey = null;
     tooFar = false;
-    autoSyncPending = !!buffer;
     renderSync();
     notify();
     if (!buffer) return;
@@ -513,10 +509,8 @@ export function createDeck({
         bpmRead = true;
         beatOffset = typeof found === 'number' || !found ? 0 : found.offset;
         waveform.setBeats(bpm ? { bpm, offset: beatOffset } : null);
-        // Auto-sync the new track to the other deck. No BPM on either side: tempo stays as it is.
-        const synced = autoSyncPending && syncToPeer();
-        autoSyncPending = false;
-        if (!synced) renderSync();
+        // No auto-sync: a new track plays at its own speed until the DJ matches it, by Sync or by ear (Marsta!).
+        renderSync();
         notify();
         // The key after the BPM: Sync needs the BPM first.
         return analyseKey(buffer);
@@ -773,7 +767,6 @@ export function createDeck({
     nudge,
     /** Moves the tempo slider for the DJ (the coach's detune), heard and noted like a hand move. */
     setTempo(percent: number) {
-      autoSyncPending = false;
       const clamped = Math.max(-MAX_TEMPO_PERCENT, Math.min(MAX_TEMPO_PERCENT, Math.round(percent * 10) / 10));
       tempo.setValue(clamped);
       applyTempo(clamped);
@@ -785,7 +778,6 @@ export function createDeck({
       player.pause();
       player.seek(0);
       player.setCue();
-      autoSyncPending = false;
       tempo.setValue(0);
       applyTempo(0);
       fxPad?.reset();

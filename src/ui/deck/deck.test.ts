@@ -396,7 +396,7 @@ describe("deck sync", () => {
   });
 });
 
-describe("deck auto-sync on load", () => {
+describe("deck on load", () => {
   const buf = (n: number) => ({ numberOfChannels: 0, duration: 1, n }) as unknown as AudioBuffer;
   const flush = () => new Promise((r) => setTimeout(r, 0));
   function deckWith(id: "A" | "B", bpm: number | null, n: number) {
@@ -425,57 +425,17 @@ describe("deck auto-sync on load", () => {
     return { a, b };
   }
 
-  it("syncs a newly loaded track to the other deck once its BPM is found", async () => {
+  it("loads a track at the tempo the slider is on: no auto-sync, matching is the DJ's (Sync or by ear)", async () => {
     const { a, b } = pair(120, 124);
     a.set("ready");
     await a.found();
     b.set("ready");
     await b.found();
+    expect(b.player.setTempo).not.toHaveBeenCalled();
+    expect(a.player.setTempo).not.toHaveBeenCalled();
+    // Sync still matches it on a press.
+    b.deck.sync();
     expect(b.player.setTempo).toHaveBeenLastCalledWith(-3.2);
-    expect(a.player.setTempo).not.toHaveBeenCalled();
-  });
-
-  it("leaves the tempo alone when the other deck has no BPM", async () => {
-    const { a, b } = pair(null, 124);
-    a.set("ready");
-    await a.found();
-    b.set("ready");
-    await b.found();
-    expect(b.player.setTempo).not.toHaveBeenCalled();
-  });
-
-  it("leaves the tempo alone when the new track has no BPM", async () => {
-    const { a, b } = pair(120, null);
-    a.set("ready");
-    await a.found();
-    b.set("ready");
-    await b.found();
-    expect(b.player.setTempo).not.toHaveBeenCalled();
-  });
-
-  it("keeps a tempo the DJ set before the BPM was found", async () => {
-    const { a, b } = pair(120, 124);
-    a.set("ready");
-    await a.found();
-    b.set("ready");
-    const slider = b.deck.el.querySelector<HTMLInputElement>("input[type=range]")!;
-    slider.value = "2";
-    slider.dispatchEvent(new Event("input"));
-    await b.found();
-    expect(b.player.setTempo).toHaveBeenLastCalledWith(2);
-  });
-
-  it("only moves the deck that loaded, not the one already playing", async () => {
-    const { a, b } = pair(120, 124);
-    a.set("ready");
-    await a.found();
-    b.set("ready");
-    await b.found();
-    vi.mocked(a.player.setTempo).mockClear();
-    // The other deck's BPM arriving later is not a new track here.
-    a.set("playing");
-    await flush();
-    expect(a.player.setTempo).not.toHaveBeenCalled();
   });
 });
 
