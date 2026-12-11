@@ -93,7 +93,7 @@ describe('trick caller', () => {
     r.state.B = deck({ playing: false, bpm: 126 });
     r.engine.note({ t: 0, deck: 'B', type: 'load' });
     r.run(WARMUP_BARS * BAR + 1);
-    expect(r.view().call).toEqual({ id: 'marsta' });
+    expect(r.view().call).toEqual({ id: 'marsta', out: 'A', in: 'B' });
     // Matched by hand on the tempo slider, then brought in.
     r.state.B.tempo = (120 / 126 - 1) * 100;
     r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
@@ -129,6 +129,18 @@ describe('trick caller', () => {
     s.run(WARMUP_BARS * BAR + 1);
     s.caller.dismiss();
     expect(s.view().status).toBeNull();
+  });
+
+  it('counts a called double drop in to the playing deck\'s next 8-bar section', () => {
+    // With B stopped the third candidate is the double drop.
+    const s0: Snapshot = { t: 0, decks: { A: deck(), B: deck({ playing: false }) }, crossfader: -1, level: 0.3 };
+    const n = candidates(s0, { out: 'A', in: 'B', both: false }, new Set()).length;
+    const r = rig(() => 2.5 / n);
+    r.run(WARMUP_BARS * BAR + 1); // A is on beat 34: the next section starts on beat 64
+    expect(r.view().call).toMatchObject({ id: 'dabbul', out: 'A', in: 'B' });
+    expect(r.view().sectionIn).toBe(30);
+    r.run(15 * BAR + 0.1);
+    expect(r.view().sectionIn).toBe(2);
   });
 
   it('makes no call without a track on both decks', () => {

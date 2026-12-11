@@ -9,9 +9,10 @@ const root = document.getElementById('demo')!;
 root.style.cssText = 'display:grid;gap:var(--space-6);padding:var(--space-5);justify-items:start';
 
 const views: CallView[] = [
-  { call: { id: 'swop', band: 'low' }, status: 'open', barsLeft: 16 },
-  { call: { id: 'drop' }, status: 'open', barsLeft: 3 },
-  { call: { id: 'marsta' }, status: 'landed', barsLeft: 9, points: 900 },
+  { call: { id: 'swop', band: 'low', out: 'A', in: 'B' }, status: 'open', barsLeft: 16, sectionIn: null },
+  { call: { id: 'dabbul', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: 7 },
+  { call: { id: 'drop', out: 'B', in: 'A' }, status: 'open', barsLeft: 3, sectionIn: null },
+  { call: { id: 'marsta', out: 'A', in: 'B' }, status: 'landed', barsLeft: 9, sectionIn: null, points: 900 },
 ];
 for (const v of views) {
   const call = createCoachCall({ onDismiss: () => (call.el.hidden = true) });

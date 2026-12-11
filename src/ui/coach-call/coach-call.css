@@ -6,8 +6,11 @@
 }
 .dojo-coach-call[data-status='landed'] { box-shadow: 5px 5px 0 var(--color-good); }
 .dojo-coach-call .dojo-tutorial-text { font-size: var(--text-2); }
+/* The goal may take two lines rather than be cut off. */
+.dojo-coach-call .dojo-tutorial-title { white-space: normal; text-overflow: clip; }
 .dojo-coach-call-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .dojo-coach-call-bars,
+.dojo-coach-call-section,
 .dojo-coach-call-boost {
   padding: 2px var(--space-2);
   border: var(--line-thin) solid var(--color-ink);
@@ -17,7 +20,11 @@
 }
 .dojo-coach-call-bars { background: var(--color-ink); color: var(--color-on-ink); }
 .dojo-coach-call-bars[data-final='true'] { background: var(--color-bad); }
-.dojo-coach-call-bars[hidden] { display: none; }
+.dojo-coach-call-bars[hidden],
+.dojo-coach-call-section[hidden] { display: none; }
+/* The double drop's count-in to the next section: blue, then red for the last four beats. */
+.dojo-coach-call-section { background: var(--color-tool-tempo); color: var(--color-on-ink); }
+.dojo-coach-call-section[data-final='true'] { background: var(--color-bad); }
 .dojo-coach-call-boost { background: var(--color-tool-volume); color: var(--color-ink); }
 
 @media (max-width: 1279px) {
