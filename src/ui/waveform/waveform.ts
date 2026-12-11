@@ -1,6 +1,6 @@
 import './waveform.css';
 import { PHRASE_BEATS } from '../../game/tricks/signals';
-import { BAR_BEATS, ease, isBarStart, isOnBeat, isSectionStart, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
+import { BAR_BEATS, ease, isBarStart, isOnBeat, isSectionStart, mixView, peakIn, viewFor, zoomWindow, type ZoomView } from './zoom';
 
 export type WaveformState = 'empty' | 'loading' | 'ready';
 
@@ -44,7 +44,18 @@ const BAR_GAP = 2;
 const ZOOM_BAR_WIDTH = 2;
 const ZOOM_BAR_GAP = 1;
 /** How long the zoom in or out takes. */
-const ZOOM_MS = 180;
+const ZOOM_MS = 220;
+/** The whole-track overview strip above the zoomed view (px), and on short waveforms. */
+const OVERVIEW_H = 14;
+const OVERVIEW_H_SHORT = 10;
+/** Waveforms shorter than this (px) get the slimmer strip. */
+const SHORT_WAVEFORM = 64;
+
+/** Height of the overview strip on a waveform `h` px tall, at zoom `amount` (it slides in as the view zooms). Pure. */
+export function overviewHeight(h: number, amount: number): number {
+  const full = h < SHORT_WAVEFORM ? OVERVIEW_H_SHORT : OVERVIEW_H;
+  return Math.round(full * Math.min(1, Math.max(0, amount)));
+}
 
 export function createWaveform({ label, onSeek }: WaveformOptions) {
   const el = document.createElement('div');
@@ -68,12 +79,15 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   /** Finer peaks for the zoomed view (any length, spanning the track); empty until computed. */
   let detail: Float32Array = new Float32Array(0);
   let playing = false;
-  /** Zoom: 0 = whole track, 1 = a few beats round the playhead. `zoomTo` is where it is heading. */
-  let zoom = 0;
-  let zoomTo = 0;
+  let scratching = false;
+  /** The view drawn now, the one it is heading for, and where the move started. */
+  let view: ZoomView = viewFor(null, false, false);
+  let viewTo: ZoomView = view;
+  let viewFrom: ZoomView = view;
   let zoomFrame = 0;
-  let zoomFrom = 0;
   let zoomStart = 0;
+  /** While a press scrubs the zoomed view, the stretch of track it maps to (fixed, so it never runs away). */
+  let dragWindow: [number, number] | null = null;
 
   const seekable = () => state === 'ready' && duration > 0;
   const clamp = (s: number) => Math.min(duration, Math.max(0, s));
@@ -111,7 +125,16 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       return;
     }
 
-    if (zoom > 0) {
+    const strip = overviewHeight(h, view.amount);
+    if (strip > 0) {
+      drawOverview(ctx, w, strip, { ink, faint });
+      ctx.save();
+      ctx.translate(0, strip);
+      drawZoomed(ctx, w, h - strip, { ink, faint, cueColor, playhead });
+      ctx.restore();
+      return;
+    }
+    if (view.amount > 0) {
       drawZoomed(ctx, w, h, { ink, faint, cueColor, playhead });
       return;
     }
@@ -164,13 +187,64 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       ctx.fillRect(x, Math.round(mid - barH / 2), BAR_WIDTH, barH);
     }
 
-    if (cue !== null) drawCue(ctx, Math.round((cue / duration) * w), cueColor, ink);
+    if (cue !== null) drawCue(ctx, Math.round((cue / duration) * w), h, cueColor, ink);
     drawPlayhead(ctx, playX, h, playhead);
+  }
+
+  /**
+   * The whole track in a thin strip above the zoomed view: where the playhead is, the red 8-bar
+   * section starts (so drops still show), and a box round the stretch the view below shows.
+   */
+  function drawOverview(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    sh: number,
+    c: { ink: string; faint: string },
+  ) {
+    const mid = sh / 2;
+    const playX = (progress / duration) * w;
+    const pitch = 2;
+    const bars = Math.max(1, Math.floor(w / pitch));
+    for (let i = 0; i < bars; i++) {
+      const from = Math.floor((i * peaks.length) / bars);
+      const to = Math.max(from + 1, Math.floor(((i + 1) * peaks.length) / bars));
+      let peak = 0;
+      for (let p = from; p < to && p < peaks.length; p++) peak = Math.max(peak, peaks[p]);
+      const x = i * pitch;
+      const barH = Math.max(1, Math.round(peak * (sh - 3)));
+      ctx.fillStyle = x <= playX ? c.ink : c.faint;
+      ctx.fillRect(x, Math.round(mid - barH / 2), 1, barH);
+    }
+    if (beats && sectionsFit(beats.bpm, duration, w)) {
+      const period = 60 / beats.bpm;
+      ctx.fillStyle = color('--color-section');
+      const s0 = -Math.floor(beats.offset / period / PHRASE_BEATS) * PHRASE_BEATS;
+      for (let n = s0, t = beats.offset + s0 * period; t <= duration; n += PHRASE_BEATS, t = beats.offset + n * period) {
+        ctx.fillRect(Math.round((t / duration) * w) - 1, 0, 2, sh);
+      }
+    }
+    // The stretch shown below: a shaded box outlined in ink, so "you are here" never reads as a red section mark.
+    const [t0, t1] = mainWindow();
+    const bw = Math.max(8, ((t1 - t0) / duration) * w);
+    const bx = Math.min(w - bw, Math.max(0, playX - bw / 2));
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = c.ink;
+    ctx.fillRect(bx, 0, bw, sh);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = c.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(Math.round(bx) + 1, 1, Math.round(bw) - 2, sh - 2);
+    ctx.fillRect(0, sh - 1, w, 1);
+  }
+
+  /** The stretch of track the main view shows now, in seconds. */
+  function mainWindow(): [number, number] {
+    return zoomWindow(progress, duration, view.half, view.amount);
   }
 
   /** Blue while the playhead sits on a beat, when the DJ is placing it: scratching or paused. */
   function onBeatNow() {
-    return (zoomTo > 0 || !playing) && isOnBeat(progress, beats);
+    return (scratching || !playing) && isOnBeat(progress, beats);
   }
 
   function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, h: number, playhead: string) {
@@ -178,9 +252,9 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     ctx.fillRect(Math.round(x) - 2, 0, 4, h);
   }
 
-  function drawCue(ctx: CanvasRenderingContext2D, cx: number, cueColor: string, ink: string) {
+  function drawCue(ctx: CanvasRenderingContext2D, cx: number, h: number, cueColor: string, ink: string) {
     ctx.fillStyle = cueColor;
-    ctx.fillRect(cx - 1, 0, 2, el.clientHeight);
+    ctx.fillRect(cx - 1, 0, 2, h);
     ctx.beginPath(); // flag, outlined in ink like every cutout
     ctx.moveTo(cx - 8, 0);
     ctx.lineTo(cx + 8, 0);
@@ -200,7 +274,8 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     c: { ink: string; faint: string; cueColor: string; playhead: string },
   ) {
     const mid = h / 2;
-    const [t0, t1] = zoomWindow(progress, duration, zoomHalfSpan(beats), zoom);
+    const zoom = view.amount;
+    const [t0, t1] = mainWindow();
     const span = t1 - t0;
     if (!(span > 0)) return;
     const xOf = (t: number) => ((t - t0) / span) * w;
@@ -210,8 +285,9 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       const period = 60 / beats.bpm;
       const step = beatTickStep(beats.bpm, span, w) || 1;
       const first = Math.ceil((t0 - beats.offset) / period / step) * step;
-      // Where letting go counts as on the beat: a light blue band round each beat, once zoomed in.
-      if (step === 1) {
+      // Where letting go counts as on the beat: a light blue band round each beat, while placing the
+      // playhead (scratching or paused); playing at tempo it would only flicker past.
+      if (step === 1 && (scratching || !playing)) {
         ctx.globalAlpha = 0.14 * zoom;
         ctx.fillStyle = blue;
         const half = (period / 8 / span) * w;
@@ -261,34 +337,43 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
       ctx.fillRect(x, Math.round(mid - barH / 2), ZOOM_BAR_WIDTH, barH);
     }
 
-    if (cue !== null && cue >= t0 && cue <= t1) drawCue(ctx, Math.round(xOf(cue)), c.cueColor, c.ink);
+    if (cue !== null && cue >= t0 && cue <= t1) drawCue(ctx, Math.round(xOf(cue)), h, c.cueColor, c.ink);
     drawPlayhead(ctx, playX, h, c.playhead);
   }
 
   function stepZoom(now: number) {
     const t = Math.min(1, (now - zoomStart) / ZOOM_MS);
-    zoom = zoomFrom + (zoomTo - zoomFrom) * ease(t);
+    view = mixView(viewFrom, viewTo, ease(t));
     draw();
     zoomFrame = t < 1 ? requestAnimationFrame(stepZoom) : 0;
   }
 
-  function setZoomed(on: boolean) {
-    const target = on ? 1 : 0;
-    if (target === zoomTo) return;
-    zoomTo = target;
-    el.toggleAttribute('data-zoomed', on);
+  /** Heads for the view that fits now: whole track paused, 16 beats playing, 4 beats scratching. */
+  function retarget() {
+    const target = viewFor(beats, playing, scratching);
+    el.toggleAttribute('data-zoomed', target.amount > 0);
+    el.dataset.view = scratching ? 'scratch' : playing ? 'play' : 'track';
+    if (target.amount === viewTo.amount && target.half === viewTo.half) return;
+    viewTo = target;
     if (zoomFrame) cancelAnimationFrame(zoomFrame);
     zoomFrame = 0;
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || typeof requestAnimationFrame !== 'function') {
-      zoom = target;
+    // Nothing on screen yet (no track): jump, there is nothing to animate.
+    if (reduced || typeof requestAnimationFrame !== 'function' || !seekable()) {
+      view = target;
       draw();
       return;
     }
-    zoomFrom = zoom;
+    viewFrom = view;
     zoomStart = performance.now();
     zoomFrame = requestAnimationFrame(stepZoom);
     draw();
+  }
+
+  function setZoomed(on: boolean) {
+    if (on === scratching) return;
+    scratching = on;
+    retarget();
   }
 
   function syncAria() {
@@ -304,7 +389,7 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   const seekAt = (clientX: number) => {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0) return;
-    const [t0, t1] = zoom > 0 ? zoomWindow(progress, duration, zoomHalfSpan(beats), zoom) : [0, duration];
+    const [t0, t1] = dragWindow ?? [0, duration];
     progress = clamp(t0 + ((clientX - rect.left) / rect.width) * (t1 - t0));
     onSeek(progress);
     draw();
@@ -312,6 +397,7 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
   const endDrag = (e: PointerEvent) => {
     if (e.pointerId !== dragId) return;
     dragId = null;
+    dragWindow = null;
     el.classList.remove('is-scrubbing');
     if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
   };
@@ -321,6 +407,12 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     e.preventDefault();
     el.focus({ preventScroll: true });
     dragId = e.pointerId;
+    // A press on the overview strip (or a whole-track view) seeks through the whole track; one on
+    // the zoomed view below seeks within the stretch it showed at the press.
+    const rect = el.getBoundingClientRect();
+    const strip = overviewHeight(rect.height || el.clientHeight, view.amount);
+    const onStrip = strip > 0 && e.clientY - rect.top < strip + 2;
+    dragWindow = view.amount > 0 && !onStrip ? mainWindow() : null;
     el.setPointerCapture?.(e.pointerId);
     el.classList.add('is-scrubbing');
     seekAt(e.clientX);
@@ -373,20 +465,24 @@ export function createWaveform({ label, onSeek }: WaveformOptions) {
     /** Finer peaks over the whole track, drawn when zoomed in (the overview peaks until they arrive). */
     setDetail(next: Float32Array) {
       detail = next;
-      if (zoom > 0) draw();
+      if (view.amount > 0) draw();
     },
-    /** While playing at tempo the playhead keeps its colour; paused or scratching, it turns blue on a beat. */
+    /**
+     * Playing, the view zooms to 16 beats round the playhead; paused, back out to the whole track.
+     * While playing at tempo the playhead keeps its colour; paused or scratching, it turns blue on a beat.
+     */
     setPlaying(next: boolean) {
       if (next === playing) return;
       playing = next;
-      draw();
+      retarget();
     },
-    /** Zooms in on the playhead (while scratching) or back out to the whole track. */
+    /** Zooms in close on the playhead while scratching (closer than playing), and back out after. */
     setZoomed,
     /** The track's beat grid, drawn as ticks; null hides them. */
     setBeats(next: WaveformBeats | null) {
       beats = next;
       el.toggleAttribute('data-beats', !!next);
+      retarget();
       draw();
     },
   };
