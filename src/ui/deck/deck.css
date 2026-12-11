@@ -263,13 +263,8 @@
 .dojo-deck-tempo-head {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-3);
-}
-.dojo-deck-tempo-chip {
-  margin-right: auto;
-  padding: 2px 6px;
-  background: var(--color-tool-tempo);
-  color: var(--color-on-tempo);
 }
 .dojo-deck-tempo-value {
   min-width: 6ch;
@@ -309,7 +304,6 @@
   .dojo-deck-transport { --cue-size: 56px; gap: var(--space-3); }
   .dojo-deck-tempo-scale,
   .dojo-deck-time,
-  .dojo-deck-tempo-chip { display: none; }
   /* Tempo readout and Sync beside the slider instead of above it. */
   .dojo-deck-tempo { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
   .dojo-deck-tempo .dojo-slider.is-horizontal { height: 44px; min-width: 0; }
