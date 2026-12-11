@@ -341,7 +341,7 @@
   }
 }
 @media (max-width: 759px), (max-height: 500px) {
-  .dojo-deck-time.is-empty { display: none; }
+  .dojo-deck-time { display: none; }
 }
 
 /* Phones: the body is a grid so both decks and the mixer share 100dvh with 44px+ targets.

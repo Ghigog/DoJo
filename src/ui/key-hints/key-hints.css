@@ -45,5 +45,6 @@
    (the strip's tooltips still name the keys). */
 @media (max-width: 1099px) {
   [data-key-hints='on'] .dojo-mixer-channel .dojo-key,
+  [data-key-hints='on'] .dojo-mixer-bar .dojo-key,
   [data-key-hints='on'] .dojo-deck-title .dojo-key { display: none; }
 }

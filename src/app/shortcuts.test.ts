@@ -21,9 +21,9 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('d', { code: 'KeyD', altKey: true }))).toEqual({ type: 'snap', target: 'crossfader', direction: 1 });
     expect(resolveShortcut(key('ArrowUp', { altKey: true }))).toEqual({ type: 'snap', target: 'volume', direction: 1 });
     expect(resolveShortcut(key('˜', { code: 'KeyN', altKey: true, shiftKey: true }))).toEqual({ type: 'snap', target: 'low', direction: -1 });
-    expect(resolveShortcut(key('q'))).toEqual({ type: 'fader', deck: 'A', fast: false, snap: false });
-    expect(resolveShortcut(key('E', { shiftKey: true }))).toEqual({ type: 'fader', deck: 'B', fast: true, snap: false });
-    expect(resolveShortcut(key('œ', { code: 'KeyQ', altKey: true }))).toEqual({ type: 'fader', deck: 'A', fast: false, snap: true });
+    expect(resolveShortcut(key('q'))).toEqual({ type: 'flattenEq', deck: 'A' });
+    expect(resolveShortcut(key('E', { shiftKey: true }))).toEqual({ type: 'flattenEq', deck: 'B' });
+    expect(resolveShortcut(key('œ', { code: 'KeyQ', altKey: true }))).toEqual({ type: 'flattenEq', deck: 'A' });
     expect(resolveShortcut(key('ArrowRight'))).toEqual({ type: 'selectDeck', deck: 'B' });
     expect(resolveShortcut(key('ArrowUp'))).toEqual({ type: 'glide', target: 'volume', direction: 1, fast: false });
     expect(resolveShortcut(key('ArrowDown'))).toEqual({ type: 'glide', target: 'volume', direction: -1, fast: false });
@@ -147,7 +147,7 @@ describe('createShortcuts', () => {
   const channel = () => ({
     eq: { high: control(-1, 1, [-1, 0, 1], 0), mid: control(-1, 1, [-1, 0, 1], 0), low: control(-1, 1, [-1, 0, 1], 0) },
     volume: control(0, 1, [0, 0.8, 1], 0.8),
-    reset: vi.fn(), resetEqs: vi.fn(),
+    reset: vi.fn(), resetEqs: vi.fn(), flattenEqs: vi.fn(),
   });
   let mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
   const frame = (ms: number) => {
@@ -296,30 +296,26 @@ describe('createShortcuts', () => {
     expect(mixer.channels.A.volume.jump).toHaveBeenLastCalledWith(0.8);
   });
 
-  it('Q / E fade deck A / B out and back in to where they were, whichever deck is selected', () => {
+  it('Q / E reset deck A / B\'s EQ to flat, whichever deck is selected, and leave the faders alone', () => {
     press('2');
-    mixer.channels.A.volume.v = 0.6;
     press('q');
-    run(20000);
-    expect(mixer.channels.A.volume.v).toBe(0);
-    press('q');
-    run(20000);
-    expect(mixer.channels.A.volume.v).toBe(0.6);
-    // A second tap while it moves speeds it up rather than turning it round.
+    expect(mixer.channels.A.flattenEqs).toHaveBeenCalledOnce();
+    expect(mixer.channels.B.flattenEqs).not.toHaveBeenCalled();
     press('e');
-    run(1000);
-    const one = 0.8 - mixer.channels.B.volume.v;
-    press('e');
-    const before = mixer.channels.B.volume.v;
-    run(1000);
-    expect(before - mixer.channels.B.volume.v).toBeCloseTo(2 * one, 1);
+    expect(mixer.channels.B.flattenEqs).toHaveBeenCalledOnce();
+    expect(mixer.channels.A.volume.v).toBe(0.8);
+    expect(mixer.channels.B.volume.v).toBe(0.8);
   });
 
-  it('Alt+Q cuts deck A at once, and again brings it back', () => {
-    keydown('œ', { code: 'KeyQ', altKey: true });
-    expect(mixer.channels.A.volume.v).toBe(0);
-    keydown('œ', { code: 'KeyQ', altKey: true });
-    expect(mixer.channels.A.volume.v).toBe(0.8);
+  it('Q stops an EQ glide on deck A before flattening it', () => {
+    press('n');
+    run(500);
+    expect(mixer.channels.A.eq.low.v).toBeLessThan(0);
+    press('q');
+    const after = mixer.channels.A.eq.low.v;
+    run(1000);
+    expect(mixer.channels.A.eq.low.v).toBe(after);
+    expect(mixer.channels.A.flattenEqs).toHaveBeenCalledOnce();
   });
 
   it('X jumps the active deck to its cue, Space and P toggle play, - syncs', () => {

@@ -5,10 +5,29 @@
   min-width: 0;
 }
 .dojo-mixer-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
+  column-gap: var(--space-3);
   padding: 0 var(--space-5);
 }
 .dojo-mixer-bar h2 { font-size: var(--text-6); letter-spacing: 1px; }
+/* The channel letters, over their channels: A at the left end, B at the right. */
+.dojo-mixer-deck {
+  position: relative;
+  justify-self: start;
+  padding: 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-6);
+  font-weight: 900;
+  line-height: 1.2;
+}
+.dojo-mixer-deck[data-deck='B'] { justify-self: end; }
+/* The deck the mixer keys act on, matching the selected deck's title. */
+.dojo-mixer-deck[data-active] {
+  background: var(--color-brand);
+  color: var(--color-ink);
+}
 
 .dojo-mixer-channels {
   display: grid;
@@ -24,11 +43,12 @@
   padding: var(--space-4) var(--space-3) var(--space-5);
 }
 .dojo-mixer-channel + .dojo-mixer-channel { border-left: var(--line) solid var(--color-ink); }
-.dojo-mixer-deck { font-size: var(--text-7); padding: 0 var(--space-2); }
-/* The strip the mixer keys act on, matching the selected deck's title. */
-.dojo-mixer-channel[data-active] .dojo-mixer-deck {
-  background: var(--color-brand);
-  color: var(--color-ink);
+.dojo-mixer-head {
+  margin: 0;
+  font-size: var(--text-4);
+  font-weight: 900;
+  letter-spacing: var(--tracking-label);
+  line-height: 1;
 }
 .dojo-mixer-eq {
   display: flex;
@@ -107,7 +127,6 @@
 /* Short windows: tighter gaps; faders already shorten through dvh in controls.css. */
 @media (max-height: 900px) {
   .dojo-mixer-channel { gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-4); }
-  .dojo-mixer-deck { font-size: var(--text-6); }
   .dojo-mixer-eq { gap: var(--space-2); }
   .dojo-mixer-cross { padding: var(--space-3) var(--space-5) var(--space-4); }
 }
@@ -131,7 +150,8 @@
     row-gap: 0;
     padding: var(--space-1) var(--space-2);
   }
-  .dojo-mixer-deck { grid-column: 1 / -1; justify-self: center; font-size: var(--text-5); line-height: 1; }
+  .dojo-mixer-head { grid-column: 1 / -1; justify-self: center; font-size: var(--text-2); }
+  .dojo-mixer-deck { font-size: var(--text-4); }
   .dojo-mixer-eq { gap: 0; }
   .dojo-mixer-knob { gap: var(--space-1); }
   .dojo-mixer-knob .dojo-mixer-label { width: 3ch; font-size: var(--text-1); }
@@ -150,7 +170,7 @@
     padding: var(--space-1) var(--space-2);
   }
   .dojo-mixer-eq { grid-column: 1; grid-row: 1 / span 2; }
-  .dojo-mixer-deck { grid-column: 2; grid-row: 1; }
+  .dojo-mixer-head { grid-column: 2; grid-row: 1; }
   .dojo-mixer-volume { grid-column: 2; grid-row: 2; gap: 0; }
   .dojo-mixer .dojo-slider.is-vertical { height: 88px; width: 56px; }
   .dojo-mixer-cross { padding: var(--space-1) var(--space-4); }
@@ -162,8 +182,7 @@
   .dojo-mixer-bar { display: none; }
 }
 
-/* Q / E (fade this deck out and back in) sit just right of the strip's letter, outside the layout. */
-.dojo-mixer-deck { position: relative; }
+/* Q / E (flatten this deck's EQ) sit beside the bar's letter on the mixer's side, outside the layout. */
 .dojo-mixer-toggle-key {
   position: absolute;
   left: 100%;
@@ -171,10 +190,11 @@
   transform: translateY(-50%);
   margin-left: var(--space-2);
 }
+.dojo-mixer-deck[data-deck='B'] .dojo-mixer-toggle-key { left: auto; right: 100%; margin: 0 var(--space-2) 0 0; }
 
 /* Very short landscape (under 380px tall): smaller knobs and fader so the crossfader stays on screen. */
 @media (orientation: landscape) and (max-height: 380px) {
-  .dojo-mixer-deck { font-size: var(--text-4); }
+  .dojo-mixer-head { font-size: var(--text-2); }
   .dojo-mixer-eq .dojo-knob { width: 36px; height: 36px; }
   .dojo-mixer .dojo-slider.is-vertical { height: 76px; }
   .dojo-mixer-cross { padding: 0 var(--space-3) var(--space-1); }
@@ -203,7 +223,9 @@
   }
   .dojo-mixer .dojo-mixer-channel[data-deck='A'] { grid-template-columns: auto auto; }
   .dojo-mixer .dojo-mixer-channel[data-deck='B'] { grid-template-columns: auto auto; }
-  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-deck { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-head { grid-row: 1; justify-self: center; }
+  .dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-head { grid-column: 2; }
+  .dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-head { grid-column: 1; }
   .dojo-mixer .dojo-mixer-channel > .dojo-mixer-eq { grid-row: 2; align-self: center; }
   .dojo-mixer .dojo-mixer-channel > .dojo-mixer-volume { grid-row: 2; }
   .dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-volume { grid-column: 1; }
@@ -242,12 +264,9 @@
   .dojo-mixer .dojo-mixer-volume .dojo-slider.is-vertical { --across: 36px; width: 40px; height: calc(var(--mixer-knob) * 3); }
 }
 
-/* Phones in portrait: no row for the letter; it sits over the fader. */
+/* Phones in portrait: EQ over the knobs, the fader beside them both rows tall. */
 @media (max-width: 759px) and (orientation: portrait) {
-  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-deck { grid-column: auto; justify-self: center; }
-  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-eq { grid-row: 1 / span 2; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-deck { grid-column: 1; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-deck { grid-column: 2; }
+  .dojo-mixer .dojo-mixer-channel > .dojo-mixer-volume { grid-row: 1 / span 2; }
 }
 /* Very short landscape: the smallest knobs. */
 @media (orientation: landscape) and (max-height: 380px) {

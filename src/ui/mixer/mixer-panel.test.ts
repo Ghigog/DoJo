@@ -40,9 +40,12 @@ describe('mixer panel', () => {
     expect(channels.B.setVolume).not.toHaveBeenCalledWith(0.75);
   });
 
-  it('shows Q / E on both strips, whichever deck is selected', () => {
+  it('puts A / B in the mixer bar with Q / E, whichever deck is selected, and EQ over the knobs', () => {
     const { el } = setup();
-    const cap = (id: string) => el.querySelector(`.dojo-mixer-channel[data-deck="${id}"] .dojo-mixer-toggle-key`)!;
+    const cap = (id: string) => el.querySelector(`.dojo-mixer-bar .dojo-mixer-deck[data-deck="${id}"] .dojo-mixer-toggle-key`)!;
+    const bar = [...el.querySelectorAll('.dojo-mixer-bar > *')].map((n) => n.firstChild?.textContent);
+    expect(bar).toEqual(['A', 'Mixer', 'B']);
+    expect([...el.querySelectorAll('.dojo-mixer-channel .dojo-mixer-head')].map((n) => n.textContent)).toEqual(['EQ', 'EQ']);
     expect(cap('A').textContent).toBe('Q');
     expect(cap('B').textContent).toBe('E');
     expect(cap('A').classList.contains('is-always')).toBe(true);
@@ -63,6 +66,23 @@ describe('mixer panel', () => {
     const strip = (id: string) => el.querySelector(`.dojo-mixer-channel[data-deck="${id}"]`)!;
     expect(strip('B').hasAttribute('data-active')).toBe(true);
     expect(strip('A').hasAttribute('data-active')).toBe(false);
+    const tag = (id: string) => el.querySelector(`.dojo-mixer-bar .dojo-mixer-deck[data-deck="${id}"]`)!;
+    expect(tag('B').hasAttribute('data-active')).toBe(true);
+    expect(tag('A').hasAttribute('data-active')).toBe(false);
+  });
+
+  it('flattens one deck\'s EQ and leaves its fader and the other deck alone', () => {
+    const { channels, panel, find } = setup();
+    panel.channels.A.eq.low.setValue(-1);
+    panel.channels.A.eq.high.setValue(0.5);
+    panel.channels.B.eq.mid.setValue(0.3);
+    panel.channels.A.volume.setValue(0.4);
+    panel.channels.A.flattenEqs();
+    expect(find('Deck A Low').getAttribute('aria-valuetext')).toBe('Flat');
+    expect(find('Deck A High').getAttribute('aria-valuetext')).toBe('Flat');
+    expect(channels.A.setEq).toHaveBeenLastCalledWith('low', 0);
+    expect(panel.channels.A.volume.getValue()).toBe(0.4);
+    expect(panel.channels.B.eq.mid.getValue()).toBe(0.3);
   });
 
   it('moves the crossfader and centres it on double-click', () => {
@@ -104,9 +124,9 @@ describe('mixer panel', () => {
     expect(tools('volume')).toBe(2);
     expect(tools('crossfader')).toBe(1);
     expect(tools('eq-low') + tools('eq-mid') + tools('eq-high')).toBe(6);
-    // The strip letters carry the (aria-hidden) Q / E cap: read them without it.
-    const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck')].map((n) => n.firstChild?.textContent);
-    expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Low', 'Mid', 'High', 'Fader', 'Crossfader']));
+    // The bar's letters carry the (aria-hidden) Q / E cap: read them without it.
+    const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck, .dojo-mixer-head')].map((n) => n.firstChild?.textContent);
+    expect(text).toEqual(expect.arrayContaining(['A', 'B', 'EQ', 'Low', 'Mid', 'High', 'Fader', 'Crossfader']));
   });
 
   const notch = (el: HTMLElement, n = 1) => {
