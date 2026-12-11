@@ -323,9 +323,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    // Blenda!: both heard and beatmatched for 32 beats.
+    // Blenda!: both heard and beatmatched for 32 beats, beats within an eighth of a beat (anything Minging! lets
+    // play counts; 1/16 was tighter than a good hand nudge or the beat grid can hold, so a fine blend never scored).
     const gap = phaseGap(out, inc);
-    if (both && matched(out, inc) && gap !== null && gap <= 1 / 16) {
+    if (both && matched(out, inc) && gap !== null && gap <= ON_BEAT) {
       const prev = last;
       if (prev) L.blendBeats += (s.t - prev.t) / beat;
       if (L.blendBeats >= 32) once(s, 'blenda', 'blenda');

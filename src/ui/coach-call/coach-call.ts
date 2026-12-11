@@ -29,7 +29,7 @@ export function callWords(c: CalledTrick): CallWords {
     case 'raida':
       return { head: `Fade over to ${i}`, how: `Slide the crossfader slowly over to ${i} (or bring ${i}'s fader up and ${o}'s down), over 2 bars or more. Keep moving one way.` };
     case 'blenda':
-      return { head: 'Play both decks at once', how: 'Keep both decks heard, beats lined up, for 8 bars. Sync helps if they drift.' };
+      return { head: 'Play both decks at once', how: `Keep both decks heard for 8 bars, kicks landing together (Sync, then nudge). Keep ${i}'s Low knob down.` };
     case 'swop':
       return { head: `Swap the ${SOUND[band]}`, how: `Start with ${i}'s ${knob} down. Then, on one beat, turn ${o}'s ${knob} down and ${i}'s up.` };
     case 'drop':
