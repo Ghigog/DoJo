@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { beatTickStep, createWaveform, sectionsFit } from './waveform';
+import { beatTickStep, createWaveform, overviewHeight, sectionsFit } from './waveform';
 
 HTMLCanvasElement.prototype.getContext = () => null;
 
-function pointer(type: string, clientX: number, pointerId = 1) {
-  return Object.assign(new MouseEvent(type, { clientX, button: 0, bubbles: true }), { pointerId });
+function pointer(type: string, clientX: number, pointerId = 1, clientY = 50) {
+  return Object.assign(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true }), { pointerId });
 }
 
 function ready() {
   const onSeek = vi.fn();
   const w = createWaveform({ label: 'Deck A waveform', onSeek });
   document.body.append(w.el);
-  w.el.getBoundingClientRect = () => ({ left: 0, width: 390 }) as DOMRect;
+  w.el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 100 }) as DOMRect;
   w.setPeaks(new Float32Array(100).fill(0.5), 180);
   w.setState('ready');
   return { w, onSeek };
@@ -98,6 +98,41 @@ describe('createWaveform', () => {
     vi.unstubAllGlobals();
   });
 
+  it('zooms to 16 beats while playing and back out to the whole track when paused', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
+    const { w, onSeek } = ready();
+    w.setBeats({ bpm: 120, offset: 0 }); // playing: 8 beats (4 s) either side
+    w.setProgress(90);
+    expect(w.el.dataset.view).toBe('track');
+    w.setPlaying(true);
+    expect(w.el.dataset.view).toBe('play');
+    expect(w.el.hasAttribute('data-zoomed')).toBe(true);
+    w.el.dispatchEvent(pointer('pointerdown', 390)); // right edge of the zoomed view: 4 s ahead
+    expect(onSeek).toHaveBeenLastCalledWith(94);
+    w.el.dispatchEvent(pointer('pointerup', 390));
+    w.setZoomed(true); // scratching while playing: closer still
+    expect(w.el.dataset.view).toBe('scratch');
+    w.setZoomed(false);
+    expect(w.el.dataset.view).toBe('play');
+    w.setPlaying(false);
+    expect(w.el.dataset.view).toBe('track');
+    expect(w.el.hasAttribute('data-zoomed')).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('seeks through the whole track from the overview strip while zoomed', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
+    const { w, onSeek } = ready();
+    w.setBeats({ bpm: 120, offset: 0 });
+    w.setProgress(90);
+    w.setPlaying(true);
+    w.el.dispatchEvent(pointer('pointerdown', 195, 1, 5)); // in the strip, half way: 90 s of 180
+    expect(onSeek).toHaveBeenLastCalledWith(90);
+    w.el.dispatchEvent(pointer('pointermove', 390, 1, 60)); // dragging stays on the whole track
+    expect(onSeek).toHaveBeenLastCalledWith(180);
+    vi.unstubAllGlobals();
+  });
+
   it('exposes the state for the skeleton', () => {
     const { w } = ready();
     w.setState('loading');
@@ -116,6 +151,15 @@ describe('beatTickStep', () => {
   });
   it('draws none without a grid', () => {
     expect(beatTickStep(0, 300, 600)).toBe(0);
+  });
+});
+
+describe('overviewHeight', () => {
+  it('slides the strip in with the zoom, slimmer on short waveforms', () => {
+    expect(overviewHeight(100, 0)).toBe(0);
+    expect(overviewHeight(100, 1)).toBe(14);
+    expect(overviewHeight(100, 0.5)).toBe(7);
+    expect(overviewHeight(40, 1)).toBe(10);
   });
 });
 

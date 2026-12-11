@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHRASE_BEATS } from '../../game/tricks/signals';
-import { ease, isBarStart, isOnBeat, isSectionStart, offBeat, peakIn, zoomHalfSpan, zoomWindow } from './zoom';
+import { ease, isBarStart, isOnBeat, isSectionStart, mixView, offBeat, peakIn, viewFor, zoomHalfSpan, zoomWindow } from './zoom';
 
 const grid = { bpm: 120, offset: 0.2 }; // a beat every 0.5 s from 0.2 s
 
@@ -33,6 +33,31 @@ describe('zoomWindow', () => {
     const [from, to] = zoomWindow(60, 180, 1, 0.5);
     expect(from).toBeCloseTo(29.5);
     expect(to).toBeCloseTo(120.5);
+  });
+});
+
+describe('viewFor', () => {
+  // grid: 120 BPM, half a second a beat
+  it('shows the whole track paused, 8 beats either side playing and 2 scratching', () => {
+    expect(viewFor(grid, false, false).amount).toBe(0);
+    expect(viewFor(grid, true, false)).toEqual({ amount: 1, half: 4 });
+    expect(viewFor(grid, true, true)).toEqual({ amount: 1, half: 1 });
+    expect(viewFor(grid, false, true)).toEqual({ amount: 1, half: 1 });
+  });
+  it('falls back to seconds without a BPM', () => {
+    expect(viewFor(null, true, false).half).toBe(4);
+    expect(viewFor(null, true, true).half).toBe(1);
+  });
+});
+
+describe('mixView', () => {
+  it('runs from one view to the other, the span on a log scale', () => {
+    const a = { amount: 1, half: 4 };
+    const b = { amount: 1, half: 1 };
+    expect(mixView(a, b, 0)).toEqual(a);
+    expect(mixView(a, b, 1).half).toBeCloseTo(1);
+    expect(mixView(a, b, 0.5).half).toBeCloseTo(2);
+    expect(mixView({ amount: 0, half: 4 }, a, 0.5).amount).toBe(0.5);
   });
 });
 
