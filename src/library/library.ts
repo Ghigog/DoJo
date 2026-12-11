@@ -49,6 +49,12 @@ export interface CrateState {
   albums: Album[];
   /** Tracks whose BPM is still being worked out. */
   reading: number;
+  /** Still walking the source for files (more may be found). */
+  listing?: boolean;
+  /** Audio files found so far. */
+  found?: number;
+  /** Files found but not in `albums` yet (their tags are still being read). */
+  waiting?: number;
 }
 
 /** A crate as the crate UI sees it: albums that fill in (tags, BPM) in the background. */
