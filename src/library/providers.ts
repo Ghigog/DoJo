@@ -1,5 +1,5 @@
 import { isAudioFile } from '../cloud/listing';
-import type { MusicSource } from '../cloud/source';
+import type { Listing, MusicSource, SourceFile } from '../cloud/source';
 import type { CrateFile, CrateProvider } from './library';
 import { blobReader, type RangeReader } from './tags/tags';
 import { trackIdentity } from './track-cache';
@@ -66,11 +66,9 @@ export function createSourceProvider(source: MusicSource, rootPath: string, name
       const out: CrateFile[] = [];
       const walk = async (path: string, depth: number): Promise<void> => {
         if (signal.aborted) throw signal.reason;
-        const listing = await source.list(path || '/');
-        const here: CrateFile[] = [];
-        for (const f of listing.files) {
+        const toCrateFile = (f: SourceFile): CrateFile => {
           const rel = f.path.slice(root.length).replace(/^\/+/, '');
-          here.push({
+          return {
             key: f.path,
             name: f.name,
             folder: relativeFolder(`x/${rel}`),
@@ -79,11 +77,22 @@ export function createSourceProvider(source: MusicSource, rootPath: string, name
             open: (options) => source.download(f.path, options),
             ...(f.tags ? { hint: f.tags } : {}),
             ...(source.readRange ? { reader: rangeReader(source, f.path, f.size, signal) } : {}),
-          });
+          };
+        };
+        // Files go to the crate as soon as they are listed: a folder at a time, or a few
+        // tracks at a time where the source hands them over as they come (a YouTube playlist).
+        const take = (files: SourceFile[]) => {
+          const here = files.map(toCrateFile);
+          out.push(...here);
+          if (here.length) onFound?.(here);
+        };
+        let listing: Listing;
+        if (source.listEach) {
+          listing = await source.listEach(path || '/', (files) => take(files), signal);
+        } else {
+          listing = await source.list(path || '/');
+          take(listing.files);
         }
-        out.push(...here);
-        // Each folder's files go to the crate as soon as they are listed.
-        if (here.length) onFound?.(here);
         if (depth >= MAX_DEPTH) return;
         for (const folder of listing.folders) await walk(folder.path, depth + 1);
       };

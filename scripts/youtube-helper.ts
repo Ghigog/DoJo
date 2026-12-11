@@ -76,18 +76,21 @@ const text = (...values: unknown[]): string | undefined => {
 };
 const UNAVAILABLE = /^\[(private|deleted|unavailable)/i;
 
+/** One playable entry of a listing, or null (private, deleted, live). */
+export function entryFromInfo(e: RawEntry): HelperEntry | null {
+  if (typeof e.id !== 'string' || !VIDEO_ID.test(e.id)) return null;
+  const title = typeof e.title === 'string' && e.title.trim() ? e.title.trim() : e.id;
+  if (UNAVAILABLE.test(title)) return null;
+  if (e.is_live === true || e.live_status === 'is_live' || e.live_status === 'is_upcoming') return null;
+  const duration = typeof e.duration === 'number' && e.duration > 0 ? e.duration : null;
+  const artist = text(e.artist, e.creator);
+  const channel = text(e.channel, e.uploader);
+  return { id: e.id, title, duration, ...(artist ? { artist } : {}), ...(channel ? { channel } : {}) };
+}
+
 /** yt-dlp's `-J` output (a video, or a `--flat-playlist` playlist) as a listing. */
 export function listingFromInfo(info: RawEntry & { entries?: unknown }): HelperListing {
-  const toEntry = (e: RawEntry): HelperEntry | null => {
-    if (typeof e.id !== 'string' || !VIDEO_ID.test(e.id)) return null;
-    const title = typeof e.title === 'string' && e.title.trim() ? e.title.trim() : e.id;
-    if (UNAVAILABLE.test(title)) return null;
-    if (e.is_live === true || e.live_status === 'is_live' || e.live_status === 'is_upcoming') return null;
-    const duration = typeof e.duration === 'number' && e.duration > 0 ? e.duration : null;
-    const artist = text(e.artist, e.creator);
-    const channel = text(e.channel, e.uploader);
-    return { id: e.id, title, duration, ...(artist ? { artist } : {}), ...(channel ? { channel } : {}) };
-  };
+  const toEntry = entryFromInfo;
   const title = typeof info.title === 'string' && info.title.trim() ? info.title.trim() : 'YouTube';
   if (Array.isArray(info.entries)) {
     const entries = (info.entries as RawEntry[])
@@ -151,6 +154,41 @@ function run(bin: string, args: string[]): Promise<Run> {
     child.on('close', (code) => done({ code, stdout, stderr }));
   });
 }
+
+/** Runs yt-dlp and hands over each line of its output as it comes. */
+function runLines(bin: string, args: string[], onLine: (line: string) => void): Promise<Run> {
+  return new Promise((done, fail) => {
+    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    let rest = '';
+    child.stdout.setEncoding('utf8').on('data', (d: string) => {
+      const lines = (rest + d).split('\n');
+      rest = lines.pop() ?? '';
+      for (const line of lines) if (line.trim()) onLine(line);
+    });
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+    child.on('error', (err: NodeJS.ErrnoException) =>
+      fail(err.code === 'ENOENT' ? new HelperError(503, NOT_INSTALLED) : err),
+    );
+    child.on('close', (code) => {
+      if (rest.trim()) onLine(rest);
+      done({ code, stdout: '', stderr });
+    });
+  });
+}
+
+/** A playlist being listed, entry by entry, shared by everyone who asks for it while it runs. */
+export interface ListJob {
+  title: string | null;
+  entries: HelperEntry[];
+  done: boolean;
+  error: HelperError | null;
+  /** Called after each change; returns the unsubscribe. */
+  watch(listener: () => void): () => void;
+}
+
+/** A finished playlist listing is reused this long (the crate lists it again right after the paste). */
+export const LIST_KEEP_MS = 10 * 60 * 1000;
 
 export interface HelperOptions {
   /** yt-dlp binary, or a function that finds (or fetches) it; default `yt-dlp` on PATH. */
@@ -228,6 +266,63 @@ export function createYouTubeHelper({
     }
   }
 
+  const listJobs = new Map<string, { job: ListJob; at: number }>();
+
+  /**
+   * Lists a playlist one entry at a time (`yt-dlp -j --flat-playlist` prints each as it reads
+   * it), so the crate can show the first tracks while YouTube is still paging through the rest.
+   */
+  function listStream(id: string): ListJob {
+    if (!PLAYLIST_ID.test(id)) throw new HelperError(400, "That isn't a YouTube video or playlist link.");
+    const kept = listJobs.get(id);
+    if (kept && !kept.job.error && (!kept.job.done || now() - kept.at < LIST_KEEP_MS)) return kept.job;
+    const listeners = new Set<() => void>();
+    const job: ListJob = {
+      title: null,
+      entries: [],
+      done: false,
+      error: null,
+      watch(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const changed = () => {
+      for (const l of [...listeners]) l();
+    };
+    listJobs.set(id, { job, at: now() });
+    const end = isMix(id) ? MIX_ENTRIES : MAX_PLAYLIST_ENTRIES;
+    const args = ['-j', '--flat-playlist', '--playlist-end', String(end), '--no-warnings', playlistUrl(id)];
+    binary()
+      .then((bin) =>
+        runLines(bin, [...cookieArgs, ...args], (line) => {
+          let info: RawEntry & { playlist_title?: unknown };
+          try {
+            info = JSON.parse(line) as typeof info;
+          } catch {
+            return;
+          }
+          job.title ??= text(info.playlist_title) ?? 'YouTube';
+          const entry = entryFromInfo(info);
+          if (entry) job.entries.push(entry);
+          changed();
+        }),
+      )
+      .then((r) => {
+        if (r.code !== 0 && !job.entries.length) job.error = failed(r.stderr);
+      })
+      .catch((err: unknown) => {
+        job.error = err instanceof HelperError ? err : new HelperError(500, 'The YouTube helper failed.');
+      })
+      .finally(() => {
+        job.done = true;
+        listJobs.set(id, { job, at: now() });
+        if (job.error) listJobs.delete(id);
+        changed();
+      });
+    return job;
+  }
+
   async function download(id: string): Promise<string> {
     if (now() < blockedUntil) throw new HelperError(429, botCheckMessage(cookiesFrom));
     mkdirSync(cacheDir, { recursive: true });
@@ -285,6 +380,51 @@ export function createYouTubeHelper({
       if (url.pathname === '/list') {
         return sendJson(200, await list(url.searchParams.get('kind') ?? '', url.searchParams.get('id') ?? ''));
       }
+      if (url.pathname === '/list-stream') {
+        // One JSON line per change: {"title"}, {"entries": [...new ones]}, then {"done": true} or {"error"}.
+        const job = listStream(url.searchParams.get('id') ?? '');
+        let sent = 0;
+        let titled = false;
+        let started = false;
+        const flush = () => {
+          if (!started) {
+            // Wait for something to say, so an early failure is still an HTTP error.
+            if (job.error && !job.entries.length) {
+              stop();
+              return sendJson(job.error.status, { error: job.error.message });
+            }
+            if (!job.entries.length && !job.done) return;
+            started = true;
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/x-ndjson');
+            res.setHeader('Cache-Control', 'no-store');
+          }
+          let out = '';
+          if (!titled && job.title !== null) {
+            titled = true;
+            out += JSON.stringify({ title: job.title }) + '\n';
+          }
+          if (job.entries.length > sent) {
+            out += JSON.stringify({ entries: job.entries.slice(sent) }) + '\n';
+            sent = job.entries.length;
+          }
+          if (job.done) out += JSON.stringify(job.error ? { error: job.error.message } : { done: true }) + '\n';
+          if (out) res.write(out);
+          if (job.done) {
+            stop();
+            res.end();
+          }
+        };
+        const unwatch = job.watch(flush);
+        // The listing goes on when the browser stops reading: the next ask picks it up.
+        const stop = () => {
+          unwatch();
+          req.off('close', stop);
+        };
+        req.on('close', stop);
+        flush();
+        return;
+      }
       if (url.pathname === '/audio') {
         const file = await audio(url.searchParams.get('id') ?? '');
         if (req.destroyed) return; // the deck moved on; the file stays cached
@@ -303,7 +443,7 @@ export function createYouTubeHelper({
     }
   }
 
-  return { handle, list, audio, version, binary };
+  return { handle, list, listStream, audio, version, binary };
 }
 
 /** The Vite plugin: registers `/__yt` and the flag on the dev server only; DOJO_YOUTUBE=0 turns it off. */

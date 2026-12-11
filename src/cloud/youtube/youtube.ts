@@ -21,6 +21,17 @@ interface HelperListing {
 }
 
 const HELPER_DOWN = "Can't reach the YouTube helper. Restart npm run dev.";
+const NOTHING_PLAYABLE = 'Nothing playable there (private, deleted or live).';
+
+/** Helper entries as files. Playlist order is kept. The ".m4a" lets track titles keep their dots ("Mr. Brightside"). */
+const filesOf = (root: string, entries: HelperListing['entries']): Listing['files'] =>
+  entries.map((e) => ({
+    name: `${e.title}.m4a`,
+    path: `${root}/${e.id}`,
+    size: 0,
+    detail: formatDuration(e.duration),
+    tags: videoTrackInfo(e.title, e),
+  }));
 
 /**
  * A MusicSource over the dev-only yt-dlp helper. Paths are "/video/<id>" and
@@ -65,20 +76,57 @@ export function createYouTubeSource({ fetch: doFetch, baseUrl = '/__yt' }: YouTu
       } catch {
         throw new SourceError('unreachable', HELPER_DOWN);
       }
+      const listing: Listing = { title: data.title, folders: [], files: filesOf(`/${kind}/${id}`, data.entries) };
+      if (!listing.files.length) throw new SourceError('unreachable', NOTHING_PLAYABLE);
+      return listing;
+    },
+
+    async listEach(path, onFiles, signal) {
+      const [kind, id] = path.split('/').filter(Boolean);
+      if (kind !== 'playlist' || !id) {
+        const listing = await this.list(path);
+        if (listing.files.length) onFiles(listing.files, listing.title);
+        return listing;
+      }
+      const res = await request(`/list-stream?id=${encodeURIComponent(id)}`, signal);
       const root = `/${kind}/${id}`;
-      const listing: Listing = {
-        title: data.title,
-        folders: [],
-        // Playlist order is kept. The ".m4a" lets track titles keep their dots ("Mr. Brightside").
-        files: data.entries.map((e) => ({
-          name: `${e.title}.m4a`,
-          path: `${root}/${e.id}`,
-          size: 0,
-          detail: formatDuration(e.duration),
-          tags: videoTrackInfo(e.title, e),
-        })),
+      const listing: Listing = { folders: [], files: [] };
+      const take = (line: string) => {
+        let msg: { title?: unknown; entries?: unknown; error?: unknown };
+        try {
+          msg = JSON.parse(line) as typeof msg;
+        } catch {
+          return;
+        }
+        if (typeof msg.error === 'string') throw new SourceError('unreachable', msg.error || HELPER_DOWN);
+        if (typeof msg.title === 'string') listing.title = msg.title;
+        if (Array.isArray(msg.entries)) {
+          const files = filesOf(root, msg.entries as HelperListing['entries']);
+          listing.files.push(...files);
+          if (files.length) onFiles(files, listing.title);
+        }
       };
-      if (!listing.files.length) throw new SourceError('unreachable', 'Nothing playable there (private, deleted or live).');
+      const body = res.body;
+      if (!body) {
+        for (const line of (await res.text()).split('\n')) if (line.trim()) take(line);
+      } else {
+        const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+        let rest = '';
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const lines = (rest + value).split('\n');
+            rest = lines.pop() ?? '';
+            for (const line of lines) if (line.trim()) take(line);
+          }
+        } catch (err) {
+          if (err instanceof SourceError || signal?.aborted) throw err;
+          throw new SourceError('unreachable', HELPER_DOWN);
+        }
+        if (rest.trim()) take(rest);
+      }
+      if (!listing.files.length) throw new SourceError('unreachable', NOTHING_PLAYABLE);
       return listing;
     },
 

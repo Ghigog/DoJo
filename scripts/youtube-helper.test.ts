@@ -22,6 +22,7 @@ function fakeYtDlp(dir: string): string {
     `#!/bin/sh
 case " $* " in  # spaced, so a temp folder name such as .tmp-…-Jx2 is not taken for -J
   *--version*) echo 2026.12.06 ;;
+  *" -j "*--flat-playlist*) echo "$*" >> "${dir}/args.log"; echo '{"id":"aaaaaaaaaaa","title":"One","duration":61,"playlist_title":"Warm-up"}'; echo '{"id":"bbbbbbbbbbb","title":"[Deleted video]","playlist_title":"Warm-up"}'; echo '{"id":"ccccccccccc","title":"Three","duration":63,"playlist_title":"Warm-up"}' ;;
   *--flat-playlist*) echo "$*" >> "${dir}/args.log"; echo '{"title":"Warm-up","entries":[{"id":"aaaaaaaaaaa","title":"One","duration":61},{"id":"bbbbbbbbbbb","title":"[Deleted video]"}]}' ;;
   *" -J "*xxxxxxxxxxx*) echo 'ERROR: [youtube] xxxxxxxxxxx: Video unavailable' >&2; exit 1 ;;
   *" -J "*) echo '{"id":"aaaaaaaaaaa","title":"One","duration":61}' ;;
@@ -97,6 +98,44 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
       entries: [{ id: 'aaaaaaaaaaa', title: 'One', duration: 61 }],
     });
     expect((await helper.list('video', 'aaaaaaaaaaa')).entries).toHaveLength(1);
+  });
+
+  it('streams a playlist entry by entry and shares the listing with the next ask', async () => {
+    const job = helper.listStream('PLstream');
+    const seen: number[] = [];
+    await new Promise<void>((done) => {
+      const stop = job.watch(() => {
+        seen.push(job.entries.length);
+        if (job.done) {
+          stop();
+          done();
+        }
+      });
+    });
+    expect(job.title).toBe('Warm-up');
+    expect(job.entries.map((e) => e.title)).toEqual(['One', 'Three']);
+    expect(seen[0]).toBe(1); // the first track was out before the rest
+    expect(helper.listStream('PLstream')).toBe(job);
+    expect(() => helper.listStream('bad id!')).toThrow(HelperError);
+  });
+
+  it('serves the streamed playlist as JSON lines, and a bad id as an HTTP error', async () => {
+    const { createServer } = await import('node:http');
+    const server = createServer((req, res) => void helper.handle(req, res));
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as { port: number };
+    const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`, { headers: { 'x-dojo-youtube': '1' } });
+    try {
+      const ok = await get('/list-stream?id=PLhttp');
+      expect(ok.status).toBe(200);
+      const lines = (await ok.text()).trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+      expect(lines[0]).toEqual({ title: 'Warm-up' });
+      expect(lines.flatMap((l) => (l.entries as { title: string }[] | undefined) ?? []).map((e) => e.title)).toEqual(['One', 'Three']);
+      expect(lines.at(-1)).toEqual({ done: true });
+      expect((await get('/list-stream?id=bad%20id!')).status).toBe(400);
+    } finally {
+      server.close();
+    }
   });
 
   it("reads a YouTube Mix from its seed video's page, capped at its first 25 tracks", async () => {

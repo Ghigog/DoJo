@@ -283,6 +283,28 @@ describe('providers', () => {
     expect(found[1].reader).toBeUndefined();
   });
 
+  it('hands a streamed folder to the crate a page at a time', async () => {
+    const file = (n: string) => ({ name: `${n}.m4a`, path: `/playlist/PL/${n}`, size: 0 });
+    const source = {
+      descriptor: { id: 'youtube', displayName: 'YouTube', icon: 'youtube', auth: 'none' },
+      connect: async () => undefined,
+      list: vi.fn(),
+      download: vi.fn(),
+      async listEach(_path: string, onFiles: (files: ReturnType<typeof file>[], title?: string) => void) {
+        onFiles([file('a')], 'Warm-up');
+        onFiles([file('b'), file('c')], 'Warm-up');
+        return { title: 'Warm-up', folders: [], files: [file('a'), file('b'), file('c')] };
+      },
+    } as unknown as Parameters<typeof createSourceProvider>[0];
+    const batches: string[][] = [];
+    const found = await createSourceProvider(source, '/playlist/PL', 'Warm-up').scan(new AbortController().signal, (fs) =>
+      batches.push(fs.map((f) => f.name)),
+    );
+    expect(batches).toEqual([['a.m4a'], ['b.m4a', 'c.m4a']]);
+    expect(found.map((f) => f.name)).toEqual(['a.m4a', 'b.m4a', 'c.m4a']);
+    expect(source.list).not.toHaveBeenCalled();
+  });
+
   it("cloud: carries a listing's tags as the file's hint", async () => {
     const source = createFakeSource({ email: 'a', password: 'right' });
     const list = source.list.bind(source);

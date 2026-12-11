@@ -6,7 +6,7 @@ import { createMixer } from '../audio/mixer/mixer';
 import { createDeckFx } from '../audio/fx/fx';
 import * as store from '../cloud/credentials';
 import { createKoofrSource, KOOFR_DESCRIPTOR } from '../cloud/koofr/koofr';
-import type { MusicSource } from '../cloud/source';
+import type { Listing, MusicSource } from '../cloud/source';
 import { createYouTubeSource, YOUTUBE_DESCRIPTOR, youtubeLinkPath } from '../cloud/youtube/youtube';
 import { createSourceSheet, type SourceEntry } from '../ui/source/source-sheet';
 import { createButton } from '../ui/controls';
@@ -397,7 +397,7 @@ export function createApp(root: HTMLElement): void {
     const source = entry.link.open();
     let listing;
     try {
-      listing = await source.list(target.path);
+      listing = target.direct || !source.listEach ? await source.list(target.path) : await firstPage(source, target.path);
     } catch (err) {
       return err instanceof Error && err.message ? err.message : "Couldn't read that link. Try again.";
     }
@@ -418,6 +418,20 @@ export function createApp(root: HTMLElement): void {
     keepOnly(added);
     showShelf(side, 'stream');
     return null;
+  };
+  /**
+   * A playlist's title, from its first tracks: the crate opens on them while the rest are
+   * still being listed (the helper keeps listing, and the crate's own listing picks it up).
+   */
+  const firstPage = (source: MusicSource, path: string): Promise<Listing> => {
+    const stop = new AbortController();
+    return new Promise<Listing>((resolve, reject) => {
+      source.listEach!(
+        path,
+        (files, title) => resolve({ title, folders: [], files }),
+        stop.signal,
+      ).then(resolve, reject);
+    }).finally(() => stop.abort());
   };
   const actionsFor = (side: 'A' | 'B'): CrateAction[] => {
     const local: CrateAction = {
