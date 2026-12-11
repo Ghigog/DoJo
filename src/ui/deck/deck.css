@@ -90,7 +90,8 @@
 .dojo-deck [hidden] { display: none !important; }
 .dojo-deck-platter { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .dojo-deck-platter .dojo-deck-stage { flex: 1 1 auto; min-width: 0; }
-.dojo-deck-platter .dojo-disc { flex: 0 0 auto; width: clamp(72px, 14dvh, 120px); margin: 0; }
+.dojo-deck { --deck-disc: clamp(72px, 14dvh, 120px); }
+.dojo-deck-platter .dojo-disc { flex: 0 0 auto; width: var(--deck-disc); margin: 0; }
 .dojo-deck-stage { position: relative; }
 .dojo-deck-loading {
   position: absolute;
@@ -251,12 +252,19 @@
   text-transform: none;
 }
 .dojo-deck-sync-note {
+  flex: none;
+  min-height: 1.3em;
   margin: calc(-1 * var(--space-2)) 0 0;
+  overflow: hidden;
   font-size: var(--text-2);
   font-weight: 700;
+  line-height: 1.3;
   color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.dojo-deck-sync-note:empty { display: none; }
+/* Text on a deck never moves its controls: the note keeps its one line even when empty, and the
+   fetch status floats over the top of the deck instead of taking a row. */
 
 /* Tempo */
 .dojo-deck-tempo { display: grid; gap: var(--space-1); }
@@ -317,6 +325,23 @@
 @media (min-width: 760px) and (max-width: 1099px) {
   .dojo-deck-body { justify-content: space-evenly; }
   .dojo-deck-tempo { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Desktop and tablets: an empty (or failed) deck keeps a loaded deck's shape. The drop zone is
+   exactly the platter's height and the time row keeps its place, so Play, Sync and Tempo sit at the
+   same height on both decks whatever is loaded. */
+.dojo-deck-time.is-empty { visibility: hidden; }
+@media (min-width: 760px) and (min-height: 501px) {
+  .dojo-deck[data-state='empty'] .dojo-deck-zone,
+  .dojo-deck[data-state='error'] .dojo-deck-zone {
+    flex: none;
+    height: var(--deck-disc);
+    align-content: center;
+    padding-block: 0;
+  }
+}
+@media (max-width: 759px), (max-height: 500px) {
+  .dojo-deck-time.is-empty { display: none; }
 }
 
 /* Phones: the body is a grid so both decks and the mixer share 100dvh with 44px+ targets.
@@ -514,11 +539,12 @@
     display: -webkit-box;
     grid-column: 4;
     grid-row: 2;
+    min-height: 0;
+    max-height: 48px;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
     white-space: normal;
   }
-  .dojo-deck-sync-note:empty { display: none; }
   /* A narrow bar: slimmer BPM and Browse so the track name keeps some room. */
   .dojo-deck-meta { padding: 0 var(--space-2); }
   .dojo-deck-bpm { padding: 0 var(--space-2); }
@@ -559,13 +585,26 @@
 
 /* From cloud, next to 'Choose a track' */
 .dojo-deck-cloud:disabled { cursor: not-allowed; }
+.dojo-deck-header { position: relative; }
 .dojo-deck-remote {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  direction: ltr;
+  right: var(--space-2);
+  left: var(--space-2);
+  z-index: 3;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: var(--shadow-sm);
   font-size: var(--text-2);
 }
+.dojo-deck-remote-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dojo-deck-remote .dojo-button { flex: none; min-height: 32px; }
 .dojo-deck-remote[hidden] { display: none; }
 .dojo-deck-remote-text { margin: 0; font-family: var(--font-mono); }
 .dojo-deck-remote.is-error .dojo-deck-remote-text { color: var(--color-bad); }
@@ -614,6 +653,8 @@
   .dojo-deck-fx { order: 4; grid-column: 1; }
   .dojo-deck-tempo { grid-column: 2 / -1; }
   .dojo-deck-sync-target { display: none; }
+  /* No room for a row of its own: a disabled Sync says it all here. */
+  .dojo-deck-sync-note { display: none; }
   /* The open pad covers the whole deck, bar included, so the pad and buttons get its height. */
   .dojo-deck[data-fx-open] .dojo-fx { inset: 0; box-shadow: none; }
 }

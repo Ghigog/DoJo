@@ -130,6 +130,8 @@ export function createDeck({
   /** The first beat of the loaded track, in seconds of track (0 when the analyser gave none). */
   let beatOffset = 0;
   let bpmFor: AudioBuffer | null = null;
+  // True once the loaded track's BPM read has finished (found or not): no 'No BPM' note before that.
+  let bpmRead = false;
   /** Camelot key of the loaded track, once found. */
   let musicKey: string | null = null;
   let tempoPercent = 0;
@@ -422,7 +424,7 @@ export function createDeck({
 
   const body = document.createElement('div');
   body.className = 'dojo-deck-body';
-  body.append(platter, remote, zone, time, transport, syncNote, tempoRow);
+  body.append(platter, zone, time, transport, syncNote, tempoRow);
 
   // FX pad under the tempo slider. Echo follows the tempo the deck plays at.
   const playingBpm = () => (bpm ? bpm * (1 + tempoPercent / 100) : null);
@@ -460,6 +462,8 @@ export function createDeck({
     body.insertBefore(fxButton.el, tempoRow);
   }
 
+  // The fetch status floats just under the deck bar, over the deck, so it never moves a control.
+  header.append(remote);
   el.append(header, body);
 
   function renderSync() {
@@ -473,12 +477,15 @@ export function createDeck({
     const canSync = !!bpm && !!peer?.getBpm();
     syncButton.setDisabled(!canSync);
     const reason = !bpm
-      ? 'No BPM found for this track.'
+      ? bpmRead
+        ? 'No BPM found for this track.'
+        : ''
       : !peer?.getBpm()
         ? NO_PEER_BPM_TEXT
         : '';
     // Out of reach: the tempo number turns red instead of a note that pushes the slider down.
     syncNote.textContent = reason;
+    syncNote.title = reason;
     tempoReadout.classList.toggle('is-warn', tooFar);
     if (tooFar) tempoReadout.title = TOO_FAR_TEXT;
     else tempoReadout.removeAttribute('title');
@@ -490,6 +497,7 @@ export function createDeck({
     if (buffer === bpmFor) return;
     bpmFor = buffer;
     bpm = null;
+    bpmRead = false;
     beatOffset = 0;
     waveform.setBeats(null);
     musicKey = null;
@@ -502,6 +510,7 @@ export function createDeck({
       .then((found) => {
         if (bpmFor !== buffer) return; // a newer track replaced it
         bpm = typeof found === 'number' ? found : (found?.bpm ?? null);
+        bpmRead = true;
         beatOffset = typeof found === 'number' || !found ? 0 : found.offset;
         waveform.setBeats(bpm ? { bpm, offset: beatOffset } : null);
         // Auto-sync the new track to the other deck. No BPM on either side: tempo stays as it is.
@@ -645,7 +654,8 @@ export function createDeck({
     detectBpm(loaded ? player.getBuffer() : null);
     track.textContent = loaded ? fileName : onBrowse ? BROWSE_TEXT : 'No track';
     track.classList.toggle('is-empty', !loaded);
-    time.hidden = !loaded;
+    // Kept in the layout when empty (just not shown), so an empty deck lines up with a loaded one.
+    time.classList.toggle('is-empty', !loaded);
     loadingText.hidden = state !== 'loading';
     waveform.el.hidden = state === 'empty' || state === 'error';
     zone.hidden = state === 'loading';
