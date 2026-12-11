@@ -30,7 +30,7 @@ export function callWords(c: CalledTrick): CallWords {
     case 'blenda':
       return { head: 'Play both decks at once', how: `Hold ${o} and ${i} together, one Low down.` };
     case 'swop':
-      return { head: `Swap the ${SOUND[band]}`, how: `On a beat, swap the ${KNOB[band]} from ${o} to ${i}.` };
+      return { head: `Swap the ${SOUND[band]}`, how: `Play and sync both decks, faders up. On a beat, swap the ${KNOB[band]} from ${o} to ${i}.` };
     case 'drop':
       return { head: `Start ${i} on the beat`, how: `Play ${i} from its cue on a beat.` };
     case 'kat':
@@ -44,7 +44,7 @@ export function callWords(c: CalledTrick): CallWords {
     case 'chop':
       return { head: `Chop ${o}'s ${SOUND[band]}`, how: `Kill ${o}'s ${KNOB[band]} on the beat, 4 times in 2 bars.` };
     case 'scratcha':
-      return { head: `Scratch ${i} in`, how: `Scratch ${i}, let go when its playhead is blue.` };
+      return { head: `Transition to ${i} with a scratch`, how: `Keep ${o} playing. Scratch ${i}, let go when its playhead is blue.` };
     case 'dabbul':
       return { head: 'Drop both basses together', how: `Play ${i} on the count, both Lows up.` };
   }
