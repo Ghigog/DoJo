@@ -114,6 +114,8 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     });
     expect(job.title).toBe('Warm-up');
     expect(job.entries.map((e) => e.title)).toEqual(['One', 'Three']);
+    // Lazy, or yt-dlp reads every page of the playlist before printing the first entry.
+    expect(readFileSync(join(dir, 'args.log'), 'utf8')).toContain('--lazy-playlist');
     expect(seen[0]).toBe(1); // the first track was out before the rest
     expect(helper.listStream('PLstream')).toBe(job);
     expect(() => helper.listStream('bad id!')).toThrow(HelperError);
