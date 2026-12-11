@@ -655,7 +655,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (L.driftSince !== null && s.t - L.driftSince >= 2 * beat) return bail(s, 'minging', mingingDetail(s, L.out, L.in, pg));
 
     // Rank!: both basses up and heard for more than two bars (not right after a double drop).
-    const mud = both && out.eq.low > -0.3 && inc.eq.low > -0.3 && s.t - L.dabbulAt > 32 * beat;
+    // A fader ride still moving one way (up to 2 bars) isn't mud yet: a Raida! needs no EQ.
+    const mud = both && out.eq.low > -0.3 && inc.eq.low > -0.3 && s.t - L.dabbulAt > 32 * beat && !fading(s, L, beat);
     L.mudSince = mud ? (L.mudSince ?? s.t) : null;
     if (L.mudSince !== null && s.t - L.mudSince > 8 * beat) return bail(s, 'rank');
 
@@ -819,9 +820,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         if (!s) break;
         const d: DeckSnap = s.decks[e.deck];
         const o = other(e.deck);
-        const beats = beatAt(s.decks[o]);
+        // The playing deck's beat at the press itself, not at the last sample (up to a frame earlier).
+        const secs = beatSeconds(s.decks[o]) ?? DEFAULT_BEAT;
+        const sampled = beatAt(s.decks[o]);
+        const beats = sampled === null ? null : sampled + (s.decks[o].playing ? Math.max(0, e.t - s.t) / secs : 0);
+        // A press on a heard beat: the same ±80 ms window as Kat!'s snap (1/8 beat on slow tracks).
         if (Math.abs(d.position - d.cue) < 0.08 && faderGain(s, e.deck) > 0.06 && audible(s, o) && beats !== null &&
-          offBeat(beats) <= ON_BEAT) {
+          offBeat(beats) <= katWindowBeats(secs)) {
           const stars = ladder(beats);
           // Peng! is the ★★★ Drop!'s own rule: it doesn't add on top.
           const mods = modsFor(s, 'drop', o).filter((m) => stars < 3 || m !== 'peng');

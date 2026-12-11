@@ -141,7 +141,7 @@ describe('tutor lesson', () => {
     r.ok.on = true;
 
     r.state.B.eq.low = -1;
-    r.until((v) => /Deck B fader up/.test(v.text));
+    r.until((v) => /Bring deck B in/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => v.tone === 'praise');
     r.until((v) => /swap the Low from deck A/.test(v.text));
@@ -169,14 +169,14 @@ describe('tutor lesson', () => {
     r.tutor.start();
     r.until((v) => v.step > 0);
     // Fader down, play, Sync, beats lined up and B's Low down are all met: straight to bringing B in.
-    expect(r.view().text).toMatch(/Deck B fader up/);
+    expect(r.view().text).toMatch(/Bring deck B in/);
   });
 
   it('says what went wrong after a bail and sets the lesson up again', () => {
     const r = rig(['swop:low']);
     r.state.B = deck({ playing: true, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
     r.tutor.start();
-    r.until((v) => /Deck B fader up/.test(v.text));
+    r.until((v) => /Bring deck B in/.test(v.text));
     // Both basses up together for too long: Rank!
     r.state.B.eq.low = 0;
     r.state.B.volume = 1;
@@ -193,7 +193,7 @@ describe('tutor lesson', () => {
     r.state.B.volume = 0;
     r.state.B.eq.low = -1;
     r.until((v) => /Let's go again/.test(v.text) || v.step > 0, 20);
-    r.until((v) => /Deck B fader up/.test(v.text), 20);
+    r.until((v) => /Bring deck B in/.test(v.text), 20);
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     r.state.A.eq.low = -1;
@@ -282,7 +282,7 @@ describe('tutor lesson', () => {
     r.state.B.position = r.state.A.position;
     r.until((v) => /Kill deck B's Low/.test(v.text));
     r.state.B.eq.low = -1;
-    r.until((v) => /Deck B fader up/.test(v.text));
+    r.until((v) => /Bring deck B in/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     r.state.A.eq.low = -1;
@@ -416,7 +416,7 @@ describe('tutor going back a step', () => {
   it("doesn't go back for what a later step undoes on purpose", () => {
     const r = setUp();
     r.state.B.eq.low = -1;
-    r.until((v) => /Deck B fader up/.test(v.text));
+    r.until((v) => /Bring deck B in/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     expect(r.view().stepId).toBe('do-swop:low');

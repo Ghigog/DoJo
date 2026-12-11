@@ -33,10 +33,10 @@ const STEPS: Record<string, Spec> = {
   // Hold , or . : the nudge keys sit on the tempo row.
   align: [IN('tempo')],
   'kill-in-low': [IN('low')],
-  'bring-in-up': [IN('fader')],
+  'bring-in-up': [IN('fader'), [null, 'crossfader']],
   'cue-beat': [IN('play'), IN('cue')],
   'cue-phrase': [IN('play'), IN('cue')],
-  'open-paused': [IN('fader')],
+  'open-paused': [IN('fader'), [null, 'crossfader']],
   'xfade-out': [[null, 'crossfader'], OUT('crossfader-end')],
   'in-volume-up': [IN('fader')],
   // The app moves the slider itself; nothing to point at.
