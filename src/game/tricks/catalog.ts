@@ -28,7 +28,7 @@ export interface TrickDef {
 }
 
 export const TRICKS: Record<TrickId, TrickDef> = {
-  raida: { name: 'Raida!', term: 'Fader ride', points: 250, how: 'Hand over with the channel faders: the new one up, the old one down, over 8 beats or more, never pulling back more than 10%.' },
+  raida: { name: 'Raida!', term: 'Fader ride', points: 250, how: 'Hand over slowly, with the channel faders or the crossfader: the new track up, the old one down, over 8 beats or more, never pulling back more than 10%.' },
   blenda: { name: 'Blenda!', term: 'Long blend', points: 200, how: 'Keep both tracks heard and beatmatched together for 32 beats (8 bars).' },
   swop: { name: 'Swop!', term: 'EQ swap', points: 400, how: 'Take a band down on the old track and bring the same band up on the new one within a beat, both heard as it starts. Lows, Mids and Highs each count.', banded: true, timed: true },
   drop: { name: 'Drop!', term: 'Drop-in from the cue', points: 300, how: 'Start the new track from its cue with its fader already open, right on a beat of the playing track.', timed: true },

@@ -27,7 +27,7 @@ export function callWords(c: CalledTrick): CallWords {
   const knob = `${KNOB[band]} knob`;
   switch (c.id) {
     case 'raida':
-      return { head: `Fade over to ${i}`, how: `Slowly bring ${i}'s fader up and ${o}'s fader down, over 2 bars or more. Keep moving one way.` };
+      return { head: `Fade over to ${i}`, how: `Slide the crossfader slowly over to ${i} (or bring ${i}'s fader up and ${o}'s down), over 2 bars or more. Keep moving one way.` };
     case 'blenda':
       return { head: 'Play both decks at once', how: 'Keep both decks heard, beats lined up, for 8 bars. Sync helps if they drift.' };
     case 'swop':
