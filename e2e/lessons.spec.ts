@@ -222,7 +222,7 @@ async function playGroup(dojo: Dojo, group: string, lessons: number) {
     // The group's own lessons only: once it ends, the bubble can show where the next group would start.
     if (v.group !== group) {
       if (seen.size) break;
-    } else seen.add(v.lesson);
+    } else if (v.title !== 'All done') seen.add(v.lesson); // once done, the index is past the group's end
     if (v.card) {
       const c = v.card;
       if (c.kind === 'result') results.push(`${c.title} ${c.term}`);
@@ -267,7 +267,7 @@ for (const g of GROUPS) {
     test.info().annotations.push({ type: 'results', description: run.results.join(' | ') });
     test.info().annotations.push({ type: 'fixes', description: run.fixes.join(' | ') || 'none' });
     const stars = run.final?.stars ?? [];
-    expect(run.seen.length, 'lessons played').toBe(g.lessons);
+    expect(run.seen.length, `lessons played: ${run.seen.join(', ')}; results: ${run.results.join(' | ')}`).toBe(g.lessons);
     const missing = run.seen.filter((i) => !stars[i]);
     expect(missing, `Lessons not landed: ${missing.join(', ')}\nFixes: ${run.fixes.join('\n')}\nSteps:\n${run.log.slice(-15).join('\n')}`).toEqual([]);
   });
