@@ -21,6 +21,9 @@ export const BOT_CHECK_PAUSE_MS = 10 * 60 * 1000;
 export const MAX_PLAYLIST_ENTRIES = 300;
 /** Longer videos (and live streams) are refused: 3 hours covers long DJ mixes. */
 export const MAX_SECONDS = 3 * 60 * 60;
+/** Sent with the helper's own page reads, so YouTube serves its usual desktop page. */
+const BROWSER_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export interface HelperEntry {
   id: string;
@@ -80,6 +83,71 @@ const UNAVAILABLE = /^\[(private|deleted|unavailable)/i;
 export function mixSeed(playlistId: string): string | null {
   const seed = playlistId.slice(-11);
   return isMix(playlistId) && playlistId.length >= 13 && VIDEO_ID.test(seed) ? seed : null;
+}
+
+/** The JSON object assigned to `name` in a page's script (`ytInitialData = {...};`), or null. */
+export function scriptJson(html: string, name: string): unknown {
+  const at = html.search(new RegExp(`${name}\\s*=\\s*\\{`));
+  if (at < 0) return null;
+  const start = html.indexOf('{', at);
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < html.length; i++) {
+    const c = html[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) {
+      try {
+        return JSON.parse(html.slice(start, i + 1));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+const runsText = (v: unknown): string | undefined => {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as { simpleText?: unknown; runs?: { text?: unknown }[] };
+  if (typeof o.simpleText === 'string') return o.simpleText;
+  if (Array.isArray(o.runs)) return o.runs.map((r) => (typeof r?.text === 'string' ? r.text : '')).join('') || undefined;
+  return undefined;
+};
+
+/** "3:45" or "1:02:03" in seconds, or null. */
+const clockSeconds = (t: string | undefined): number | null => {
+  if (!t || !/^\d+(:\d{1,2}){1,2}$/.test(t)) return null;
+  return t.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+};
+
+/**
+ * A Mix as its watch page lists it (the side panel's playlist in `ytInitialData`): what yt-dlp
+ * reads too, but one plain request, with no yt-dlp start-up. Null when the page has no playlist.
+ */
+export function mixFromWatchPage(html: string): HelperListing | null {
+  const data = scriptJson(html, 'ytInitialData') as {
+    contents?: { twoColumnWatchNextResults?: { playlist?: { playlist?: { title?: unknown; contents?: unknown } } } };
+  } | null;
+  const playlist = data?.contents?.twoColumnWatchNextResults?.playlist?.playlist;
+  if (!playlist || !Array.isArray(playlist.contents)) return null;
+  const entries: HelperEntry[] = [];
+  for (const item of playlist.contents as { playlistPanelVideoRenderer?: Record<string, unknown> }[]) {
+    const r = item?.playlistPanelVideoRenderer;
+    if (!r || r.unplayableText) continue;
+    const entry = entryFromInfo({
+      id: r.videoId,
+      title: runsText(r.title),
+      duration: clockSeconds(runsText(r.lengthText)),
+      channel: runsText(r.shortBylineText) ?? runsText(r.longBylineText),
+    });
+    if (entry) entries.push(entry);
+  }
+  if (!entries.length) return null;
+  return { title: runsText(playlist.title) ?? text(playlist.title) ?? 'YouTube Mix', entries };
 }
 
 /** One playable entry of a listing, or null (private, deleted, live). */
@@ -205,8 +273,10 @@ export interface HelperOptions {
   cookiesFrom?: string;
   /** Clock, for the pause after a bot check. */
   now?: () => number;
-  /** For the Mix seed's title (YouTube's oEmbed); default the global fetch. */
+  /** For a Mix's watch page and its seed's title (YouTube's oEmbed); default the global fetch. */
   fetch?: typeof fetch;
+  /** Where the helper says how long a playlist took (the dev server's terminal). */
+  log?: (message: string) => void;
 }
 
 export function createYouTubeHelper({
@@ -215,6 +285,7 @@ export function createYouTubeHelper({
   cookiesFrom,
   now = Date.now,
   fetch: doFetch = globalThis.fetch,
+  log = () => undefined,
 }: HelperOptions = {}) {
   /** Which yt-dlp to run; a failed lookup is tried again on the next request. */
   let found: Promise<string> | null = null;
@@ -302,19 +373,31 @@ export function createYouTubeHelper({
     listJobs.set(id, { job, at: now() });
     const seen = new Set<string>();
     let fromYtDlp = 0;
-    const add = (entry: HelperEntry) => {
+    let fromPage = 0;
+    const started = now();
+    const add = (entry: HelperEntry, from: string) => {
       if (seen.has(entry.id)) return;
+      if (!job.entries.length) log(`  YouTube ${id}: first track after ${((now() - started) / 1000).toFixed(1)} s (${from})`);
       seen.add(entry.id);
       job.entries.push(entry);
     };
-    // A Mix comes from one watch page, so yt-dlp prints all of it at once, seconds in. Its seed
-    // video is known from the id: YouTube's oEmbed names it in a blink, so the crate opens on it.
+    // A Mix comes from one watch page, so yt-dlp prints all of it at once, after its own start-up
+    // (seconds on some Macs). Two quicker ways in, raced against it: the watch page read here
+    // directly (the whole Mix in one request), and YouTube's oEmbed for the seed video's name.
     const seed = mixSeed(id);
+    const mixFull = () => job.entries.length >= MIX_ENTRIES;
     if (seed) {
       void seedEntry(seed).then((entry) => {
         if (!entry || job.done || job.entries.length) return;
         job.title ??= `Mix - ${entry.title}`;
-        add(entry);
+        add(entry, 'oEmbed');
+        changed();
+      });
+      void watchPage(id).then((mix) => {
+        if (!mix || job.done) return;
+        job.title ??= mix.title;
+        fromPage = mix.entries.length;
+        for (const entry of mix.entries) if (!mixFull()) add(entry, 'watch page');
         changed();
       });
     }
@@ -334,24 +417,40 @@ export function createYouTubeHelper({
           const entry = entryFromInfo(info);
           if (entry) {
             fromYtDlp++;
-            add(entry);
+            if (!seed || !mixFull()) add(entry, 'yt-dlp');
           }
           changed();
         }),
       )
       .then((r) => {
-        if (r.code !== 0 && !fromYtDlp) job.error = failed(r.stderr);
+        // The seed alone isn't a listing; the watch page's Mix is.
+        if (r.code !== 0 && !fromYtDlp && !fromPage) job.error = failed(r.stderr);
       })
       .catch((err: unknown) => {
         job.error = err instanceof HelperError ? err : new HelperError(500, 'The YouTube helper failed.');
       })
       .finally(() => {
+        log(`  YouTube ${id}: ${job.entries.length} tracks, yt-dlp done after ${((now() - started) / 1000).toFixed(1)} s`);
         job.done = true;
         listJobs.set(id, { job, at: now() });
         if (job.error) listJobs.delete(id);
         changed();
       });
     return job;
+  }
+
+  /** A Mix read straight from its watch page, or null (any failure: yt-dlp still lists it). */
+  async function watchPage(playlistId: string): Promise<HelperListing | null> {
+    try {
+      const res = await doFetch(playlistUrl(playlistId), {
+        headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': BROWSER_UA },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      return mixFromWatchPage(await res.text());
+    } catch {
+      return null;
+    }
   }
 
   /** A video's title and channel from YouTube's oEmbed (no yt-dlp start-up), or null. */
@@ -504,7 +603,7 @@ export function youtubeHelper(options: HelperOptions = {}): Plugin {
       if (!enabled) return;
       const log = (message: string) => server.config.logger.info(message);
       const cookiesFrom = process.env[YOUTUBE_COOKIES_ENV]?.trim() || undefined;
-      const helper = createYouTubeHelper({ bin: () => ensureYtDlp({ log }), cookiesFrom, ...options });
+      const helper = createYouTubeHelper({ bin: () => ensureYtDlp({ log }), cookiesFrom, log, ...options });
       // Find or fetch yt-dlp now, so the first paste doesn't wait for a download.
       helper.binary().catch((err: Error) => server.config.logger.warn(`  ${err.message}`));
       server.middlewares.use('/__yt', (req, res) => void helper.handle(req, res));
