@@ -154,6 +154,8 @@ export function createTutor({
   let best: Stars | 'gold' | 0 = 0;
   let last: Snapshot | null = null;
   let lineOpen = false;
+  /** The open line is a Marsta! landing on its own (no transition): it banks at once and ends no lesson but its own. */
+  let soloLine = false;
   let text = '';
   let tone: Tone = 'say';
   let card: TutorCard | null = null;
@@ -385,7 +387,8 @@ export function createTutor({
     switch (e.type) {
       case 'open':
         lineOpen = true;
-        if (running() && s) lineStart = s.t;
+        soloLine = e.solo === true;
+        if (running() && s && !soloLine) lineStart = s.t;
         break;
       case 'trick': {
         if (!running()) break;
@@ -400,13 +403,22 @@ export function createTutor({
         }
         break;
       }
-      case 'land':
+      case 'land': {
         lineOpen = false;
+        const solo = soloLine;
+        soloLine = false;
         if (!running() || !s) break;
+        // A Marsta! that landed on its own (matching in the headphones) isn't the lesson's mix ending: it ends
+        // the Marsta! lessons, and any other lesson just carries on (it used to fail them as a miss).
+        if (solo) {
+          if (got.has(lesson()!.key)) finishLesson(true);
+          break;
+        }
         got.add('landed');
         if (got.has(lesson()!.key)) finishLesson(true);
         else missLesson(s);
         break;
+      }
       case 'bail':
         lineOpen = false;
         if (!running() || !s) break;
@@ -447,6 +459,13 @@ export function createTutor({
     if (e.type === 'scratch-end' && running() && last && e.deck === other(out) && e.t - lastScratchAt < 2) {
       letGoAt = { t: e.t, closed: faderGain(last, e.deck) <= AUDIBLE_GAIN, spun: e.t - spunAt <= 1 };
       return;
+    }
+    // A nudge lines the kicks up for you, so in a by-ear lesson it counts as a Sync, from the align step on.
+    if (e.type === 'nudge' && running() && lesson()?.noSync) {
+      const l = lesson()!;
+      const at = l.steps.findIndex((st) => st.id === 'align-hand');
+      if (at >= 0 && stepIndex >= at) missTry('minging', 'Nudged', 'No nudge in this one: it counts as synced. Hold the record back, or push it on, till the kicks lock.');
+      return emit();
     }
     if (e.type !== 'sync' || !running()) return;
     synced = true;

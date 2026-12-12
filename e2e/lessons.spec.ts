@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Dojo, type Band, type Deck } from './dojo';
 import {
-  chopOnBeats, dragCrossfader, dragFader, grabRecord, matchTempoByHand, nudgeIntoLine, parkOnBeat, playOnBeat, snapEq,
+  chopOnBeats, dragCrossfader, dragFader, grabRecord, lineUpOnRecord, matchTempoByHand, nudgeIntoLine, parkOnBeat, playOnBeat, snapEq,
   snapFader, swopOnBeat, untilBeatNo,
 } from './moves';
 
@@ -100,6 +100,10 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
     case 'align':
       await page.waitForTimeout(3000); // the new deck's clock settles before its kicks are read
       await nudgeIntoLine(dojo, 1 / 40, inc);
+      return;
+    case 'align-hand':
+      await page.waitForTimeout(3000);
+      await lineUpOnRecord(dojo, inc, out);
       return;
     case 'eq-drag':
       return dojo.dragKnob(`${inc}:low`, -0.5, { ms: 300 });

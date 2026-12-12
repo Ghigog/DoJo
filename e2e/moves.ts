@@ -245,3 +245,19 @@ export async function parkOnBeat(dojo: Dojo, deck: Deck, hand: Awaited<ReturnTyp
     await hand.turn(gap / SECONDS_PER_DEGREE, 60, 2);
   }
 }
+
+/**
+ * Lines `deck`'s kicks up with `other`'s on the record, no nudge (a nudge counts as a sync, so no Marsta!): grabs
+ * it, parks it on one of its own beats and lets go on `other`'s same beat of the bar, `lateMs` after it.
+ */
+export async function lineUpOnRecord(dojo: Dojo, deck: Deck, other: Deck, lateMs = 0) {
+  const hand = await grabRecord(dojo, deck);
+  await parkOnBeat(dojo, deck, hand);
+  const lag = await dojo.inputLag();
+  // Let go on the same beat of the bar as the one parked on, so the bars line up too (★★★).
+  const parked = Math.round(await dojo.beat(deck));
+  let target = Math.ceil((await dojo.beat(other)) + 0.6);
+  while ((((target - parked) % 4) + 4) % 4) target += 1;
+  await untilBeatNo(dojo, other, target, lag - lateMs);
+  await hand.release();
+}
