@@ -210,34 +210,34 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
   }
 }
 
-/** Plays one group of lessons from the picker to its end. Returns each lesson's stars and the coach's fixes. */
-async function playGroup(dojo: Dojo, group: string, first: number, lessons: number) {
+/**
+ * Plays one lesson, started from its row in the Teach me picker, until its result card. Returns the stars it
+ * landed with (null if not) and the coach's fixes along the way.
+ */
+async function playLesson(dojo: Dojo, group: string, first: number, index: number) {
   const page = dojo.page;
   await page.locator('.dojo-tutorial-toggle').click();
-  await page.locator(`.dojo-lesson-card[data-group="${group}"] .dojo-lesson-card-start`).click();
+  await page.locator(`.dojo-lesson-card[data-group="${group}"] .dojo-lesson-card-go`).nth(index - first).click();
   const log: string[] = [];
   const fixes: string[] = [];
-  const results: string[] = [];
   let done = '';
   let lastFix = '';
-  const seen = new Set<number>();
-  const deadline = Date.now() + lessons * 150_000;
+  let result = '';
+  const deadline = Date.now() + 170_000;
   while (Date.now() < deadline) {
     const v = await viewOf(page);
     if (!v || !v.on) break;
-    // The group's own lessons only: once it ends, the bubble can show where the next group would start.
-    if (v.group !== group) {
-      if (seen.size) break;
-    } else if (v.title !== 'All done' && v.lesson >= first && v.lesson < first + lessons) seen.add(v.lesson);
     if (v.card) {
       const c = v.card;
-      if (c.kind === 'result') results.push(`${c.title} ${c.term}`);
       if (c.kind === 'fail') fixes.push(`${v.title}: ${c.title} · ${c.term} · ${c.text}`);
+      if (c.kind === 'result') {
+        result = `${c.title} ${c.term}`;
+        break;
+      }
       await page.waitForTimeout(400);
       await page.locator('.dojo-tutorial-card-ok').click();
       await page.waitForTimeout(300);
       done = '';
-      if (c.kind === 'result' && v.lesson >= first + lessons) break; // the result card shows the next index
       continue;
     }
     if (v.tone === 'fix' && v.text !== lastFix) {
@@ -253,28 +253,32 @@ async function playGroup(dojo: Dojo, group: string, first: number, lessons: numb
     await page.waitForTimeout(250);
   }
   const final = await viewOf(page);
-  return { log, fixes, results, final, seen: [...seen].sort((a, b) => a - b) };
+  return { log, fixes, result, stars: final?.stars?.[index] ?? null };
 }
 
+/** The picker's order: Fade, EQ, Deck, then Combos & specials (TUTORIAL in src/game/tutorial/lessons.ts). */
 const GROUPS = [
-  { group: 'fade', name: 'Fade', first: 0, lessons: 4 },
-  { group: 'eq', name: 'EQ', first: 4, lessons: 3 },
-  { group: 'deck', name: 'Deck', first: 7, lessons: 3 },
-  { group: 'special', name: 'Combos & specials', first: 10, lessons: 9 },
+  { group: 'fade', first: 0, titles: ['Raida!', 'Blenda!', 'Drop!', 'Kat!'] },
+  { group: 'eq', first: 4, titles: ['Swop!', 'Wosha!', 'Chop!'] },
+  { group: 'deck', first: 7, titles: ['Marsta!', 'Backwud!', 'Scratcha!'] },
+  { group: 'special', first: 10, titles: ['Dabbul Drop!', 'Kickflip!', 'Trippul Swop!', 'Weeva!', 'Pull Up!', 'Tea!', 'Proper Old Skool!', 'Dabbul Trabbul!', 'Kat Froat!'] },
 ] as const;
 
+/** CI runs the lessons as parallel jobs, one per part (`-g "[part N]"`), each lesson in part index % PARTS. */
+const PARTS = 6;
+
 for (const g of GROUPS) {
-  test(`Teach me: the ${g.name} lessons, start to finish`, async ({ page }) => {
-    test.setTimeout(g.lessons * 170_000);
-    const dojo = await Dojo.open(page);
-    await dojo.play('A');
-    await page.waitForTimeout(6500);
-    const run = await playGroup(dojo, g.group, g.first, g.lessons);
-    test.info().annotations.push({ type: 'results', description: run.results.join(' | ') });
-    test.info().annotations.push({ type: 'fixes', description: run.fixes.join(' | ') || 'none' });
-    const stars = run.final?.stars ?? [];
-    expect(run.seen.length, `lessons played: ${run.seen.join(', ')}; results: ${run.results.join(' | ')}`).toBe(g.lessons);
-    const missing = run.seen.filter((i) => !stars[i]);
-    expect(missing, `Lessons not landed: ${missing.join(', ')}\nFixes: ${run.fixes.join('\n')}\nSteps:\n${run.log.slice(-15).join('\n')}`).toEqual([]);
+  g.titles.forEach((title, k) => {
+    const index = g.first + k;
+    test(`Teach me [part ${index % PARTS}]: ${title} lesson, start to finish`, async ({ page }) => {
+      test.setTimeout(200_000);
+      const dojo = await Dojo.open(page);
+      await dojo.play('A');
+      await page.waitForTimeout(6500);
+      const run = await playLesson(dojo, g.group, g.first, index);
+      test.info().annotations.push({ type: 'result', description: run.result || 'none' });
+      test.info().annotations.push({ type: 'fixes', description: run.fixes.join(' | ') || 'none' });
+      expect(run.stars, `${title} not landed\nFixes: ${run.fixes.join('\n')}\nSteps:\n${run.log.slice(-15).join('\n')}`).toBeTruthy();
+    });
   });
 }
