@@ -1,7 +1,8 @@
 import { BAILS, GROUP_LABEL, MODS, TRICKS, type BailId, type ComboId, type Group, type ModId, type Stars, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, type ControlEvent, type DeckId,
+  audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, WASH_UP, washSpan, washStart,
+  type ControlEvent, type DeckId,
   type Snapshot,
 } from '../tricks/signals';
 import {
@@ -102,6 +103,8 @@ export interface TutorOptions {
 }
 
 const DEFAULT_BEAT = 0.5;
+/** How much of the outgoing band's history the wash out's read keeps: past an 8-bar wash at 60 BPM. */
+const WASH_KEEP_SECONDS = 40;
 /** v2: lessons by group, and stars are the trick's own (v1 scored landed / first try / modifier). */
 export const STORAGE_KEY = 'dojo.tutorial.v2';
 
@@ -169,7 +172,6 @@ export function createTutor({
   let bandUp: number | null = null;
   /** The outgoing band since it was last up (its first sample), and whether it has reached the bottom. */
   let washSamples: { t: number; v: number }[] = [];
-  let washDown = false;
   /** Last time the crossfader sat at the outgoing deck's end, while it's on its way over. */
   let xfFrom: number | null = null;
   /** Beats off the outgoing deck's beat when the incoming deck got louder in that move (negative: early). */
@@ -225,8 +227,14 @@ export function createTutor({
   function washRead(s: Snapshot): Wash | null {
     if (washSamples.length < 2) return null;
     const beat = beatNow(s);
-    const end = washDown ? washSamples[washSamples.length - 1].t : s.t;
-    return { beats: (end - washSamples[0].t) / beat, drop: biggestDrop(washSamples, beat), down: washDown };
+    const span = washSpan(washSamples, beat);
+    const now = washSamples[washSamples.length - 1];
+    const from = span?.from ?? (now.v < WASH_UP ? washStart(washSamples) : null);
+    if (from === null) return null;
+    const to = span?.to ?? s.t;
+    const turn = washSamples.filter((x) => x.t >= from && x.t <= to);
+    // One sample of slack, as the engine allows.
+    return { beats: (to - from + 1 / 30) / beat, drop: biggestDrop(turn, beat), down: !!span };
   }
 
   function startLesson(again: boolean) {
@@ -269,7 +277,6 @@ export function createTutor({
     bandDown = null;
     bandUp = null;
     washSamples = [];
-    washDown = false;
     xfFrom = null;
     xfSwapBeats = null;
     cut = null;
@@ -492,14 +499,9 @@ export function createTutor({
     if (band) {
       if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;
       if (bandUp === null && prev && prev.decks[c.in].eq[band] < -0.1 && c.i.eq[band] >= -0.1) bandUp = s.t;
-      const v = c.o.eq[band];
-      if (v >= -0.1) {
-        washSamples = [{ t: s.t, v }];
-        washDown = false;
-      } else if (washSamples.length && !washDown) {
-        washSamples.push({ t: s.t, v });
-        washDown = v <= -0.7;
-      }
+      // The outgoing band's last stretch, for the wash out's read: measured over the whole turn, like the engine.
+      washSamples.push({ t: s.t, v: c.o.eq[band] });
+      while (washSamples.length && s.t - washSamples[0].t > WASH_KEEP_SECONDS) washSamples.shift();
     }
   }
 

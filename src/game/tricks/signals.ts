@@ -62,6 +62,54 @@ export const WASH_BEATS = 8;
 /** ...never falling more than this within any one beat. */
 export const WASH_JUMP = 0.3;
 
+/** An EQ band at or over this is "up", at or under `WASH_DOWN` "down" (the engine's UP / DOWN). */
+export const WASH_UP = -0.1;
+export const WASH_DOWN = -0.7;
+
+/**
+ * A wash out as the DJ turned it: from the moment the band started down (from wherever it rested, up) to the
+ * moment it got to the bottom (killed) or settled down low. Null until it has: still on its way, or never up.
+ * Measured over the whole turn, so a knob taken from Flat to the bottom over 2 bars reads 2 bars (the stretch
+ * between "up" and "down" alone is only about 60% of that). Samples are time-ordered, the newest last.
+ */
+export function washSpan(samples: readonly { t: number; v: number }[], beat: number): { from: number; to: number } | null {
+  let u = -1;
+  for (let i = samples.length - 1; i >= 0; i--) if (samples[i].v >= WASH_UP) { u = i; break; }
+  if (u < 0) return null;
+  let k = -1;
+  for (let i = u + 1; i < samples.length; i++) if (samples[i].v <= WASH_DOWN) { k = i; break; }
+  if (k < 0) return null;
+  // The bottom: killed, or still (within a hair) for half a beat once down.
+  let to: number;
+  let e = -1;
+  for (let i = k; i < samples.length; i++) if (samples[i].v <= KILLED) { e = i; break; }
+  if (e >= 0) {
+    // Killed: on to where the turn stopped (the knob's end, or wherever the hand let go); while it's still
+    // turning, so far.
+    while (e < samples.length - 1 && samples[e + 1].v < samples[e].v - 0.0005) e++;
+    to = samples[e].t;
+  } else {
+    const last = samples[samples.length - 1];
+    let still = samples.length - 1;
+    while (still > k && Math.abs(samples[still - 1].v - last.v) <= 0.005) still--;
+    if (last.t - samples[still].t < beat / 2) return null;
+    to = samples[still].t;
+  }
+  return { from: washStart(samples, u) ?? samples[u].t, to };
+}
+
+/**
+ * When the band's current turn down started: back from its last "up" sample (index `u`, found when not given)
+ * while it was still coming down from higher. Null when it was never up.
+ */
+export function washStart(samples: readonly { t: number; v: number }[], u?: number): number | null {
+  let j = u ?? -1;
+  if (u === undefined) for (let i = samples.length - 1; i >= 0; i--) if (samples[i].v >= WASH_UP) { j = i; break; }
+  if (j < 0) return null;
+  while (j > 0 && samples[j - 1].v - samples[j].v > 0.0005) j--;
+  return samples[j].t;
+}
+
 /** The biggest fall of a value within any one beat, over time-ordered samples. */
 export function biggestDrop(samples: readonly { t: number; v: number }[], beat: number): number {
   let worst = 0;

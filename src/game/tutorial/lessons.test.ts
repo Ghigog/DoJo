@@ -290,7 +290,8 @@ describe('the wash out coaches a missed try', () => {
 
   it('says a rushed wash was too quick, then lands the slow one', () => {
     const { v, hint } = washAfter(({ o, run }) => run(2, (p) => (o.eq.high = -p)));
-    expect(hint).toMatch(/^Too quick: 2\.\d beats\. Turn deck A's High back up/);
+    // 2 s at 120 BPM: the whole turn is 4 beats.
+    expect(hint).toMatch(/^Too quick: 4\.\d beats\. Turn deck A's High back up/);
     expect(v.tone, v.text).toBe('done');
   });
 

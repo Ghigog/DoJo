@@ -233,6 +233,43 @@ describe('trick engine', () => {
     expect(r.names()).toContain('chop:low');
   });
 
+  it('scores Chop! for four Alt-snapped kills a hair after the beat on a fast track (170 BPM)', () => {
+    const r = rig();
+    r.state.A = deck({ playing: true, bpm: 170 });
+    r.run(2);
+    r.state.B = deck({ playing: true, bpm: 170, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    // A hand pressing Alt+N 30 ms after each heard beat, and Alt+M halfway to the next: the knob jumps at the
+    // press, the engine only sees it at its next sample (up to 1/30 s later).
+    const beat = 60 / 170;
+    const first = Math.ceil(r.state.A.position / beat) + 1;
+    for (let k = first; k < first + 4; k++) {
+      const killAt = k * beat + 0.03;
+      const backAt = k * beat + beat / 2;
+      while (r.state.A.position < backAt) {
+        r.run(STEP, () => {
+          r.state.A.eq.low = r.state.A.position >= killAt && r.state.A.position < backAt ? -1 : 0;
+        });
+      }
+    }
+    r.run(0.2);
+    expect(r.names()).toContain('chop:low');
+  });
+
+  it('scores Wosha! for an EQ turned from flat to the bottom over exactly 2 bars', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    // 2 bars at 120 BPM: 4 s, evenly, the whole turn from Flat to the bottom.
+    r.run(4, (p) => (r.state.A.eq.high = -p));
+    r.state.A.eq.high = -1;
+    r.run(1);
+    expect(r.names()).toContain('wosha:high');
+  });
+
   it('counts Chop! only on the outgoing deck', () => {
     const r = rig();
     r.run(2);

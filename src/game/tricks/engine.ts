@@ -6,6 +6,7 @@ import {
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 import { phaseWords, speedWords, unnudged } from './match-words';
+import { washSpan, washStart } from './signals';
 
 export type TrickEvent =
   | { type: 'open' }
@@ -393,9 +394,17 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         const before = at(s.t - CUT_SECONDS);
         if (prev && v <= KILLED && prev.decks[id].eq[band] > KILLED && before && Math.max(...history
           .filter((h) => h.t >= before.t).map((h) => h.decks[id].eq[band])) >= -0.3) {
-          const beats = beatAt(d) ?? beatAt(s.decks[other(id)]);
+          // Timed when the knob got there, not at this sample (up to 1/30 s later): between the two samples, or
+          // halfway for a jump (an Alt snap or a fast flick) made somewhere in between.
+          const pv = prev.decks[id].eq[band];
+          const f = pv >= -0.3 ? 0.5 : (pv - KILLED) / (pv - v);
+          const back = (1 - f) * (s.t - prev.t);
+          const secs = beatSeconds(d) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
+          const sampled = beatAt(d) ?? beatAt(s.decks[other(id)]);
+          const beats = sampled === null ? null : sampled - (d.playing ? back / secs : 0);
           const off = beats === null ? 1 : offBeat(beats);
-          tr.kills[band].push({ t: s.t, onBeat: off <= ON_BEAT, off });
+          // On a heard beat: Kat!'s window, ±80 ms (1/8 beat on slow tracks); 1/8 beat alone is ±45 ms at 168 BPM.
+          tr.kills[band].push({ t: s.t, onBeat: off <= katWindowBeats(secs), off });
         }
         tr.kills[band] = tr.kills[band].filter((k) => s.t - k.t < 16);
       }
@@ -447,14 +456,18 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    // Wosha!: one band of out rolled from up to down over 8 beats or more, steadily.
+    // Wosha!: one band of out turned from up to the bottom over 8 beats or more, steadily (the whole turn).
     for (const band of BANDS) {
       const down = decks[L.out].downAt[band];
       if (down === null || down < L.start || line.awarded.has(`wosha:${band}`)) continue;
-      const from = lastUpBefore(L.out, band, down);
-      if (from === null || down - from < WASH_BEATS * beat) continue;
-      const bars = (down - from) / (4 * beat);
-      if (steady(L.out, band, from, down, beat)) once(s, `wosha:${band}`, 'wosha', band, undefined, bars >= 8 ? 3 : bars >= 4 ? 2 : 1);
+      const wash = washSpan(history.map((h) => ({ t: h.t, v: h.decks[L.out].eq[band] })), beat);
+      // One sample (1/30 s) of slack: the turn is only seen 30 times a second.
+      const took = wash ? wash.to - wash.from + 1 / 30 : 0;
+      if (!wash || wash.to < down || took < WASH_BEATS * beat) continue;
+      const bars = took / (4 * beat);
+      if (steady(L.out, band, wash.from, wash.to, beat)) {
+        once(s, `wosha:${band}`, 'wosha', band, undefined, bars >= 8 ? 3 : bars >= 4 ? 2 : 1);
+      }
     }
 
     // Chop!: one band of out killed and back four times in two bars, each kill on a beat.
@@ -623,8 +636,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     for (const band of BANDS) {
       // Wosha!: out's band on its way down, steadily, from where it was last up.
       const v = s.decks[L.out].eq[band];
-      const from = lastUpBefore(L.out, band, s.t);
-      if (v < UP - 0.05 && v > DOWN && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`) &&
+      const from = washStart(history.map((h) => ({ t: h.t, v: h.decks[L.out].eq[band] })));
+      if (v < UP - 0.05 && v > KILLED && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`) &&
         steady(L.out, band, from, s.t, beat)) {
         items.push({
           key: `wosha:${band}`, id: 'wosha', band, value: (s.t - from) / beat, max: 32, unit: 'beats',
@@ -671,15 +684,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       if (since !== null && h.t - since > beat) return true;
     }
     return false;
-  }
-
-  /** Last time a deck's band was up, at or before `t`. */
-  function lastUpBefore(id: DeckId, band: Band, t: number): number | null {
-    for (let i = history.length - 1; i >= 0; i--) {
-      const h = history[i];
-      if (h.t <= t && h.decks[id].eq[band] >= UP) return h.t;
-    }
-    return null;
   }
 
   /** No drop bigger than WASH_JUMP within any one beat between `from` and `to`. */
