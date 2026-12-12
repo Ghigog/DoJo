@@ -642,6 +642,102 @@ describe('trick engine', () => {
       const blend = progressOf(r, 'blenda');
       expect(blend.at(-1)!.value).toBeGreaterThan(8);
       expect(blend[0].marks.map((m) => m.stars)).toEqual([1, 2, 3]);
+      const hints = blend.map((p) => p.hint);
+      expect(hints).toContain('Drop one Low.');
+      expect(hints.at(-1)).toBe('Keep one Low down.');
+    });
+  });
+
+  describe('helpers', () => {
+    const hintsOf = (r: ReturnType<typeof rig>, id: string) =>
+      r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === id).map((p) => p.hint) : []));
+
+    it('says Keep fading on a fade under way', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = -0.9;
+      r.run(4, (p) => (r.state.crossfader = -0.9 + 1.2 * p));
+      expect(hintsOf(r, 'raida')).toContain('Keep fading.');
+      expect(hintsOf(r, 'raida')).toContain('Keep fading for ★★★.');
+    });
+
+    it('says Press Play on a beat with a cued deck stopped and its fader open', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: false, position: 0, cue: 0 });
+      r.state.crossfader = 0;
+      r.run(0.5);
+      expect(hintsOf(r, 'drop')).toContain('Press Play on a beat.');
+    });
+
+    it('says to snap with the new deck matched behind the crossfader', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position });
+      r.run(0.5);
+      expect(hintsOf(r, 'kat')[0]).toMatch(/^Snap to B on a beat \((Alt|Option)\+D\)\.$/);
+    });
+
+    it('says which band to swap with it down on the new deck', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(1);
+      expect(hintsOf(r, 'swop')).toContain('On a beat, swap the Lows.');
+    });
+
+    it('tells a wash to go slowly, and when it goes too fast', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(1);
+      r.run(2, (p) => (r.state.A.eq.high = -0.4 * p));
+      expect(hintsOf(r, 'wosha')).toContain('Slowly, all the way down.');
+      r.run(0.2, () => (r.state.A.eq.high = -0.65)); // a jump of 0.25 in a beat, still turning
+      r.run(0.3, (p) => (r.state.A.eq.high = -0.65 - 0.03 * p));
+      expect(hintsOf(r, 'wosha').at(-1)).toBe('Too fast: turn it back up.');
+    });
+
+    it('says how late a missed Chop! cut was', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(2 - (r.now() % 0.5) + 0.5); // on a beat
+      // Two kills of A's highs, each 100 ms after a beat (outside ±80 ms).
+      for (let i = 0; i < 2; i++) {
+        r.run(0.1);
+        r.state.A.eq.high = -1;
+        r.run(0.2);
+        r.state.A.eq.high = 0;
+        r.run(0.7);
+      }
+      expect(hintsOf(r, 'chop').some((h) => /^1\d\d ms late\.$/.test(h ?? ''))).toBe(true);
+    });
+
+    it('says to cut the old deck after a spin back', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(1);
+      r.engine.note({ t: r.now(), deck: 'A', type: 'scratch', delta: -2 });
+      r.run(0.1);
+      expect(hintsOf(r, 'backwud')).toContain('Cut deck A within 2 beats.');
+    });
+
+    it('says when to let go while the new deck is scratched in', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(1);
+      r.engine.note({ t: r.now(), deck: 'B', type: 'scratch', delta: 0.1 });
+      r.run(0.1);
+      expect(hintsOf(r, 'scratcha')).toContain('Let go on the beat (blue).');
     });
   });
 });
