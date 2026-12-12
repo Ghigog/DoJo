@@ -346,6 +346,9 @@ describe('trick engine', () => {
     r.state.crossfader = 0;
     r.run(10);
     expect(r.names()).not.toContain('marsta'); // no line yet: nothing heard from B
+    // The full bar says what's left to do.
+    const last = r.events.filter((e) => e.type === 'progress').at(-1);
+    expect(last?.type === 'progress' && last.items[0]?.hint).toBe('Bring deck B in to score.');
     r.state.B.volume = 1;
     r.run(0.5);
     expect(r.names()).toContain('marsta');
