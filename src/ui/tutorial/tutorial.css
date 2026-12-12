@@ -17,25 +17,29 @@
 .dojo-tutorial-toggle:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--color-ink); }
 .dojo-tutorial-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
-/* The bubble hangs from the coach's right, over the header band, and may reach down over the stage. */
+/* The bubble hangs from the coach's right, over the header band. It grows sideways, as wide as the header's right
+   half, and stays short, so it never reaches down over the mixer: the head (sticker, name, lesson squares or the
+   call's chips) on the left, what to do in the middle, the buttons on the right. */
 .dojo-tutorial {
   position: absolute;
-  top: 0;
-  left: calc(100% + var(--space-4));
+  /* The app measures where it goes (placeCoachBubble in app.ts): beside the coach, or under the header over
+     deck B where there's no room beside him. */
+  top: var(--bubble-top, 0);
+  left: var(--bubble-left, calc(100% + var(--space-4)));
   z-index: 25;
   display: grid;
   /* One column that never grows past the bubble: without it the foot's widest row (eleven lesson squares,
-     Reset and Start over) widens the column and the text runs out past the bubble's edge. */
+     Reset and Start over) widens the column and the text runs out past the bubble's edge. Wide layouts
+     (below) lay it out in columns instead. */
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  /* Fits between the coach and the header's tools. */
-  width: min(380px, calc(50vw - 400px));
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  width: var(--bubble-width, 380px);
+  padding: var(--space-2) var(--space-3);
   border: var(--line) solid var(--color-ink);
   background: var(--color-card);
   box-shadow: var(--shadow-md);
   color: var(--color-ink);
-  transform: rotate(-0.6deg);
+  transform: rotate(-0.4deg);
   animation: dojo-tutorial-in var(--motion-base) var(--ease-bounce) both;
 }
 .dojo-tutorial[hidden] { display: none; }
@@ -48,6 +52,9 @@
   border-style: solid;
   border-color: transparent;
 }
+/* No tail where it hangs over deck B, away from the coach. */
+[data-room='narrow'] .dojo-tutorial::before,
+[data-room='narrow'] .dojo-tutorial::after { display: none; }
 .dojo-tutorial::before { left: -17px; border-width: 10px 17px 10px 0; border-right-color: var(--color-ink); }
 .dojo-tutorial::after { left: -11px; top: 25px; border-width: 7px 12px 7px 0; border-right-color: var(--color-card); }
 .dojo-tutorial[data-tone='praise'],
@@ -164,7 +171,7 @@
 .dojo-tutorial-star[data-current='true'] { outline: var(--line-thin) solid var(--color-ink); outline-offset: 2px; }
 
 @keyframes dojo-tutorial-in {
-  from { opacity: 0; transform: translateY(-6px) rotate(-0.6deg); }
+  from { opacity: 0; transform: translateY(-6px) rotate(-0.4deg); }
 }
 @keyframes dojo-tutorial-beat {
   from { transform: scale(1.25); }
@@ -174,21 +181,43 @@
   .dojo-tutorial-countdown[data-final='true'] { animation: none; }
 }
 
-/* Under 1280px there is no room beside the coach: the bubble hangs under the header's right end, over the top
-   of the right-hand deck's title band, clear of the mixer's knobs and crossfader. */
-@media (max-width: 1279px) {
-  /* The header is the bubble's anchor here; without it the bubble hung off the foot of the screen. */
-  .app-header { position: relative; }
-  .app-header .app-coach { position: static; }
-  .dojo-tutorial {
-    top: calc(100% + var(--space-2));
-    right: 0;
-    left: auto;
-    width: min(380px, 40vw);
-  }
-  .dojo-tutorial::before,
-  .dojo-tutorial::after { display: none; }
+/* Wherever the room beside the coach is wide (the app sets data-room on the coach's slot), the bubble is a short
+   strip in columns: sticker | name, with the lesson squares or the call's chips under it | what to do | buttons.
+   The head and foot hand their parts to this grid (display: contents) so each finds its column. */
+[data-room='wide'] .dojo-tutorial {
+  grid-template-columns: auto fit-content(9em) minmax(0, 1fr) auto;
+  grid-auto-flow: dense;
+  align-items: start;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
 }
+[data-room='wide'] .dojo-tutorial-head,
+[data-room='wide'] .dojo-tutorial-foot { display: contents; }
+[data-room='wide'] .dojo-tutorial-icon { grid-column: 1; grid-row: 1 / span 2; }
+[data-room='wide'] .dojo-tutorial-label { grid-column: 2; grid-row: 1; }
+[data-room='wide'] .dojo-tutorial-head > .dojo-tutorial-action { grid-column: 4; grid-row: 1; justify-self: end; }
+/* Skip sits left of ×, in the same cell. */
+[data-room='wide'] .dojo-tutorial-head > .dojo-tutorial-action:not(.is-close) { margin-right: calc(28px + var(--space-2)); }
+[data-room='wide'] .dojo-tutorial-text,
+[data-room='wide'] .dojo-tutorial-timing,
+[data-room='wide'] .dojo-tutorial-hint { grid-column: 3; }
+[data-room='wide'] .dojo-tutorial-text { grid-row: 1; font-size: var(--text-2); }
+[data-room='wide'] .dojo-tutorial-hint { font-size: var(--text-1); }
+[data-room='wide'] .dojo-tutorial-countdown { white-space: nowrap; }
+[data-room='wide'] .dojo-tutorial-card-box { grid-column: 3; grid-row: 1 / span 3; }
+[data-room='wide'] .dojo-tutorial-stars { grid-column: 2; grid-row: 2; align-self: center; flex-wrap: wrap; }
+[data-room='wide'] .dojo-tutorial-foot-actions { grid-column: 4; grid-row: 2 / span 2; align-self: end; flex-wrap: nowrap; }
+/* The card: sticker | words | OK, side by side. */
+[data-room='wide'] .dojo-tutorial-card-box { grid-template-columns: auto minmax(0, 1fr) auto; }
+[data-room='wide'] .dojo-tutorial-card-icon { grid-column: 1; grid-row: 1 / span 4; }
+[data-room='wide'] .dojo-tutorial-card-title,
+[data-room='wide'] .dojo-tutorial-card-term,
+[data-room='wide'] .dojo-tutorial-card-text,
+[data-room='wide'] .dojo-tutorial-card-note { grid-column: 2; }
+[data-room='wide'] .dojo-tutorial-card-title { font-size: var(--text-4); }
+[data-room='wide'] .dojo-tutorial-card-text { font-size: var(--text-2); }
+[data-room='wide'] .dojo-tutorial-card-ok { grid-column: 3; grid-row: 1 / span 4; align-self: end; margin-top: 0; }
+
 /* Phones in portrait: at the foot of the screen. */
 @media (max-width: 759px) {
   .dojo-tutorial {
