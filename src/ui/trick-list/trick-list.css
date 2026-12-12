@@ -295,3 +295,7 @@
 @media (prefers-reduced-motion: reduce) {
   .dojo-trick-list-card { animation: none; }
 }
+
+/* A trick or combo row the coach can call: the whole row is the button. */
+.dojo-trick-list-row.is-callable { cursor: pointer; }
+.dojo-trick-list-row.is-callable:hover { background-color: var(--color-ground); }

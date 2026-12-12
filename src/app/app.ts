@@ -94,7 +94,7 @@ export function createApp(root: HTMLElement): void {
   // The coach is made further down; the closure reaches it once it exists.
   // eslint-disable-next-line prefer-const
   let coach: ReturnType<typeof createCharacter>;
-  const trickList = createTrickList();
+  const trickList = createTrickList({ onCall: (ask) => caller.request(ask) });
   const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood), onOpenList: (part) => trickList.open(part) });
   // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
   // touches the music.
@@ -714,6 +714,8 @@ export function createApp(root: HTMLElement): void {
     getLevel: () => mixer.getLevel(),
     isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
     belt: beltFor(tutor.progress()),
+    // A tap on the coach: a random call for the mix between the decks.
+    onTap: () => caller.request(),
   });
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';

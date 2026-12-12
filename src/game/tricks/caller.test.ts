@@ -176,6 +176,52 @@ describe('trick caller', () => {
   });
 });
 
+describe('calls the DJ asks for', () => {
+  it('calls a picked trick at once, and its window waits for music', () => {
+    const r = rig();
+    r.state.A.playing = false;
+    r.run(0.5);
+    expect(r.caller.request({ id: 'kat' })).toBe(true);
+    expect(r.view()).toMatchObject({ status: 'open', call: { id: 'kat' }, barsLeft: WINDOW_BARS });
+    // Stopped music doesn't end it, nor count it down.
+    r.run(4 * BAR);
+    expect(r.view()).toMatchObject({ status: 'open', barsLeft: WINDOW_BARS });
+    r.state.A.playing = true;
+    r.run(2 * BAR + 0.1);
+    expect(r.view().barsLeft).toBe(WINDOW_BARS - 2);
+  });
+
+  it('gives a banded trick a band, and a combo its first part with the checklist', () => {
+    const r = rig();
+    r.run(1);
+    r.caller.request({ id: 'swop' });
+    expect(r.view().call?.band).toBeDefined();
+    r.caller.request({ combo: 'pull-up' });
+    const v = r.view();
+    expect(v.call?.combo).toBe('pull-up');
+    expect(v.combo?.steps.every((s) => !s.done)).toBe(true);
+  });
+
+  it('a tap on the coach calls something that fits the decks now', () => {
+    const r = rig();
+    r.run(1);
+    r.caller.request();
+    const v = r.view();
+    expect(v.status).toBe('open');
+    expect(candidates(
+      { t: 1, decks: { A: deck(), B: deck({ playing: false }) }, crossfader: -1, level: 0.3 },
+      { out: 'A', in: 'B', both: false }, new Set(),
+    ).map((c) => c.id)).toContain(v.call?.id);
+  });
+
+  it('stays quiet while a lesson runs', () => {
+    const r = rig();
+    r.caller.setPaused(true);
+    expect(r.caller.request({ id: 'raida' })).toBe(false);
+    expect(r.view().status).toBeNull();
+  });
+});
+
 describe('candidates', () => {
   const snap = (A: Partial<DeckSnap>, B: Partial<DeckSnap>): Snapshot =>
     ({ t: 0, decks: { A: deck(A), B: deck(B) }, crossfader: 0, level: 0.3 });

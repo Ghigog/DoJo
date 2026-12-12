@@ -1,4 +1,4 @@
-import { BAILS, COMBOS, GROUP_LABEL, GROUPS, MODS, needLabel, TRICKS, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
+import { BAILS, COMBOS, type ComboId, GROUP_LABEL, GROUPS, MODS, needLabel, TRICKS, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
 import { BAIL_HEAT, CALL_HEAT, CALL_MULT, HEAT_HOLD_BARS, MAX_HEAT, STAR_HEAT, STAR_MULT, TIERS } from '../../game/tricks/scoring';
 import { WINDOW_BARS } from '../../game/tricks/caller';
 import { createButton } from '../controls';
@@ -14,6 +14,14 @@ export const TABS: readonly { id: TrickListTab; label: string }[] = [
   { id: 'heat', label: 'Heat & boosts' },
   { id: 'nasties', label: 'Nasties' },
 ];
+
+/** What a row in the trick list asks the coach to call. */
+export type CallAsk = { id: TrickId } | { combo: ComboId };
+
+export interface TrickListOptions {
+  /** A trick or combo row was picked: the coach calls it, and the list closes. Rows are plain text without it. */
+  onCall?: (ask: CallAsk) => void;
+}
 
 export interface TrickList {
   el: HTMLElement;
@@ -90,6 +98,7 @@ function tricksPanel(): HTMLElement {
       for (const m of modsFor(id)) mods.append(el('span', 'dojo-trick-list-tag', MODS[m].name));
       body.append(mods);
       if (group === 'special') item.append(sparkles());
+      item.dataset.call = id;
       list.append(item);
     }
     section.append(list);
@@ -107,6 +116,7 @@ function combosPanel(): HTMLElement {
     const how = `In one line: ${c.needs.map(needLabel).join(' + ')}${c.note ? `. ${c.note}` : ''}`;
     const item = row(trickIcon(c.id), c.name, c.term, how, `+${fmt(c.points)}`, groupColor('special'));
     item.append(sparkles());
+    item.dataset.call = `combo:${c.id}`;
     list.append(item);
   }
   panel.append(list);
@@ -210,7 +220,7 @@ let listCount = 0;
  * and the nasties, each with Dylan's sticker. Opened from the score board (score → Tricks, heat →
  * Heat & boosts). Esc, Close or a click on the backdrop closes it.
  */
-export function createTrickList(): TrickList {
+export function createTrickList({ onCall }: TrickListOptions = {}): TrickList {
   const n = listCount++;
   const root = el('div', 'dojo-trick-list');
   root.hidden = true;
@@ -251,6 +261,37 @@ export function createTrickList(): TrickList {
     tabBar.append(button);
     body.append(panel);
     tabs.set(t.id, { button, panel });
+  }
+
+  // A trick or combo row is a button that has the coach call it.
+  if (onCall) {
+    for (const item of body.querySelectorAll<HTMLElement>('[data-call]')) {
+      const name = item.querySelector('.dojo-trick-list-name')?.textContent ?? '';
+      item.classList.add('is-callable');
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
+      item.setAttribute('aria-label', `Coach, call ${name}`);
+    }
+    const pickRow = (target: EventTarget | null) => {
+      const item = target instanceof Element ? target.closest<HTMLElement>('[data-call]') : null;
+      if (!item) return false;
+      const key = item.dataset.call!;
+      close();
+      onCall(key.startsWith('combo:') ? { combo: key.slice(6) as ComboId } : { id: key as TrickId });
+      return true;
+    };
+    body.addEventListener('click', (e) => pickRow(e.target));
+    body.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof HTMLElement && e.target.matches('[data-call]')) {
+        e.preventDefault();
+        pickRow(e.target);
+      }
+    });
+    const hint = 'Pick one and the coach calls it.';
+    for (const tab of ['tricks', 'combos'] as const) {
+      const intro = tabs.get(tab)!.panel.querySelector('.dojo-trick-list-intro');
+      if (intro) intro.textContent = `${intro.textContent} ${hint}`;
+    }
   }
 
   card.append(bar, tabBar, body);
