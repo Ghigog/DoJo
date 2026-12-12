@@ -205,7 +205,7 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
 }
 
 /** Plays one group of lessons from the picker to its end. Returns each lesson's stars and the coach's fixes. */
-async function playGroup(dojo: Dojo, group: string, lessons: number) {
+async function playGroup(dojo: Dojo, group: string, first: number, lessons: number) {
   const page = dojo.page;
   await page.locator('.dojo-tutorial-toggle').click();
   await page.locator(`.dojo-lesson-card[data-group="${group}"] .dojo-lesson-card-start`).click();
@@ -222,7 +222,7 @@ async function playGroup(dojo: Dojo, group: string, lessons: number) {
     // The group's own lessons only: once it ends, the bubble can show where the next group would start.
     if (v.group !== group) {
       if (seen.size) break;
-    } else if (v.title !== 'All done') seen.add(v.lesson); // once done, the index is past the group's end
+    } else if (v.title !== 'All done' && v.lesson >= first && v.lesson < first + lessons) seen.add(v.lesson);
     if (v.card) {
       const c = v.card;
       if (c.kind === 'result') results.push(`${c.title} ${c.term}`);
@@ -251,10 +251,10 @@ async function playGroup(dojo: Dojo, group: string, lessons: number) {
 }
 
 const GROUPS = [
-  { group: 'fade', name: 'Fade', lessons: 4 },
-  { group: 'eq', name: 'EQ', lessons: 3 },
-  { group: 'deck', name: 'Deck', lessons: 3 },
-  { group: 'special', name: 'Combos & specials', lessons: 9 },
+  { group: 'fade', name: 'Fade', first: 0, lessons: 4 },
+  { group: 'eq', name: 'EQ', first: 4, lessons: 3 },
+  { group: 'deck', name: 'Deck', first: 7, lessons: 3 },
+  { group: 'special', name: 'Combos & specials', first: 10, lessons: 9 },
 ] as const;
 
 for (const g of GROUPS) {
@@ -263,7 +263,7 @@ for (const g of GROUPS) {
     const dojo = await Dojo.open(page);
     await dojo.play('A');
     await page.waitForTimeout(6500);
-    const run = await playGroup(dojo, g.group, g.lessons);
+    const run = await playGroup(dojo, g.group, g.first, g.lessons);
     test.info().annotations.push({ type: 'results', description: run.results.join(' | ') });
     test.info().annotations.push({ type: 'fixes', description: run.fixes.join(' | ') || 'none' });
     const stars = run.final?.stars ?? [];
