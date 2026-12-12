@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTrickEngine } from '../tricks/engine';
+import { createTrickEngine, type TrickEvent } from '../tricks/engine';
 import type { DeckSnap, Snapshot } from '../tricks/signals';
 import { LESSONS, signedPhase, beatsToPhrase, TUTORIAL } from './lessons';
 import { createTutor, gateText, starsFor, STORAGE_KEY, type TutorView } from './tutor';
@@ -35,7 +35,11 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     storage,
     lessons: lessonKeys.map((k) => TUTORIAL.find((l) => l.key === k)!),
   });
-  const engine = createTrickEngine((e) => tutor.trick(e));
+  const events: TrickEvent[] = [];
+  const engine = createTrickEngine((e) => {
+    events.push(e);
+    tutor.trick(e);
+  });
   let t = 0;
   const state = {
     A: deck({ playing: true }),
@@ -72,7 +76,7 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     if (!match(view())) throw new Error(`Timed out at: ${view().text}`);
     return t - start;
   };
-  return { tutor, engine, state, run, view, views, until, now: () => t, storage, retries, ok, fresh };
+  return { tutor, engine, events, state, run, view, views, until, now: () => t, storage, retries, ok, fresh };
 }
 
 describe('tutor gate', () => {
@@ -215,6 +219,40 @@ describe('tutor lesson', () => {
     expect(r.view().tone).toBe('fix');
     expect(r.view().text).toMatch(/No Sync/);
     expect(r.view().card).toMatchObject({ nasty: 'minging', term: 'Sync pressed' });
+    expect(r.retries).toEqual(['A']);
+  });
+
+  it("doesn't fail another lesson when a Marsta! lands on its own in the headphones", () => {
+    const r = rig(['swop:low']);
+    r.state.B = deck({ playing: false, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
+    r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+    r.tutor.start();
+    r.run(1);
+    // Deck B started in line with A, matched by hand, held in the headphones: Marsta! banks on its own.
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position;
+    r.run(10);
+    expect(r.events.some((e) => e.type === 'trick' && e.entries.some((x) => x.key === 'marsta'))).toBe(true);
+    expect(r.views.some((v) => v.tone === 'fix')).toBe(false);
+    expect(r.retries).toEqual([]);
+    r.until((v) => /Bring deck B in/.test(v.text), 20);
+  });
+
+  it('starts the by-ear lesson again on a nudge from the align step on, as it counts as a Sync', () => {
+    const r = rig(['marsta']);
+    r.tutor.start();
+    r.state.B.volume = 0;
+    r.state.B.tempo = 3; // the app detunes deck B
+    r.until((v) => v.step > 1);
+    // A nudge while matching the speeds is let through: the slider still has to move.
+    r.tutor.note({ t: r.now(), deck: 'B', type: 'nudge' });
+    expect(r.view().tone).not.toBe('fix');
+    r.state.B.playing = true;
+    r.state.B.position = r.state.A.position + 0.2;
+    r.state.B.tempo = 0;
+    r.until((v) => /record/.test(v.text), 20);
+    r.tutor.note({ t: r.now(), deck: 'B', type: 'nudge' });
+    expect(r.view().card).toMatchObject({ nasty: 'minging', term: 'Nudged' });
     expect(r.retries).toEqual(['A']);
   });
 

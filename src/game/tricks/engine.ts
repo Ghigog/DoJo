@@ -5,12 +5,15 @@ import {
   audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
-import { phaseWords, speedWords, unnudged } from './match-words';
+import { phaseWords, recordWords, speedWords, unnudged } from './match-words';
 import { AUDIBLE_GAIN, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
-  /** A line opened: `out` is playing out, `in` coming in. It banks once `out` has been quiet a bar. */
-  | { type: 'open'; out?: DeckId; in?: DeckId }
+  /**
+   * A line opened: `out` is playing out, `in` coming in. It banks once `out` has been quiet a bar. `solo`: a
+   * Marsta! landing on its own (no transition), banked at once.
+   */
+  | { type: 'open'; out?: DeckId; in?: DeckId; solo?: true }
   /**
    * Tricks landed (with any combos they complete). `upgrade`: a trick already in the line earned another star;
    * `replaced`: line keys the new entries took the place of (a ★★★ Drop! that became a Dabbul Drop!).
@@ -116,9 +119,12 @@ function barWords(d: DeckSnap, o: DeckSnap): string | undefined {
   const k = Math.abs(n);
   return `Bars ${k} beat${k === 1 ? '' : 's'} apart: ★★★ needs them in line.`;
 }
-/** The Marsta! bar's live line while the hold builds: the kicks' gap in ms (or "Locked.") and, if apart, the bars. */
+/**
+ * The Marsta! bar's live line while the hold builds: the kicks' gap in ms (or "Locked.") and, if apart, the bars.
+ * The fix is on the record: a nudge would make it a sync.
+ */
 function holdWords(d: DeckSnap, o: DeckSnap, id: DeckId, beat: number): string {
-  return [phaseWords(o, d, id, beat) ?? 'Locked.', barWords(d, o)].filter(Boolean).join(' ');
+  return [recordWords(o, d, id, beat) ?? 'Locked.', barWords(d, o)].filter(Boolean).join(' ');
 }
 /** Timed tricks' star ladder: ★ on a beat, ★★ on a bar's first beat, ★★★ on a new 8-bar section. */
 const ladder = (beats: number | null): Stars =>
@@ -156,7 +162,7 @@ interface DeckTrack {
   settleUntil: number;
   /** Marsta!: since when this deck has played matched and on the other's beat, by hand (no Sync), fader up or not. */
   byEarSince: number | null;
-  /** Tempo range while matched by ear (a nudge moves it), for Marsta! ★★★. */
+  /** Tempo range while matched by ear (the slider held still), for Marsta! ★★★. */
   byEarTempo: { min: number; max: number } | null;
 }
 
@@ -235,6 +241,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let freeProgressKey = '[]';
   /** Marsta! stars already banked for the decks' current match (0: none); cleared once they come apart. */
   let marstaBanked = 0;
+  /** Last time either deck was nudged (, or .): a nudge counts as a sync for Marsta! (Dylan), so no Marsta! since. */
+  let lastNudge = -Infinity;
 
   const beatOf = (s: Snapshot, id: DeckId) => beatSeconds(s.decks[id]) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
 
@@ -304,9 +312,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   }
 
   /**
-   * Marsta!: the deck was matched by hand, speed and beats, and held there for a bar: no Sync on either deck since
-   * it loaded or since its tempo was last moved off the match. Judged while both play, the new deck's fader up or
-   * down (lining it up in the headphones counts).
+   * Marsta!: the deck was matched by hand, speed and beats, and held there for a bar: no Sync and no nudge on either
+   * deck since it loaded or since its tempo was last moved off the match (a nudge lines the kicks up for you, so it
+   * counts as synced; the kicks go in line on the record or by starting on the beat). Judged while both play, the
+   * new deck's fader up or down (lining it up in the headphones counts).
    */
   const MARSTA_BEATS = 4;
   function trackByEar(s: Snapshot) {
@@ -314,13 +323,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const tr = decks[id];
       const d = s.decks[id];
       const o = s.decks[other(id)];
-      const since = Math.max(tr.lastLoad, tr.lastOffMatch);
       const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
       const gap = phaseGap(d, o);
-      const ok = d.playing && o.playing && since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since &&
-        matched(unnudged(d), unnudged(o)) && settled && gap !== null && gap <= ON_BEAT;
-      // The speeds are judged on the sliders, not a held nudge: nudging the kicks into line keeps the hold going
-      // (Nico wants the bar and the ms readout together); a nudge still spoils ★★★'s "no nudge" (byEarTempo).
+      const ok = d.playing && o.playing && byHand(id) && matched(unnudged(d), unnudged(o)) && settled &&
+        gap !== null && gap <= ON_BEAT;
       tr.byEarSince = ok ? (tr.byEarSince ?? s.t) : null;
       tr.byEarTempo = ok
         ? { min: Math.min(tr.byEarTempo?.min ?? d.tempo, d.tempo), max: Math.max(tr.byEarTempo?.max ?? d.tempo, d.tempo) }
@@ -337,7 +343,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
 
   /**
    * Marsta! lands on its own once the match has held its bar, with no line open (in the headphones, or both decks
-   * up): it's about getting the match right, not the transition. Stars still to come (★★★: 4 bars, no nudge) land
+   * up): it's about getting the match right, not the transition. Stars still to come (★★★: 4 bars, slider still) land
    * as an upgrade worth the difference.
    */
   function soloMarsta(s: Snapshot) {
@@ -350,7 +356,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const before = marstaBanked;
     const out = other(id);
     line = newLine(s, out, id);
-    onEvent({ type: 'open', out, in: id });
+    onEvent({ type: 'open', out, in: id, solo: true });
     const called = call !== null && call.id === 'marsta';
     if (called) call = null;
     const [entry] = addTrick([], 'marsta', undefined, modsFor(s, 'marsta', out), new Set(), called, stars);
@@ -362,7 +368,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     land(s);
     freeProgressKey = '';
   }
-  /** Marsta! stars now: ★★ speeds within 0.25% and kicks within 1/16; ★★★ within 0.1%, held 4 bars, no nudge. */
+  /** Marsta! stars now: ★★ speeds within 0.25% and kicks within 1/16; ★★★ within 0.1%, held 4 bars, slider still. */
   function marstaStars(s: Snapshot, id: DeckId): Stars {
     const d = s.decks[id];
     const o = s.decks[other(id)];
@@ -389,12 +395,14 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const gap = tempoGap(unnudged(o), unnudged(d));
     if (gap === null || gap > MARSTA_NEAR) return null;
     const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
-    // Down to LOCK_MS (10 ms), so the guide stays through the last nudges; under that, say it's locked,
-    // and if a Sync since the match means it can't score, say that too (the bar would never fill).
-    const since = Math.max(tr.lastLoad, tr.lastOffMatch);
-    const synced = !(since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since);
+    // Down to LOCK_MS (10 ms), so the guide stays through the last touches; under that, say it's locked, and if a
+    // Sync or a nudge since the match means it can't score, say it's synced (the bar would never fill). Still in
+    // the running, the fix is on the record; once synced anyway, the nudge keys.
+    const hand = byHand(id);
+    const beat = beatSeconds(unnudged(o)) ?? beatOf(s, id);
+    const locked = hand ? 'Locked.' : lastNudge > Math.max(decks.A.lastSync, decks.B.lastSync) ? 'Synced! Nudged: no Marsta.' : 'Synced! No Marsta.';
     const hint = speedWords(o, d, id) ??
-      (settled ? phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id)) ?? (synced ? 'Locked. Synced: no Marsta!' : 'Locked.') : null);
+      (settled ? (hand ? recordWords : phaseWords)(o, d, id, beat) ?? locked : null);
     if (!hint) return null;
     return { key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint };
   }
@@ -409,6 +417,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   const tip = (id: TrickId, hint: string, band?: Band): Progress =>
     ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
 
+  /** No Sync and no nudge on either deck since this deck's match began: it can still score Marsta!. */
+  function byHand(id: DeckId): boolean {
+    const tr = decks[id];
+    const since = Math.max(tr.lastLoad, tr.lastOffMatch);
+    return since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since && lastNudge < since;
+  }
   function byEar(s: Snapshot, id: DeckId): boolean {
     const since = decks[id].byEarSince;
     return since !== null && s.t - since >= MARSTA_BEATS * beatOf(s, id);
@@ -846,8 +860,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
 
     // Minging!: both heard while the tempos differ by over 1% for two beats, or the kicks sit over a quarter beat
     // apart for a bar (a flam under that only gets the guide's warning). The beats are only compared once both
-    // decks' playhead clocks have settled.
-    const tg = tempoGap(out, inc);
+    // decks' playhead clocks have settled. Speeds are the sliders' (a held nudge bends one by 3% on purpose, to
+    // line the kicks up: that's not a trainwreck; if it pulls the kicks apart, the beat check still catches it).
+    const tg = tempoGap(unnudged(out), unnudged(inc));
     const settled = s.t >= decks[L.out].settleUntil && s.t >= decks[L.in].settleUntil;
     const pg = settled ? phaseGap(out, inc) : null;
     const speedOff = tg !== null && tg > 0.01;
@@ -953,6 +968,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       } else tr.audibleSince = null;
     }
     trackBands(s, prev);
+    if (s.decks.A.nudge || s.decks.B.nudge) lastNudge = s.t;
     trackByEar(s);
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];
@@ -1031,6 +1047,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       case 'tempo':
         tr.tempoMoved = true;
         break;
+      case 'nudge':
+        lastNudge = e.t;
+        break;
       case 'play': {
         // Drop!: started from its cue with its fader open, on a beat of the deck that is playing.
         if (!s) break;
@@ -1090,8 +1109,9 @@ export type TrickEngine = ReturnType<typeof createTrickEngine>;
  * deck is ahead, and whether a small speed gap is pulling them apart, as after matching by ear).
  */
 export function mingingDetail(s: Snapshot, out: DeckId, inc: DeckId, phase: number | null): string {
-  const o = s.decks[out];
-  const i = s.decks[inc];
+  // The sliders' speeds, without a held nudge, as Minging! judges them.
+  const o = unnudged(s.decks[out]);
+  const i = unnudged(s.decks[inc]);
   const tg = tempoGap(o, i) ?? 0;
   const pi = playingBpm(i) ?? 0;
   const po = playingBpm(o) ?? 0;

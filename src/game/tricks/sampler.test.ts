@@ -79,6 +79,7 @@ describe('trick sampler', () => {
       { t: 9, deck: 'B', type: 'play' },
       { t: 9, deck: 'B', type: 'scratch', delta: -0.4 },
       { t: 9, deck: 'B', type: 'scratch-end' },
+      { t: 9, deck: 'B', type: 'nudge' },
     ]);
     expect(sampled.getNudge()).toBe(-3);
     expect(sampled.state).toBe('playing');

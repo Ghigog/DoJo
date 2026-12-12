@@ -47,3 +47,15 @@ export function phaseWords(o: DeckSnap, i: DeckSnap, inId: DeckId, beat: number)
   if (ms <= LOCK_MS) return null;
   return p > 0 ? `Deck ${inId} ${ms} ms ahead: hold ,` : `Deck ${inId} ${ms} ms behind: hold .`;
 }
+
+/**
+ * Like `phaseWords`, but the fix is on the record, not a nudge key: a nudge counts as a sync, so Marsta! (and its
+ * lessons) line the kicks up by hand. "Deck B 45 ms ahead: hold its record back.", or null within `LOCK_MS`.
+ */
+export function recordWords(o: DeckSnap, i: DeckSnap, inId: DeckId, beat: number): string | null {
+  const p = signedPhase(o, i);
+  if (p === null) return null;
+  const ms = Math.round(Math.abs(p) * beat * 1000);
+  if (ms <= LOCK_MS) return null;
+  return p > 0 ? `Deck ${inId} ${ms} ms ahead: hold its record back.` : `Deck ${inId} ${ms} ms behind: push its record on.`;
+}
