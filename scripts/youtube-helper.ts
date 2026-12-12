@@ -150,6 +150,74 @@ export function mixFromWatchPage(html: string): HelperListing | null {
   return { title: runsText(playlist.title) ?? text(playlist.title) ?? 'YouTube Mix', entries };
 }
 
+/** A plain playlist's first page, as its /playlist page lists it; `more` when YouTube has another page. */
+export interface PagePlaylist extends HelperListing {
+  more: boolean;
+}
+
+type Json = Record<string, unknown>;
+/** The value at a dotted path (numbers index arrays), or undefined. */
+const at = (v: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Json)[k] : undefined), v);
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
+/**
+ * A plain playlist read from its /playlist page (`ytInitialData`): the first 100 tracks, what
+ * yt-dlp reads too, but one plain request with no yt-dlp start-up. Items are `lockupViewModel`
+ * (2026) or the older `playlistVideoRenderer`. Null when the page has no list.
+ */
+export function playlistFromPage(html: string): PagePlaylist | null {
+  const data = scriptJson(html, 'ytInitialData');
+  const list =
+    at(data, 'contents.twoColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.itemSectionRenderer.contents') ??
+    null;
+  if (!Array.isArray(list)) return null;
+  // The older layout wraps the items in one playlistVideoListRenderer.
+  const items = (list.length === 1 && Array.isArray(at(list[0], 'playlistVideoListRenderer.contents'))
+    ? (at(list[0], 'playlistVideoListRenderer.contents') as unknown[])
+    : list) as Json[];
+  const entries: HelperEntry[] = [];
+  let more = false;
+  for (const item of items) {
+    if (item?.continuationItemViewModel || item?.continuationItemRenderer) {
+      more = true;
+      continue;
+    }
+    const lockup = item?.lockupViewModel;
+    const old = item?.playlistVideoRenderer as Json | undefined;
+    let entry: HelperEntry | null = null;
+    if (lockup) {
+      const type = at(lockup, 'contentType');
+      if (type !== undefined && type !== 'LOCKUP_CONTENT_TYPE_VIDEO') continue;
+      const meta = at(lockup, 'metadata.lockupMetadataViewModel');
+      entry = entryFromInfo({
+        id: at(lockup, 'contentId'),
+        title: str(at(meta, 'title.content')),
+        duration: clockSeconds(
+          str(at(lockup, 'contentImage.thumbnailViewModel.overlays.0.thumbnailBottomOverlayViewModel.badges.0.thumbnailBadgeViewModel.text')),
+        ),
+        channel: str(at(meta, 'metadata.contentMetadataViewModel.metadataRows.0.metadataParts.0.text.content')),
+      });
+    } else if (old) {
+      if (old.isPlayable === false) continue;
+      entry = entryFromInfo({
+        id: old.videoId,
+        title: runsText(old.title),
+        duration: Number(old.lengthSeconds) || clockSeconds(runsText(old.lengthText)),
+        channel: runsText(old.shortBylineText),
+      });
+    }
+    if (entry) entries.push(entry);
+  }
+  if (!entries.length) return null;
+  const title =
+    str(at(data, 'metadata.playlistMetadataRenderer.title')) ??
+    runsText(at(data, 'header.pageHeaderRenderer.pageTitle')) ??
+    str(at(data, 'header.pageHeaderRenderer.pageTitle')) ??
+    'YouTube';
+  return { title, entries, more };
+}
+
 /** One playable entry of a listing, or null (private, deleted, live). */
 export function entryFromInfo(e: RawEntry): HelperEntry | null {
   if (typeof e.id !== 'string' || !VIDEO_ID.test(e.id)) return null;
@@ -402,7 +470,7 @@ export function createYouTubeHelper({
         add(entry, 'oEmbed');
         changed();
       });
-      void watchPage(id).then((mix) => {
+      void readPage(id, mixFromWatchPage).then((mix) => {
         if (!mix || job.done) return;
         job.title ??= mix.title;
         fromPage = mix.entries.length;
@@ -411,6 +479,19 @@ export function createYouTubeHelper({
         // The page holds the whole Mix (yt-dlp reads the same page), so the listing is done:
         // the crate is ready and its BPM reads start now, not when yt-dlp gets there.
         finish('watch page done');
+        ytDlp.abort();
+      });
+    } else {
+      // A plain playlist: its page has the first 100 tracks. With no more pages that's the whole
+      // listing; with more, yt-dlp goes on and brings the rest (the first 100 again are skipped).
+      void readPage(id, playlistFromPage).then((page) => {
+        if (!page || job.done) return;
+        job.title ??= page.title;
+        fromPage = page.entries.length;
+        for (const entry of page.entries) add(entry, 'playlist page');
+        changed();
+        if (page.more) return;
+        finish('playlist page done');
         ytDlp.abort();
       });
     }
@@ -449,15 +530,15 @@ export function createYouTubeHelper({
     return job;
   }
 
-  /** A Mix read straight from its watch page, or null (any failure: yt-dlp still lists it). */
-  async function watchPage(playlistId: string): Promise<HelperListing | null> {
+  /** A watch or playlist page, parsed, or null (any failure: yt-dlp still lists it). */
+  async function readPage<T>(playlistId: string, parse: (html: string) => T | null): Promise<T | null> {
     try {
       const res = await doFetch(playlistUrl(playlistId), {
         headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': BROWSER_UA },
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return null;
-      return mixFromWatchPage(await res.text());
+      return parse(await res.text());
     } catch {
       return null;
     }

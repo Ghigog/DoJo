@@ -14,8 +14,12 @@ import {
   listingFromInfo,
   mixFromWatchPage,
   mixSeed,
+  playlistFromPage,
   scriptJson,
 } from './youtube-helper';
+
+/** No YouTube from the tests: every page read fails, so yt-dlp (the stand-in) lists. */
+const offline = async () => new Response('', { status: 404 });
 
 /** A watch page as YouTube serves it: the Mix in ytInitialData's side panel. */
 function watchPageHtml(ids: string[]): string {
@@ -43,6 +47,59 @@ function watchPageHtml(ids: string[]): string {
     },
   };
   return `<html><script>var ytcfg = {"a": "}"};</script><script>var ytInitialData = ${JSON.stringify(data)};</script></html>`;
+}
+
+/** A /playlist page as YouTube serves it (2026): lockupViewModel items, a continuation when there's more. */
+function playlistPageHtml(ids: string[], more = false): string {
+  const lockup = (id: string, i: number) => ({
+    lockupViewModel: {
+      contentId: id,
+      contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+      contentImage: {
+        thumbnailViewModel: {
+          overlays: [{ thumbnailBottomOverlayViewModel: { badges: [{ thumbnailBadgeViewModel: { text: '3:55' } }] } }],
+        },
+      },
+      metadata: {
+        lockupMetadataViewModel: {
+          title: { content: i ? `Track ${i}` : 'Limb By Limb' },
+          metadata: {
+            contentMetadataViewModel: {
+              metadataRows: [{ metadataParts: [{ text: { content: 'Cutty Ranks - Topic' } }] }, { metadataParts: [{ text: { content: '15M' } }] }],
+            },
+          },
+        },
+      },
+    },
+  });
+  const data = {
+    contents: {
+      twoColumnBrowseResultsRenderer: {
+        tabs: [
+          {
+            tabRenderer: {
+              content: {
+                sectionListRenderer: {
+                  contents: [
+                    {
+                      itemSectionRenderer: {
+                        contents: [
+                          ...ids.map(lockup),
+                          ...(more ? [{ continuationItemViewModel: { continuationCommand: { token: 'x' } } }] : []),
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+    },
+    metadata: { playlistMetadataRenderer: { title: 'Jamaica Reggaeton' } },
+  };
+  return `<html><script>var ytInitialData = ${JSON.stringify(data)};</script></html>`;
 }
 
 /** A stand-in yt-dlp: answers --version, -J and downloads, and counts downloads. */
@@ -138,7 +195,7 @@ describe('pure helpers', () => {
 describe('createYouTubeHelper with a stand-in yt-dlp', () => {
   const dir = mkdtempSync(join(tmpdir(), 'dojo-yt-'));
   const cacheDir = join(dir, 'cache');
-  const helper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir });
+  const helper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir, fetch: offline });
 
   it('reports the version', async () => {
     expect(await helper.version()).toBe('2026.12.06');
@@ -240,6 +297,53 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     expect(job.error).toBeNull();
   });
 
+  it('reads a playlist from its /playlist page, and knows when YouTube has more', () => {
+    const page = playlistFromPage(playlistPageHtml(['aaaaaaaaaaa', 'bbbbbbbbbbb']));
+    expect(page).toEqual({
+      title: 'Jamaica Reggaeton',
+      more: false,
+      entries: [
+        { id: 'aaaaaaaaaaa', title: 'Limb By Limb', duration: 235, channel: 'Cutty Ranks - Topic' },
+        { id: 'bbbbbbbbbbb', title: 'Track 1', duration: 235, channel: 'Cutty Ranks - Topic' },
+      ],
+    });
+    expect(playlistFromPage(playlistPageHtml(['aaaaaaaaaaa'], true))?.more).toBe(true);
+    expect(playlistFromPage('<html>no data</html>')).toBeNull();
+  });
+
+  it('lists a playlist from its page and is done then, without waiting for yt-dlp', async () => {
+    const fetch = vi.fn(async () => new Response(playlistPageHtml(['aaaaaaaaaaa', 'bbbbbbbbbbb'])));
+    const pageHelper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir, fetch });
+    const job = pageHelper.listStream('PLpagedonealready');
+    await new Promise<void>((done) => {
+      const stop = job.watch(() => {
+        if (job.done) {
+          stop();
+          done();
+        }
+      });
+    });
+    expect(String((fetch.mock.calls[0] as unknown[])[0])).toBe('https://www.youtube.com/playlist?list=PLpagedonealready');
+    expect(job.title).toBe('Jamaica Reggaeton');
+    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+  });
+
+  it('lets yt-dlp bring the rest when the page says there is more, without repeats', async () => {
+    const fetch = vi.fn(async () => new Response(playlistPageHtml(['aaaaaaaaaaa'], true)));
+    const pageHelper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir, fetch });
+    const job = pageHelper.listStream('PLpagehasmoreone');
+    await new Promise<void>((done) => {
+      const stop = job.watch(() => {
+        if (job.done) {
+          stop();
+          done();
+        }
+      });
+    });
+    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'ccccccccccc']);
+    expect(job.error).toBeNull();
+  });
+
   it("reads a YouTube Mix from its seed video's page, capped at its first 25 tracks", async () => {
     await helper.list('playlist', 'RD14e_Z0v-n_8');
     const args = readFileSync(join(dir, 'args.log'), 'utf8').trim().split('\n').pop()!;
@@ -267,7 +371,7 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
   });
 
   it('says yt-dlp is missing', async () => {
-    const missing = createYouTubeHelper({ bin: join(dir, 'nope'), cacheDir });
+    const missing = createYouTubeHelper({ bin: join(dir, 'nope'), cacheDir, fetch: offline });
     await expect(missing.version()).rejects.toMatchObject({ status: 503 });
   });
 
@@ -276,7 +380,7 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
       .fn<() => Promise<string>>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue(fakeYtDlp(dir));
-    const lazy = createYouTubeHelper({ bin: find, cacheDir });
+    const lazy = createYouTubeHelper({ bin: find, cacheDir, fetch: offline });
     await expect(lazy.version()).rejects.toMatchObject({ status: 503, message: expect.stringContaining('offline') });
     expect(await lazy.version()).toBe('2026.12.06');
     expect(await lazy.version()).toBe('2026.12.06');
@@ -309,7 +413,7 @@ describe("YouTube's bot check", () => {
   it('says to use browser cookies, then pauses downloads instead of asking YouTube again', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dojo-yt-bot-'));
     let t = 1000;
-    const helper = createYouTubeHelper({ bin: botCheckedYtDlp(dir), cacheDir: join(dir, 'cache'), now: () => t });
+    const helper = createYouTubeHelper({ bin: botCheckedYtDlp(dir), cacheDir: join(dir, 'cache'), now: () => t, fetch: offline });
     await expect(helper.audio('ccccccccccc')).rejects.toMatchObject({
       status: 429,
       message: expect.stringContaining('DOJO_YOUTUBE_COOKIES=chrome'),
@@ -323,7 +427,7 @@ describe("YouTube's bot check", () => {
 
   it("passes the chosen browser's cookies to every yt-dlp run", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dojo-yt-bot-'));
-    const helper = createYouTubeHelper({ bin: botCheckedYtDlp(dir), cacheDir: join(dir, 'cache'), cookiesFrom: 'firefox' });
+    const helper = createYouTubeHelper({ bin: botCheckedYtDlp(dir), cacheDir: join(dir, 'cache'), cookiesFrom: 'firefox', fetch: offline });
     await expect(helper.list('playlist', 'PLwarm')).rejects.toMatchObject({
       status: 429,
       message: expect.stringContaining('cookies from firefox'),
