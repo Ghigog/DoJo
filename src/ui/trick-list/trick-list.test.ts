@@ -58,7 +58,7 @@ describe('createTrickList', () => {
     expect(needLabel('combo:trippul')).toBe('Trippul Swop!');
     const list = mount();
     const weeva = [...panel(list, 'combos').querySelectorAll('.dojo-trick-list-how')].map((p) => p.textContent);
-    expect(weeva).toContain('In one line: Blenda! + Trippul Swop!');
+    expect(weeva).toContain('In one line: Wosha! Highs + Wosha! Mids + Wosha! Lows');
   });
 
   it('switches tabs by click and arrow keys, and closes on Esc back to the opener', () => {

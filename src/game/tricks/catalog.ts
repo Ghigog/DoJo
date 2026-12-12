@@ -122,14 +122,14 @@ export interface ComboDef {
   note?: string;
 }
 
-/** Checked in order, so a combo can need an earlier one (Weeva! needs Trippul Swop!). */
+/** Checked in order, so a combo can need an earlier one (listed before it). */
 export const COMBOS: readonly ComboDef[] = [
   { id: 'kickflip', name: 'Kickflip!', term: 'Fade with a swap', points: 400, needs: ['raida', 'swop:*'] },
   { id: 'trippul', name: 'Trippul Swop!', term: 'Three-band swap', points: 750, needs: ['swop:low', 'swop:high', 'swop:mid'], note: 'Each swap 4+ beats apart, Mids last.' },
   { id: 'pull-up', name: 'Pull Up!', term: 'Rewind and drop', points: 500, needs: ['backwud', 'drop'] },
   { id: 'tea', name: 'Tea!', term: 'Bass tease', points: 400, needs: ['chop:low', 'swop:low'] },
   { id: 'old-skool', name: 'Proper Old Skool!', term: 'Blend by ear', points: 500, needs: ['marsta', 'blenda'] },
-  { id: 'weeva', name: 'Weeva!', term: 'Long techno blend', points: 600, needs: ['blenda', 'combo:trippul'] },
+  { id: 'weeva', name: 'Weeva!', term: 'Three-band wash', points: 600, needs: ['wosha:high', 'wosha:mid', 'wosha:low'] },
   { id: 'trabbul', name: 'Dabbul Trabbul!', term: 'Double drop with a bass swap', points: 600, needs: ['dabbul', 'swop:low'] },
   { id: 'kat-froat', name: 'Kat Froat!', term: 'Scratch-in cut', points: 500, needs: ['scratcha', 'kat'] },
 ];
@@ -157,7 +157,7 @@ export function needLabel(key: string): string {
   return band ? `${TRICKS[id].name} ${BAND_LABEL[band]}` : TRICKS[id].name;
 }
 
-/** A combo's parts as line keys, with any combo it needs opened up into its own parts (Weeva! → Blenda! + 3 Swop!s). */
+/** A combo's parts as line keys, with any combo it needs opened up into its own parts (a combo made of combos). */
 export function comboParts(id: ComboId): string[] {
   const c = COMBOS.find((x) => x.id === id)!;
   return c.needs.flatMap((n) => (n.startsWith('combo:') ? comboParts(n.slice(6) as ComboId) : [n]));

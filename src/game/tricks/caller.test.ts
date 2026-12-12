@@ -107,12 +107,8 @@ describe('trick caller', () => {
     const trick = r.events.find((e) => e.type === 'trick' && e.entries[0].key === 'marsta');
     const marsta = trick?.type === 'trick' ? trick.entries[0] : null;
     expect(marsta).toMatchObject({ key: 'marsta', called: true, points: 600 * CALL_MULT * STAR_MULT[marsta!.stars!] });
-    // Blenda! is in the line too, so the coach goes straight on to finish Weeva! with a swap.
-    expect(r.view()).toMatchObject({ status: 'open', call: { id: 'swop', combo: 'weeva' } });
-    expect(r.view().combo!.steps).toEqual([
-      { label: 'Blenda!', done: true }, { label: 'Swop! Lows', done: false },
-      { label: 'Swop! Highs', done: false }, { label: 'Swop! Mids', done: false },
-    ]);
+    // Blenda! is in the line too, which makes Proper Old Skool!: no combo is left part-done to call next.
+    expect(r.view()).toMatchObject({ status: 'landed', call: { id: 'marsta' } });
   });
 
   it('after a Drop!, calls the Backwud! that finishes Pull Up!, with its checklist, and drops it when the line ends', () => {

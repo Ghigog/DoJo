@@ -163,9 +163,14 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       await dojo.untilBeat(out, 1, { leadMs: lag, minBeats: 1 });
       return dojo.press('Alt+ArrowDown');
     }
-    case 'do-wosha:high': {
+    case 'do-wosha:high':
+    case 'do-wosha:mid':
+    case 'do-wosha:low': {
+      const band = id.slice('do-wosha:'.length) as 'high' | 'mid' | 'low';
       const secs = await page.evaluate((d) => beatSecs(d), out);
-      return dojo.dragKnob(`${out}:high`, -1 - s.decks[out].eq.high, { ms: 9 * secs * 1000 * 1.1, steps: 80 });
+      await dojo.dragKnob(`${out}:${band}`, -1 - s.decks[out].eq[band], { ms: 9 * secs * 1000 * 1.1, steps: 80 });
+      if (band === 'low') await snapEq(dojo, inc, 'low', 'up');
+      return;
     }
     case 'do-chop:low':
       return chopOnBeats(dojo, out, 'low', 5);

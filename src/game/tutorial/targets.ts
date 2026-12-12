@@ -59,6 +59,8 @@ const STEPS: Record<string, Spec> = {
   'in-low-down': [IN('low')],
   'do-swop:mid': [OUT('mid'), IN('mid')],
   'do-swop:high': [OUT('high'), IN('high')],
+  'do-wosha:mid': [OUT('mid')],
+  'do-wosha:low': [OUT('low'), IN('low')],
   'do-raida-fader': [OUT('fader')],
   'do-kat-fader': [OUT('fader')],
   // The lesson's trick itself.

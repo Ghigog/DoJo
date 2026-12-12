@@ -138,6 +138,8 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;
       case 'do-kat': waitBeat(); st.crossfader = 1; break;
       case 'do-wosha:high': run(9, (p) => (o.eq.high = -p)); break;
+      case 'do-wosha:mid': run(9, (p) => (o.eq.mid = -p)); break;
+      case 'do-wosha:low': run(9, (p) => { o.eq.low = -p; i.eq.low = Math.min(0, -1 + 2 * p); }); break;
       case 'do-marsta': i.volume = 1; break;
       case 'do-backwud':
         for (let k = 0; k < 4; k++) {

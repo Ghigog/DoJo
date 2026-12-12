@@ -17,11 +17,13 @@ describe('scoring', () => {
     expect(added.map((e) => e.name)).toEqual(['Swop!', 'Kickflip!']);
   });
 
-  it('chains combos: Weeva! needs Trippul Swop!', () => {
+  it('Weeva! is a Wosha! on all three bands, not the swaps', () => {
     const line: LineEntry[] = [];
-    for (const band of ['low', 'mid', 'high'] as const) line.push(...addTrick(line, 'swop', band, []));
-    const added = addTrick(line, 'blenda', undefined, []);
-    expect(added.map((e) => e.key)).toEqual(['blenda', 'combo:weeva']);
+    for (const band of ['high', 'mid'] as const) line.push(...addTrick(line, 'wosha', band, []));
+    expect(addTrick(line, 'wosha', 'low', []).map((e) => e.key)).toEqual(['wosha:low', 'combo:weeva']);
+    const swaps: LineEntry[] = [];
+    for (const band of ['low', 'mid', 'high'] as const) swaps.push(...addTrick(swaps, 'swop', band, []));
+    expect(addTrick(swaps, 'blenda', undefined, []).map((e) => e.key)).toEqual(['blenda']);
   });
 
   it('skips a combo the engine blocked, and anything that needs it', () => {

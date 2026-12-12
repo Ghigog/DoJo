@@ -9,6 +9,7 @@ import {
   beatsToPhrase, lessonGroup, lessonTitle, TUTORIAL, type Ctx, type Lesson, type Measure, type Step, type StepAct, type Wash,
 } from './lessons';
 
+const freshWashes = () => Object.fromEntries(BANDS.map((b) => [b, []])) as unknown as Record<Band, { t: number; v: number }[]>;
 const freshSwaps = () => Object.fromEntries(BANDS.map((b) => [b, { lastUp: null, lastDown: null, down: null, up: null }])) as
   Record<Band, { lastUp: number | null; lastDown: number | null; down: [number, number] | null; up: [number, number] | null }>;
 
@@ -180,7 +181,7 @@ export function createTutor({
   let swapRead: Record<Band, { lastUp: number | null; lastDown: number | null; down: [number, number] | null; up: [number, number] | null }> =
     freshSwaps();
   /** The outgoing band since it was last up (its first sample), and whether it has reached the bottom. */
-  let washSamples: { t: number; v: number }[] = [];
+  let washSamples = freshWashes();
   /** Last time the crossfader sat at the outgoing deck's end, while it's on its way over. */
   let xfFrom: number | null = null;
   /** Beats off the outgoing deck's beat when the incoming deck got louder in that move (negative: early). */
@@ -223,7 +224,7 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(), scratched, swaps: swaps(),
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s, lesson()?.band), washes: Object.fromEntries(BANDS.map((b) => [b, washRead(s, b)])), first: firstTime(), scratched, swaps: swaps(),
     };
   }
 
@@ -243,15 +244,16 @@ export function createTutor({
     return !!l && tries <= 1 && !results[l.key] && !skippedKeys.has(l.key);
   }
 
-  function washRead(s: Snapshot): Wash | null {
-    if (washSamples.length < 2) return null;
+  function washRead(s: Snapshot, band: Band | undefined): Wash | null {
+    const samples = band ? washSamples[band] : [];
+    if (samples.length < 2) return null;
     const beat = beatNow(s);
-    const span = washSpan(washSamples, beat);
-    const now = washSamples[washSamples.length - 1];
-    const from = span?.from ?? (now.v < WASH_UP ? washStart(washSamples) : null);
+    const span = washSpan(samples, beat);
+    const now = samples[samples.length - 1];
+    const from = span?.from ?? (now.v < WASH_UP ? washStart(samples) : null);
     if (from === null) return null;
     const to = span?.to ?? s.t;
-    const turn = washSamples.filter((x) => x.t >= from && x.t <= to);
+    const turn = samples.filter((x) => x.t >= from && x.t <= to);
     // One sample of slack, as the engine allows.
     return { beats: (to - from + 1 / 30) / beat, drop: biggestDrop(turn, beat), down: !!span };
   }
@@ -295,7 +297,7 @@ export function createTutor({
     lineStart = null;
     outGoneAt = null;
     swapRead = freshSwaps();
-    washSamples = [];
+    washSamples = freshWashes();
     xfFrom = null;
     xfSwapBeats = null;
     cut = null;
@@ -530,11 +532,11 @@ export function createTutor({
       if (ov >= -0.1) r.lastUp = s.t;
       if (iv <= -0.7) r.lastDown = s.t;
     }
-    const band = lesson()?.band;
-    if (band) {
-      // The outgoing band's last stretch, for the wash out's read: measured over the whole turn, like the engine.
-      washSamples.push({ t: s.t, v: c.o.eq[band] });
-      while (washSamples.length && s.t - washSamples[0].t > WASH_KEEP_SECONDS) washSamples.shift();
+    // Each outgoing band's last stretch, for the wash out's read: measured over the whole turn, like the engine.
+    for (const b of BANDS) {
+      const w = washSamples[b];
+      w.push({ t: s.t, v: c.o.eq[b] });
+      while (w.length && s.t - w[0].t > WASH_KEEP_SECONDS) w.shift();
     }
   }
 
