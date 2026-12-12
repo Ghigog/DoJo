@@ -148,6 +148,54 @@ describe('trick engine', () => {
     expect(r.names()).toContain('kat');
   });
 
+  it('scores Kat! for a cut from a centred blend to the new deck end on the beat', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.0 });
+    r.state.crossfader = 0;
+    r.run(1.98);
+    r.state.crossfader = 1; // the old deck gone at once
+    r.run(3);
+    expect(r.names()).toContain('kat');
+  });
+
+  it('scores Kat! for a quick flick in steps with short pauses between them', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.0 });
+    r.state.crossfader = -1;
+    r.run(1.94);
+    for (const x of [-0.5, 0, 0.5, 1]) {
+      r.state.crossfader = x;
+      r.run(0.03);
+    }
+    r.run(3);
+    expect(r.names()).toContain('kat');
+  });
+
+  it('gives no Kat! for the new deck slammed in while the old one plays on', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.0, volume: 0 });
+    r.state.crossfader = 0;
+    r.run(1.98);
+    r.state.B.volume = 1;
+    r.run(3);
+    expect(r.names()).not.toContain('kat');
+  });
+
+  it('gives a cut after a bar of blending Kat! but no Raida!', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: 0.0, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(3.98); // two bars both up
+    r.state.crossfader = 1;
+    r.run(4);
+    expect(r.names()).toContain('kat');
+    expect(r.names()).not.toContain('raida');
+  });
+
   it('gives no Kat! for a slam between beats', () => {
     const r = rig();
     r.run(2);
