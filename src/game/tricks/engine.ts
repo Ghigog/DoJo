@@ -983,7 +983,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    if (!line) soloMarsta(s);
+    if (!line && !practice) soloMarsta(s); // in a lesson Marsta! lands in the transition's line, with the parts it combos with
     if (line) {
       detect(s);
       bails(s);
