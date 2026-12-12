@@ -479,15 +479,11 @@ export function createDeck({
     bpmUnit.textContent = musicKey ? ` BPM · ${musicKey}` : ' BPM';
     const canSync = !!bpm && !!peer?.getBpm();
     syncButton.setDisabled(!canSync);
-    const reason = !bpm
-      ? bpmRead
-        ? 'No BPM found for this track.'
-        : ''
-      : !peer?.getBpm()
-        ? NO_PEER_BPM_TEXT
-        : '';
+    const noBpm = !bpm && bpmRead ? 'No BPM found for this track.' : '';
+    // Only screen readers hear why Sync waits for the other deck; on screen the disabled button says it.
+    const reason = noBpm || (bpm && !peer?.getBpm() ? NO_PEER_BPM_TEXT : '');
     // Out of reach: the tempo number turns red instead of a note that pushes the slider down.
-    syncNote.textContent = reason;
+    syncNote.textContent = noBpm;
     tempoReadout.classList.toggle('is-warn', tooFar);
     if (tooFar) tempoReadout.setAttribute('aria-description', TOO_FAR_TEXT);
     else tempoReadout.removeAttribute('aria-description');

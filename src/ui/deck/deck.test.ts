@@ -339,7 +339,9 @@ describe("deck sync", () => {
     b.set("ready");
     await flush();
     expect(syncBtn(deckB.el).disabled).toBe(true);
-    expect(deckB.el.textContent).toContain(NO_PEER_BPM_TEXT);
+    // Said to screen readers only: no note on screen.
+    expect(syncBtn(deckB.el).getAttribute("aria-description")).toBe(NO_PEER_BPM_TEXT);
+    expect(deckB.el.textContent).not.toContain(NO_PEER_BPM_TEXT);
   });
 
   it("says nothing about a missing BPM while the deck is empty", () => {
