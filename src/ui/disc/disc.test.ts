@@ -63,15 +63,54 @@ describe('disc', () => {
     expect(disc.el.classList.contains('is-dragging')).toBe(false);
   });
 
-  it('lets go a few trackpad frames after the scrolling stops', () => {
+  it('holds the record while trackpad fingers rest, however long', () => {
     const { disc, onScratchEnd, wheel } = setup();
     disc.setDisabled(false);
     for (let i = 0; i < 10; i++) {
       wheel(5);
       vi.advanceTimersByTime(16);
     }
+    vi.advanceTimersByTime(5000);
     expect(onScratchEnd).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(30);
+    expect(disc.el.classList.contains('is-dragging')).toBe(true);
+  });
+
+  it('lets a trackpad hold go when the cursor moves, not when it stays put', () => {
+    const { disc, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    wheel(5);
+    const move = (x: number) =>
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: 0 }));
+    move(0); // a still cursor (the browser's own hover update)
+    move(2);
+    expect(onScratchEnd).not.toHaveBeenCalled();
+    move(10);
+    expect(onScratchEnd).toHaveBeenCalledTimes(1);
+    expect(disc.el.classList.contains('is-dragging')).toBe(false);
+    move(40); // already let go
+    expect(onScratchEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a trackpad hold go on a click elsewhere or when the window loses focus', () => {
+    const { disc, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    wheel(5);
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(onScratchEnd).toHaveBeenCalledTimes(1);
+    wheel(5);
+    window.dispatchEvent(new Event('blur'));
+    expect(onScratchEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a mouse wheel go a few notches after it stops', () => {
+    const { disc, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    for (let i = 0; i < 4; i++) {
+      wheel(100);
+      vi.advanceTimersByTime(40);
+    }
+    expect(onScratchEnd).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(120);
     expect(onScratchEnd).toHaveBeenCalledTimes(1);
   });
 
@@ -143,6 +182,18 @@ describe('disc', () => {
       pointer(disc, 'pointerdown', 200, 100);
       pointer(disc, 'pointermove', 101, 101); // on the spindle
       expect(onScratch).not.toHaveBeenCalled();
+    });
+
+    it('takes a trackpad hold over by hand without letting go', () => {
+      const { disc, onScratchEnd, wheel } = setup();
+      place(disc);
+      disc.setDisabled(false);
+      wheel(5);
+      pointer(disc, 'pointerdown', 200, 100);
+      pointer(disc, 'pointermove', 171, 171);
+      expect(onScratchEnd).not.toHaveBeenCalled();
+      pointer(disc, 'pointerup', 171, 171);
+      expect(onScratchEnd).toHaveBeenCalledTimes(1);
     });
 
     it('lets go when the deck disables mid-drag', () => {
