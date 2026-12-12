@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUTORIAL } from './lessons';
-import { targetSpec, targetsFor } from './targets';
+import type { DeckSnap, Snapshot } from '../tricks/signals';
+import { pendingTargets, targetSpec, targetsFor } from './targets';
 
 describe('lesson step targets', () => {
   it('has an entry for every step of every lesson', () => {
@@ -27,5 +28,20 @@ describe('lesson step targets', () => {
     expect(targetsFor(null, 'play-in', 'A')).toEqual([]);
     expect(targetsFor('raida', null, 'A')).toEqual([]);
     expect(targetsFor('raida', 'play-in', null)).toEqual([]);
+  });
+
+  it('drops the ring from a control whose part of the step is already done', () => {
+    const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
+      playing: true, position: 0, cue: 0, bpm: 120, beatOffset: 0, tempo: 0, key: null, volume: 0, eq: { low: 0, mid: 0, high: 0 }, ...over,
+    });
+    const snap = (a: DeckSnap, b: DeckSnap, crossfader = 0): Snapshot => ({ t: 0, decks: { A: a, B: b }, crossfader, level: 0 });
+    // Scratcha!: B's fader already up, so only the record stays marked.
+    expect(pendingTargets('scratcha', 'do-scratcha', 'A', snap(deck({ volume: 1 }), deck({ volume: 0.8 }))))
+      .toEqual([{ deck: 'B', control: 'disc' }]);
+    expect(pendingTargets('scratcha', 'do-scratcha', 'A', snap(deck({ volume: 1 }), deck()))).toHaveLength(2);
+    // The Low swap: B's Low already up, A's still to go down.
+    expect(pendingTargets('swop', 'do-swop:low', 'A', snap(deck(), deck()))).toEqual([{ deck: 'A', control: 'low' }]);
+    // No snapshot yet: everything stays marked.
+    expect(pendingTargets('scratcha', 'do-scratcha', 'A', null)).toHaveLength(2);
   });
 });
