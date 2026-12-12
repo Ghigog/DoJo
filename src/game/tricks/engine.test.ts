@@ -767,14 +767,14 @@ describe('trick engine', () => {
       expect(hintsOf(r, 'raida').every((h) => h === undefined)).toBe(true); // the bar alone, no helper line
     });
 
-    it('says Press Play on a beat with a cued deck stopped and its fader open, when the coach called Drop!', () => {
+    it('shows no Drop! tip, even when the coach called it', () => {
       const r = rig();
       r.engine.setCall({ id: 'drop' });
       r.run(2);
       r.state.B = deck({ playing: false, position: 0, cue: 0 });
       r.state.crossfader = 0;
       r.run(0.5);
-      expect(hintsOf(r, 'drop')).toContain('Press Play on a beat.');
+      expect(hintsOf(r, 'drop')).toEqual([]);
     });
 
     it('shows no Kat! helper, even when the coach called it', () => {
@@ -787,14 +787,14 @@ describe('trick engine', () => {
       expect(hintsOf(r, 'kat')).toEqual([]);
     });
 
-    it('says which band to swap with it down on the new deck, when the coach called that Swop!', () => {
+    it('shows no Swop! tip, even when the coach called it', () => {
       const r = rig();
       r.engine.setCall({ id: 'swop', band: 'low' });
       r.run(2);
       r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
       r.state.crossfader = 0;
       r.run(1);
-      expect(hintsOf(r, 'swop')).toContain('On a beat, swap the Lows.');
+      expect(hintsOf(r, 'swop')).toEqual([]);
     });
 
     it('tells a wash to go slowly, and when it goes too fast', () => {
