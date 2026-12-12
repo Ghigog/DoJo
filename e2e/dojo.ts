@@ -154,6 +154,8 @@ export class Dojo {
 
   /** Selects a deck the way a player does: a click on its badge. */
   async select(deck: Deck) {
+    // A click while a hand holds a record would let go of it, so only click when the deck isn't selected yet.
+    if ((await this.snap())?.selected === deck) return;
     await this.control(`${deck}:badge`).click();
   }
 
