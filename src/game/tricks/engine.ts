@@ -51,8 +51,13 @@ export interface Progress {
 /** One band, for the Chop! helper ("Low down on the beat."). */
 const BAND_ONE: Record<Band, string> = { low: 'Low', mid: 'Mid', high: 'High' };
 
-/** Speeds within 2%: close enough for the Marsta! hint. */
-export const MARSTA_NEAR = 0.02;
+/** Speeds within 3%: close enough for the Marsta! matching guide. */
+export const MARSTA_NEAR = 0.03;
+/**
+ * Minging!: kicks further apart than this (in beats, ~90 ms at 170 BPM) for a bar. Between 1/8 beat (a flam, no
+ * Blenda!) and this, the Marsta! guide warns and says which nudge key closes the gap, with no bail.
+ */
+export const MINGING_BEATS = 1 / 4;
 
 export interface TrickState {
   heat: number;
@@ -317,17 +322,16 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return tg <= 0.0025 ? 2 : 1;
   }
   /**
-   * Marsta! close but not yet held: both decks play, matched by hand only (no Sync), speeds within 2%. Says which
-   * way to go: the speed gap and the slider's way, else the kicks' gap in ms and the nudge key (judged without a
-   * held nudge, so it reads live while the DJ nudges). Null when far off or already lining up.
+   * The Marsta! matching guide: both decks play, speeds within 3%, not locked yet (or drifted apart again). Says
+   * which way to go: the speed gap and the slider's way, else the kicks' gap in ms and the nudge key (judged without
+   * a held nudge, so it reads live while the DJ nudges). Shown after a Sync too (the kicks still need lining up),
+   * though only a match by hand scores Marsta!. Null when far off or locked.
    */
   function marstaNear(s: Snapshot, id: DeckId): Progress | null {
     const tr = decks[id];
     const d = s.decks[id];
     const o = s.decks[other(id)];
-    const since = Math.max(tr.lastLoad, tr.lastOffMatch);
-    if (tr.byEarSince !== null || !d.playing || !o.playing || since === -Infinity) return null;
-    if (decks.A.lastSync >= since || decks.B.lastSync >= since) return null;
+    if (tr.byEarSince !== null || !d.playing || !o.playing) return null;
     const gap = tempoGap(unnudged(o), unnudged(d));
     if (gap === null || gap > MARSTA_NEAR) return null;
     const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
@@ -662,8 +666,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         hint: drifted(s, id) ?? inWords(s, id),
       });
     }
-    if (!items.length && id && !decks[id].byEarHeld) {
-      const near = marstaNear(s, id);
+    // The matching guide: for the deck being cued, or with both heard (after a bail) the one loaded last.
+    const guide = id ?? (audible(s, 'A') && audible(s, 'B') ? (decks.A.lastLoad > decks.B.lastLoad ? 'A' : 'B') : null);
+    if (!items.length && guide && !decks[guide].byEarHeld) {
+      const near = marstaNear(s, guide);
       if (near) items.push(near);
     }
     if (id) items.push(...cueTips(s, id));
@@ -749,7 +755,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         key: 'marsta', id: 'marsta', value: (s.t - since) / beat, max: 16, unit: 'beats',
         marks: [{ at: MARSTA_BEATS, stars: 1 }, { at: 16, stars: 3 }],
       });
-    } else if (!starsOf('marsta')) {
+    } else {
+      // Not locked, or drifted apart again after landing it: the guide says which way.
       const near = marstaNear(s, L.in);
       if (near) items.push(near);
     }
@@ -769,7 +776,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // Scratcha!: the new deck under the hand with its fader open.
     if (!L.awarded.has('scratcha') && s.t - decks[L.in].lastScratch <= 0.3 && decks[L.in].lastRewind < decks[L.in].lastScratch - 1 &&
       faderGain(s, L.in) > 0.06) {
-      items.push(tip('scratcha', 'Let go on the beat (blue).'));
+      items.push(tip('scratcha', 'Let go when the playhead turns blue.'));
     }
     // Send on a change of a quarter beat (or a cut, or the hint's words), not every sample.
     const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.marks.map((m) => m.stars), p.hint]));
@@ -808,13 +815,15 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const beat = beatOf(s, L.in);
     const scratching = Math.max(decks.A.lastScratch, decks.B.lastScratch) > s.t - beat;
 
-    // Minging!: both heard while the tempos differ by over 1%, or the beats sit over an eighth apart, for two beats.
-    // The beats are only compared once both decks' playhead clocks have settled.
+    // Minging!: both heard while the tempos differ by over 1% for two beats, or the kicks sit over a quarter beat
+    // apart for a bar (a flam under that only gets the guide's warning). The beats are only compared once both
+    // decks' playhead clocks have settled.
     const tg = tempoGap(out, inc);
     const settled = s.t >= decks[L.out].settleUntil && s.t >= decks[L.in].settleUntil;
     const pg = settled ? phaseGap(out, inc) : null;
+    const speedOff = tg !== null && tg > 0.01;
     const drifting = both && !scratching && s.t - L.start > 2 * beat && tg !== null &&
-      (tg > 0.01 || (pg !== null && pg > ON_BEAT));
+      (speedOff || (pg !== null && pg > MINGING_BEATS));
     // A fade still moving one way (for up to 2 bars) is let through unmatched: a ★ Raida!.
     if (drifting && fading(s, L, beat)) {
       L.fadeDrift = true;
@@ -822,7 +831,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       return;
     }
     L.driftSince = drifting ? (L.driftSince ?? s.t) : null;
-    if (L.driftSince !== null && s.t - L.driftSince >= 2 * beat) return bail(s, 'minging', mingingDetail(s, L.out, L.in, pg));
+    if (L.driftSince !== null && s.t - L.driftSince >= (speedOff ? 2 : 4) * beat) return bail(s, 'minging', mingingDetail(s, L.out, L.in, pg));
 
     // Rank!: both basses up and heard for more than two bars (not right after a double drop).
     // A fader ride still moving one way (up to 2 bars) isn't mud yet: a Raida! needs no EQ.
