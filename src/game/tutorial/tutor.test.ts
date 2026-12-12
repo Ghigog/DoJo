@@ -255,6 +255,22 @@ describe('tutor lesson', () => {
     expect(r.view().title).toBe('Raida!');
   });
 
+  it('carries on at the next lesson not done yet, past one landed short of ★★★', () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ lesson: 0, results: { raida: { key: 'raida', tries: 1, landed: true, mods: [], stars: 1 } } }));
+    const r = rig(['raida', 'blenda'], storage);
+    r.tutor.startGroup('fade');
+    expect(r.view().title).toBe('Blenda!');
+    // Once every lesson has stars, it goes back to the first short of ★★★.
+    storage.setItem(STORAGE_KEY, JSON.stringify({ lesson: 0, results: {
+      raida: { key: 'raida', tries: 1, landed: true, mods: [], stars: 3 },
+      blenda: { key: 'blenda', tries: 1, landed: true, mods: [], stars: 2 },
+    } }));
+    const again = rig(['raida', 'blenda'], storage);
+    again.tutor.startGroup('fade');
+    expect(again.view().title).toBe('Blenda!');
+  });
+
   it('skips a lesson unscored and resumes where it stopped', () => {
     const storage = memoryStorage();
     const r = rig(['raida', 'blenda'], storage);

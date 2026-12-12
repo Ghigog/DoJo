@@ -651,7 +651,11 @@ export function createTutor({
       const inGroup = lessons.map((l, k) => [l, k] as const).filter(([l]) => lessonGroup(l) === g).map(([, k]) => k);
       if (!inGroup.length) return;
       group = g;
-      index = at !== undefined && inGroup.includes(at) ? at : inGroup.find((k) => (results[lessons[k].key]?.stars ?? 0) < 3) ?? inGroup[0];
+      // Carry on: the first lesson not done yet, then the first short of ★★★, else the top.
+      const starsOf = (k: number) => results[lessons[k].key]?.stars ?? 0;
+      index = at !== undefined && inGroup.includes(at)
+        ? at
+        : inGroup.find((k) => !starsOf(k)) ?? inGroup.find((k) => starsOf(k) < 3) ?? inGroup[0];
       save();
       startLesson(false);
       emit();
