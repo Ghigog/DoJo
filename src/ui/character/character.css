@@ -41,3 +41,6 @@
 @media (prefers-reduced-motion: reduce) {
   .dojo-character .coach-confetti { display: none; }
 }
+
+/* With onTap the coach takes clicks: a tap asks for a coach call. */
+.dojo-character.is-tappable { pointer-events: auto; cursor: pointer; }

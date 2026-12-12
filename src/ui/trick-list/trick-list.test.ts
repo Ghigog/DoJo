@@ -88,4 +88,26 @@ describe('createTrickList', () => {
     document.removeEventListener('keydown', spy);
     expect(heard).toBe(false);
   });
+
+  it('with onCall, a trick or combo row calls it and closes the list', () => {
+    const asks: unknown[] = [];
+    const list = createTrickList({ onCall: (a) => asks.push(a) });
+    document.body.append(list.el);
+    list.open('tricks');
+    panel(list, 'tricks').querySelector<HTMLElement>('[data-call=kat] .dojo-trick-list-how')!.click();
+    expect(asks).toEqual([{ id: 'kat' }]);
+    expect(list.isOpen()).toBe(false);
+    list.open('combos');
+    const row = panel(list, 'combos').querySelector<HTMLElement>('[data-call]')!;
+    expect(row.getAttribute('role')).toBe('button');
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(asks[1]).toEqual({ combo: COMBOS[0].id });
+    // Nasties aren't calls.
+    expect(panel(list, 'nasties').querySelector('[data-call]')).toBeNull();
+  });
+
+  it('without onCall, rows are plain text', () => {
+    const list = mount();
+    expect(list.el.querySelector('[role=button]')).toBeNull();
+  });
 });
