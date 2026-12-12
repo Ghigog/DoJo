@@ -246,8 +246,6 @@
   /* The pickers give way first, so the row never runs past the mixer's edge. */
   .dojo-mixer-out-item { flex: 0 1 auto; }
   .dojo-mixer-out-pick { min-width: 0; flex: 0 1 auto; }
-  /* Shorter faders make room for the outputs row. */
-  .dojo-mixer .dojo-slider.is-vertical { height: clamp(72px, 14dvh, 140px); }
 }
 @media (max-width: 1099px) {
   .dojo-mixer-out { order: 1; margin-left: auto; gap: var(--space-2); }
@@ -333,9 +331,34 @@
    crossfader stays on screen under the outputs. */
 @media (min-width: 1100px) and (max-height: 900px) {
   .dojo-mixer-eq .dojo-knob { width: clamp(38px, 6dvh, 52px); height: clamp(38px, 6dvh, 52px); }
-  .dojo-mixer .dojo-slider.is-vertical { height: clamp(64px, 11dvh, 120px); }
   .dojo-mixer-out { padding-block: var(--space-1); }
   .dojo-mixer-out .dojo-knob { width: 34px; height: 34px; }
   .dojo-mixer-phones { padding: 2px 5px; }
   .dojo-mixer-phones svg { width: 18px; height: 18px; }
+}
+
+/* The faders take whatever height their channel has left. Everything else in the channel keeps its size,
+   the headphone button under each fader keeps the channel's bottom padding as its margin, and the fader
+   stretches over the rest, never shorter than --fader-min (on phones and tablets, the three knobs beside it). */
+.dojo-mixer { --fader-min: 72px; }
+.dojo-mixer-channel > .dojo-mixer-volume { flex: 1 1 auto; }
+.dojo-mixer .dojo-mixer-volume .dojo-slider.is-vertical { flex: 1 1 0; height: auto; min-height: var(--fader-min); }
+@media (min-width: 1100px) and (max-height: 900px) {
+  .dojo-mixer { --fader-min: 56px; }
+}
+/* Short laptop windows: the gaps tighten, but the headphone buttons keep their margin. */
+@media (min-width: 1100px) and (max-height: 760px) {
+  .dojo-mixer-channel { padding-bottom: var(--space-4); }
+}
+@media (max-width: 1099px) {
+  .dojo-mixer { --fader-min: calc(var(--mixer-knob) * 3); }
+  .dojo-mixer .dojo-mixer-channel { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+}
+/* Where the mixer is a full-height column beside the decks, a clear margin under the headphone buttons. */
+@media (max-width: 1099px) and (orientation: landscape) {
+  .dojo-mixer .dojo-mixer-channel { padding-bottom: var(--space-3); }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .dojo-mixer { --fader-min: calc(var(--mixer-knob) * 3 - 28px); }
+  .dojo-mixer .dojo-mixer-channel { padding-bottom: var(--space-2); }
 }
