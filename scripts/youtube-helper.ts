@@ -230,9 +230,9 @@ function run(bin: string, args: string[]): Promise<Run> {
 }
 
 /** Runs yt-dlp and hands over each line of its output as it comes. */
-function runLines(bin: string, args: string[], onLine: (line: string) => void): Promise<Run> {
+function runLines(bin: string, args: string[], onLine: (line: string) => void, signal?: AbortSignal): Promise<Run> {
   return new Promise((done, fail) => {
-    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], signal });
     let stderr = '';
     let rest = '';
     child.stdout.setEncoding('utf8').on('data', (d: string) => {
@@ -375,6 +375,15 @@ export function createYouTubeHelper({
     let fromYtDlp = 0;
     let fromPage = 0;
     const started = now();
+    const ytDlp = new AbortController();
+    const finish = (why: string) => {
+      if (job.done) return;
+      log(`  YouTube ${id}: ${job.entries.length} tracks, ${why} after ${((now() - started) / 1000).toFixed(1)} s`);
+      job.done = true;
+      listJobs.set(id, { job, at: now() });
+      if (job.error) listJobs.delete(id);
+      changed();
+    };
     const add = (entry: HelperEntry, from: string) => {
       if (seen.has(entry.id)) return;
       if (!job.entries.length) log(`  YouTube ${id}: first track after ${((now() - started) / 1000).toFixed(1)} s (${from})`);
@@ -399,6 +408,10 @@ export function createYouTubeHelper({
         fromPage = mix.entries.length;
         for (const entry of mix.entries) if (!mixFull()) add(entry, 'watch page');
         changed();
+        // The page holds the whole Mix (yt-dlp reads the same page), so the listing is done:
+        // the crate is ready and its BPM reads start now, not when yt-dlp gets there.
+        finish('watch page done');
+        ytDlp.abort();
       });
     }
     const end = isMix(id) ? MIX_ENTRIES : MAX_PLAYLIST_ENTRIES;
@@ -407,6 +420,7 @@ export function createYouTubeHelper({
     binary()
       .then((bin) =>
         runLines(bin, [...cookieArgs, ...args], (line) => {
+          if (job.done) return;
           let info: RawEntry & { playlist_title?: unknown };
           try {
             info = JSON.parse(line) as typeof info;
@@ -420,22 +434,18 @@ export function createYouTubeHelper({
             if (!seed || !mixFull()) add(entry, 'yt-dlp');
           }
           changed();
-        }),
+        }, ytDlp.signal),
       )
       .then((r) => {
+        if (job.done) return;
         // The seed alone isn't a listing; the watch page's Mix is.
         if (r.code !== 0 && !fromYtDlp && !fromPage) job.error = failed(r.stderr);
       })
       .catch((err: unknown) => {
+        if (job.done) return;
         job.error = err instanceof HelperError ? err : new HelperError(500, 'The YouTube helper failed.');
       })
-      .finally(() => {
-        log(`  YouTube ${id}: ${job.entries.length} tracks, yt-dlp done after ${((now() - started) / 1000).toFixed(1)} s`);
-        job.done = true;
-        listJobs.set(id, { job, at: now() });
-        if (job.error) listJobs.delete(id);
-        changed();
-      });
+      .finally(() => finish('yt-dlp done'));
     return job;
   }
 
