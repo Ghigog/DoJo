@@ -43,6 +43,8 @@ const STEPS: Record<string, Spec> = {
   sync: [IN('sync')],
   // Hold , or . : the nudge keys sit on the tempo row.
   align: [IN('nudge')],
+  // By ear: the kicks go in line on the record.
+  'align-hand': [IN('disc')],
   'kill-in-low': [IN('low')],
   'bring-in-up': [IN('fader'), [null, 'crossfader']],
   'cue-beat': [IN('play'), IN('cue')],

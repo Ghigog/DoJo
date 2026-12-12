@@ -4,7 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
   type Snapshot,
 } from '../tricks/signals';
-import { LOCK_MS, phaseMs, phaseWords, signedPhase, speedWords } from '../tricks/match-words';
+import { LOCK_MS, phaseMs, phaseWords, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -112,7 +112,7 @@ export interface Lesson {
   key: string;
   intro: string;
   steps: Step[];
-  /** Sync isn't allowed: pressing it starts the try again. */
+  /** Sync isn't allowed: pressing it (or a nudge, from the align step on) starts the try again. */
   noSync?: boolean;
   /** Why a try that landed without the trick missed, from what the tutor measured. */
   miss?: (m: Measure) => string;
@@ -253,6 +253,26 @@ const align: Step = {
   praise: 'Locked.',
   hint: phaseHint,
 };
+
+/** The by-ear lessons' align: on the record, as a nudge counts as a sync (no Marsta!). */
+const alignByHand: Step = {
+  ...align,
+  id: 'align-hand',
+  say: (c) => `Line deck ${c.in}'s kicks up on its record: hold it back or push it on. No nudge.`,
+  hint: recordHint,
+};
+
+/** `matchHint` for the by-ear lessons: once the speeds match, the kicks' fix is on the record, not a nudge. */
+export function matchByEarHint(c: Ctx): string | null {
+  if (tempoGap(c.o, c.i) === null) return null;
+  return speedWords(c.o, c.i, c.in) ?? recordHint(c);
+}
+
+/** How far deck in's kicks sit from out's, live in ms, and which way to move its record. */
+export function recordHint(c: Ctx): string | null {
+  if (!c.i.playing || signedPhase(c.o, c.i) === null) return null;
+  return recordWords(c.o, c.i, c.in, c.beat) ?? 'Locked.';
+}
 
 const killInLow: Step = {
   id: 'kill-in-low',
@@ -545,13 +565,13 @@ export const LESSONS: readonly Lesson[] = [
         holdBeats: 2,
         breathe: 1,
         praise: 'Matched.',
-        hint: matchHint,
+        hint: matchByEarHint,
       },
-      align, killInLow,
+      alignByHand, killInLow,
       awaits('marsta', (c) => `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: inHint }),
       finishBlend,
     ],
-    miss: () => 'Match by slider, lock the kicks, hold a bar.',
+    miss: () => 'Match by slider, lock the kicks on the record (no nudge), hold a bar.',
   },
   {
     trick: 'backwud',
@@ -750,9 +770,9 @@ export const COMBO_LESSONS: readonly Lesson[] = [
         holdBeats: 2,
         breathe: 1,
         praise: 'Matched.',
-        hint: matchHint,
+        hint: matchByEarHint,
       },
-      align, killInLow,
+      alignByHand, killInLow,
       awaits('marsta', (c) => `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: inHint }),
       awaits('blenda', () => 'Hold both together a bar.', { praise: comboName('old-skool') }),
       finishBlend,
