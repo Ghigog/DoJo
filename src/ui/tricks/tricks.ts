@@ -310,7 +310,9 @@ export function createTricks(options: TricksOptions = {}) {
   let lineOpen = false;
 
   function renderProgress(items: readonly Progress[]) {
-    meters.replaceChildren(...items.slice(0, 2).map(progressRow));
+    // The Marsta! guide comes first: nothing else may push it out of the two rows shown.
+    const ordered = [...items].sort((a, b) => Number(b.id === 'marsta') - Number(a.id === 'marsta'));
+    meters.replaceChildren(...ordered.slice(0, 2).map(progressRow));
     // No trick card yet: the popup's stripe takes the first bar's colour.
     if (!stack.children.length && items.length) pops.style.setProperty('--stripe', groupColor(TRICKS[items[0].id].group));
   }

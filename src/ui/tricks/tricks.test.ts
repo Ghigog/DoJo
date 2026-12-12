@@ -126,6 +126,16 @@ describe('trick HUD', () => {
     expect(t.pops.querySelector('.dojo-progress-hint')!.textContent).toBe('Bring deck B in to score.');
   });
 
+  it('keeps the Marsta! guide in view ahead of other rows', () => {
+    const { t } = rig();
+    t.handle({ type: 'open', out: 'A', in: 'B' });
+    const bar = (id: Progress['id']): Progress => ({ key: id, id, value: 1, max: 8, unit: 'beats', marks: [] });
+    const marsta: Progress = { ...bar('marsta'), hint: 'Deck B 40 ms ahead: hold ,' };
+    t.handle({ type: 'progress', items: [bar('raida'), bar('blenda'), marsta] });
+    const rows = [...t.pops.querySelectorAll<HTMLElement>('.dojo-progress')].map((r) => r.dataset.key);
+    expect(rows).toEqual(['marsta', 'raida']);
+  });
+
   it('lays the popups over the board, not over the stage', () => {
     const { t } = rig();
     expect(t.pops.parentElement).toBe(t.board);

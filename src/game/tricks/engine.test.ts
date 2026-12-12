@@ -736,9 +736,7 @@ describe('trick engine', () => {
       const blend = progressOf(r, 'blenda');
       expect(blend.at(-1)!.value).toBeGreaterThan(8);
       expect(blend[0].marks.map((m) => m.stars)).toEqual([1, 2, 3]);
-      const hints = blend.map((p) => p.hint);
-      expect(hints).toContain('Drop one Low.');
-      expect(hints.at(-1)).toBe('Keep one Low down.');
+      expect(blend.every((p) => !p.hint)).toBe(true); // the bar alone, no helper line
     });
   });
 
@@ -758,33 +756,15 @@ describe('trick engine', () => {
     const hintsOf = (r: ReturnType<typeof rig>, id: string) =>
       r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === id).map((p) => p.hint) : []));
 
-    it('holds back the called Kat! snap while the kicks are apart', () => {
-      const r = rig();
-      r.engine.setCall({ id: 'kat' });
-      r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
-      r.run(1);
-      // B matched and on A's beat in the headphones (crossfader on A), held a bar: the hold is kept.
-      r.state.B = deck({ playing: true, position: r.state.A.position + 8, eq: { low: -1, mid: 0, high: 0 } });
-      r.run(10);
-      const last = () => {
-        const e = r.events.filter((x) => x.type === 'progress').at(-1);
-        return e?.type === 'progress' ? e.items : [];
-      };
-      expect(last().some((p) => p.id === 'kat')).toBe(true);
-      // The kicks drift 100 ms apart (B ahead): bringing B in now would bail.
-      r.state.B.position += 0.1;
-      r.run(0.2);
-      expect(last().some((p) => p.id === 'kat')).toBe(false);
-    });
 
-    it('says Keep fading on a fade under way', () => {
+    it('shows a fade under way as a bar with no helper line', () => {
       const r = rig();
       r.run(4);
       r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
       r.state.crossfader = -0.9;
       r.run(4, (p) => (r.state.crossfader = -0.9 + 1.2 * p));
-      expect(hintsOf(r, 'raida')).toContain('Keep fading.');
-      expect(hintsOf(r, 'raida')).toContain('Keep fading for ★★★.');
+      expect(hintsOf(r, 'raida').length).toBeGreaterThan(0);
+      expect(hintsOf(r, 'raida').every((h) => h === undefined)).toBe(true); // the bar alone, no helper line
     });
 
     it('says Press Play on a beat with a cued deck stopped and its fader open, when the coach called Drop!', () => {
@@ -797,17 +777,14 @@ describe('trick engine', () => {
       expect(hintsOf(r, 'drop')).toContain('Press Play on a beat.');
     });
 
-    it('says to snap with the new deck matched behind the crossfader, only when the coach called Kat!', () => {
+    it('shows no Kat! helper, even when the coach called it', () => {
       const r = rig();
       r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+      r.engine.setCall({ id: 'kat' });
       r.run(2);
       r.state.B = deck({ playing: true, position: r.state.A.position });
       r.run(10);
       expect(hintsOf(r, 'kat')).toEqual([]);
-      expect(hintsOf(r, 'drop')).toEqual([]);
-      r.engine.setCall({ id: 'kat' });
-      r.run(0.5);
-      expect(hintsOf(r, 'kat').at(-1)).toMatch(/^Snap to B on a beat \((Alt|Option)\+D\)\.$/);
     });
 
     it('says which band to swap with it down on the new deck, when the coach called that Swop!', () => {
