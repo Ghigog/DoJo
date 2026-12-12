@@ -61,6 +61,9 @@ export interface CrateState {
   waiting?: number;
 }
 
+/** Tracks downloading for their BPM read at once (the one being analysed included). */
+export const FETCH_AHEAD = 3;
+
 /** A crate as the crate UI sees it: albums that fill in (tags, BPM) in the background. */
 export interface LibraryCrate {
   id: string;
@@ -159,16 +162,56 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     return undefined;
   }
 
+  /**
+   * Downloads started ahead of their analysis. A stream source's download can take far longer than
+   * its decode and BPM read (YouTube: yt-dlp's start-up alone is 15-20 s on some Macs), so a few
+   * download at once while the analysis itself stays one track at a time.
+   */
+  const fetched = new Map<string, Promise<Blob>>();
+
+  function fetchFile(file: CrateFile): Promise<Blob> {
+    let job = fetched.get(file.key);
+    if (!job) {
+      job = file.open({ signal: abort.signal });
+      job.catch(() => undefined); // read (and handled) when its analysis comes round
+      fetched.set(file.key, job);
+    }
+    return job;
+  }
+
+  /** The tracks due after `current`, in the order nextToAnalyse would give them. */
+  function upcoming(current: string, count: number): CrateFile[] {
+    const out: CrateFile[] = [];
+    const taken = new Set([current]);
+    const take = (key: string) => {
+      if (out.length >= count || taken.has(key)) return;
+      const t = tracks.get(key);
+      const f = files.get(key);
+      if (!f || !(needsBpm(t) || needsKey(t))) return;
+      taken.add(key);
+      out.push(f);
+    };
+    for (const key of priority) take(key);
+    for (const t of tracks.values()) if (needsBpm(t)) take(t.key);
+    for (const t of tracks.values()) if (needsKey(t)) take(t.key);
+    return out;
+  }
+
   async function analyseFile(file: CrateFile): Promise<void> {
     let blob: Blob;
+    const job = fetchFile(file);
+    // Keep the next downloads going meanwhile (never more than FETCH_AHEAD held at once).
+    for (const next of upcoming(file.key, FETCH_AHEAD - fetched.size)) fetchFile(next);
     try {
-      blob = await file.open({ signal: abort.signal });
+      blob = await job;
     } catch {
+      fetched.delete(file.key);
       // Unreachable right now: show no BPM (or key) this session, but don't remember that.
       const t = tracks.get(file.key);
       update(file.key, { ...(needsBpm(t) ? { bpm: null } : {}), ...(needsKey(t) ? { musicKey: null } : {}) });
       return;
     }
+    fetched.delete(file.key);
     if (tracks.get(file.key)?.tags === undefined || stale.has(file.key)) {
       const tags = await readTags(blobReader(blob), blob.size);
       stale.delete(file.key);
@@ -298,7 +341,7 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     status = 'ready';
     changed();
 
-    // BPM, one track at a time.
+    // BPM, one track at a time (with the next downloads already under way).
     for (let file = nextToAnalyse(); file && !abort.signal.aborted; file = nextToAnalyse()) {
       await analyseFile(file);
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeSource } from '../ui/source/fake-source';
-import { createLibraryCrate, scanErrorText, type CrateFile, type CrateProvider } from './library';
+import { FETCH_AHEAD, createLibraryCrate, scanErrorText, type CrateFile, type CrateProvider } from './library';
 import { createLocalProvider, createSourceProvider, pickedFolderName, relativeFolder, type PickedFile } from './providers';
 import { TAGS_VERSION, createIdbCache, createMemoryCache, trackIdentity } from './track-cache';
 import type { TrackTags } from './tags/tags';
@@ -215,6 +215,35 @@ describe('createLibraryCrate', () => {
     await crate.idle();
     const order = files.map((f) => (f.open as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]);
     expect(order[2]).toBeLessThan(order[0]);
+  });
+
+  it('downloads the next tracks while one is analysed, but analyses one at a time', async () => {
+    const files = ['1', '2', '3', '4', '5'].map((n) => fakeFile(`${n}.mp3`, { bpm: 100 }));
+    let open = 0;
+    let most = 0;
+    for (const f of files) {
+      const blob = new Blob([JSON.stringify({ bpm: 100 })]);
+      f.open = vi.fn(async () => {
+        most = Math.max(most, ++open);
+        await new Promise((r) => setTimeout(r, 20));
+        open--;
+        return blob;
+      });
+    }
+    const { crate, analyse } = setup(files);
+    let analysing = 0;
+    let mostAnalysing = 0;
+    analyse.mockImplementation(async () => {
+      mostAnalysing = Math.max(mostAnalysing, ++analysing);
+      await new Promise((r) => setTimeout(r, 5));
+      analysing--;
+      return 100;
+    });
+    await crate.idle();
+    expect(most).toBe(FETCH_AHEAD);
+    expect(mostAnalysing).toBe(1);
+    expect(crate.state().albums.flatMap((a) => a.tracks.map((t) => t.bpm))).toEqual([100, 100, 100, 100, 100]);
+    for (const f of files) expect(f.open).toHaveBeenCalledTimes(1);
   });
 
   it('marks a track it cannot download as unknown without caching that', async () => {
