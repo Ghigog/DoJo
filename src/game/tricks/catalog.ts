@@ -85,9 +85,9 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   marsta: {
     name: 'Marsta!', term: 'Beatmatch by ear', points: 600, group: 'deck',
-    how: 'Match tempo and kicks by ear, no Sync, and hold a bar. Fader can be down: it scores right away.',
-    stars: ['Matched by hand, held a bar', 'Speeds within 0.25%, kicks within 1/16 beat', 'Within 0.1%, bars lined up, held 4 bars with no nudge'],
-    next: ['Match tighter for ★★.', 'Line up the bars and hold 4, no nudge, for ★★★.'],
+    how: 'Match tempo and kicks by ear and hold a bar: no Sync, no nudge (a nudge counts as synced), kicks lined up on the record. Fader can be down: it scores right away.',
+    stars: ['Matched by hand, held a bar', 'Speeds within 0.25%, kicks within 1/16 beat', 'Within 0.1%, bars lined up, held 4 bars, slider still'],
+    next: ['Match tighter for ★★.', 'Line up the bars and hold 4 for ★★★.'],
   },
   backwud: {
     name: 'Backwud!', term: 'Rewind', points: 350, group: 'deck', timed: true,

@@ -88,6 +88,7 @@ export function tapPlayer(player: DeckPlayer, id: DeckId, note: TrickEngine['not
   };
   player.setNudge = (percent) => {
     nudge = percent;
+    if (percent) note({ t: now(), deck: id, type: 'nudge' });
     setNudge.call(player, percent);
   };
   return {

@@ -1,12 +1,12 @@
 import { test } from '@playwright/test';
 import { Dojo, timedTry } from './dojo';
 import {
-  grabRecord, matchTempoByHand, nudgeIntoLine, phase, parkOnBeat, setupMix, snapFader, untilBeatNo,
+  grabRecord, lineUpOnRecord, matchTempoByHand, phase, parkOnBeat, setupMix, snapFader, untilBeatNo,
 } from './moves';
 
 test.describe('Marsta!', () => {
   // Deck B matched by hand: tempo slider dragged and fine-tuned with the arrow keys, started on A's bar, then
-  // nudged into line with , and . by ear, its fader down (in the headphones). Then brought in.
+  // lined up on its record (no nudge: that would count as synced), its fader down (in the headphones). Then brought in.
   for (const [stars, tempo, offsetMs, holdBars] of [[1, -2.4, 46, 1.5], [2, -2.3, 0, 1.5], [3, -2.4, 0, 4.5]] as const) {
     test(`${'★'.repeat(stars)}: tempo ${tempo}% by hand, kicks ${offsetMs} ms apart, held ${holdBars} bars`, async ({ page }) => {
       const dojo = await Dojo.open(page);
@@ -19,13 +19,8 @@ test.describe('Marsta!', () => {
       const { playOnBeat } = await import('./moves');
       await playOnBeat(dojo, 'B', 4, 90);
       await page.waitForTimeout(6500);
-      await nudgeIntoLine(dojo, 1 / 64);
-      if (offsetMs) {
-        // Pull it a little off again with one short nudge (the ★ case: kicks about an eighth of a beat apart).
-        await page.keyboard.down('.');
-        await page.waitForTimeout(offsetMs / 0.03);
-        await page.keyboard.up('.');
-      }
+      // Into line on the record, no nudge (a nudge counts as synced); the ★ case lets go a little late.
+      await lineUpOnRecord(dojo, 'B', 'A', offsetMs);
       await dojo.waitBeats('A', holdBars * 4);
       await snapFader(dojo, 'B', 'up');
       // ★ is the kicks 1/16 to 1/8 beat apart: within the playhead clock's own wobble, so only a landing is checked.

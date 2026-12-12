@@ -4,15 +4,22 @@ import { createMomentumFilter } from './momentum';
 import { angleDelta, angleFor, pointerAngle, secondsForDegrees, secondsForNotches } from './angle';
 
 /**
- * Quiet time after the last wheel event that ends a scratch: a few of the gaps the wheel
- * has been sending at (a trackpad ~16 ms, a mouse wheel more), so the record is let go,
- * and plays on, as soon as the scrolling stops.
+ * A mouse wheel's notches: quiet time after the last one ends the scratch, a few of the
+ * gaps the wheel has been sending at, so the record plays on as soon as the wheel stops.
+ * A trackpad is different: two fingers resting on it hold the record still, like a hand on
+ * the vinyl. Browsers send nothing while the fingers rest or when they lift, so a trackpad
+ * scratch holds until the fingers lift mid-move (the coast that follows), the pointer moves
+ * (fingers off, one finger moving the cursor), a click, or the window loses focus.
  */
 const IDLE_GAPS = 2;
 const MIN_IDLE_MS = 30;
 const MAX_IDLE_MS = 120;
 /** Before the gap is known. */
 const FIRST_IDLE_MS = 60;
+/** A wheel step this big (CSS px), or in lines or pages, is a mouse wheel notch, not a trackpad. */
+const NOTCH_PX = 50;
+/** The cursor moving this far (px) from where the trackpad scratch was means the fingers lifted. */
+const LIFT_MOVE_PX = 4;
 /** Pointer this close to the spindle (fraction of the radius) gives no usable angle. */
 const DEAD_ZONE = 0.12;
 /** Marker angle when motion is reduced: the disc does not turn. */
@@ -57,8 +64,40 @@ export function createDisc(options: DiscOptions): Disc {
   const momentum = createMomentumFilter();
   let lastWheel = Number.NaN;
   let gap = Number.NaN; // smoothed time between wheel events in this scratch
+  // Where the cursor was during a trackpad hold; null when no trackpad hold is on.
+  let held: { x: number; y: number } | null = null;
+
+  const letGoOnMove = (e: PointerEvent) => {
+    if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) >= LIFT_MOVE_PX) letGo();
+  };
+  const letGo = () => {
+    if (held) endScratch();
+  };
+  // A press on the disc itself takes the record by hand instead (see pointerdown).
+  const letGoOnPress = (e: PointerEvent) => {
+    if (!el.contains(e.target as Node)) letGo();
+  };
+  const stopHolding = () => {
+    if (!held) return;
+    held = null;
+    window.removeEventListener('pointermove', letGoOnMove);
+    window.removeEventListener('pointerdown', letGoOnPress, true);
+    window.removeEventListener('blur', letGo);
+  };
+  const hold = (x: number, y: number) => {
+    if (held) {
+      held = { x, y };
+      return;
+    }
+    held = { x, y };
+    window.addEventListener('pointermove', letGoOnMove);
+    window.addEventListener('pointerdown', letGoOnPress, true);
+    window.addEventListener('blur', letGo);
+  };
 
   const endScratch = () => {
+    stopHolding();
+    clearTimeout(idle);
     idle = undefined;
     lastWheel = Number.NaN;
     gap = Number.NaN;
@@ -75,27 +114,32 @@ export function createDisc(options: DiscOptions): Disc {
       const notches = -wheelNotches({ deltaY: e.deltaY || e.deltaX, deltaMode: e.deltaMode });
       if (momentum.isMomentum(notches, Date.now())) {
         // The fingers have lifted: let go now, and let the coasting events pass.
-        if (idle !== undefined) {
-          clearTimeout(idle);
-          endScratch();
-        }
+        if (idle !== undefined || held) endScratch();
         return;
       }
       if (notches !== 0) {
         el.classList.add('is-dragging');
         options.onScratch(secondsForNotches(notches));
       }
-      if (el.classList.contains('is-dragging') && !drag) {
-        const now = Date.now();
-        const since = now - lastWheel;
-        lastWheel = now;
-        if (since < MAX_IDLE_MS) gap = Number.isNaN(gap) ? since : gap * 0.6 + since * 0.4;
-        const wait = Number.isNaN(gap)
-          ? FIRST_IDLE_MS
-          : Math.min(Math.max(gap * IDLE_GAPS, MIN_IDLE_MS), MAX_IDLE_MS);
+      if (!el.classList.contains('is-dragging') || drag) return;
+      const notch = e.deltaMode !== 0 || Math.abs(e.deltaY || e.deltaX) >= NOTCH_PX;
+      if (!notch) {
+        // Trackpad: the record stays held while the fingers rest, until they lift.
         clearTimeout(idle);
-        idle = setTimeout(endScratch, wait);
+        idle = undefined;
+        hold(e.clientX, e.clientY);
+        return;
       }
+      stopHolding();
+      const now = Date.now();
+      const since = now - lastWheel;
+      lastWheel = now;
+      if (since < MAX_IDLE_MS) gap = Number.isNaN(gap) ? since : gap * 0.6 + since * 0.4;
+      const wait = Number.isNaN(gap)
+        ? FIRST_IDLE_MS
+        : Math.min(Math.max(gap * IDLE_GAPS, MIN_IDLE_MS), MAX_IDLE_MS);
+      clearTimeout(idle);
+      idle = setTimeout(endScratch, wait);
     },
     { passive: false },
   );
@@ -119,10 +163,9 @@ export function createDisc(options: DiscOptions): Disc {
   el.addEventListener('pointerdown', (e) => {
     if (disabled || drag || e.button !== 0) return;
     e.preventDefault();
-    if (idle !== undefined) {
-      clearTimeout(idle); // a wheel scratch hands over to the hand
-      idle = undefined;
-    }
+    clearTimeout(idle); // a wheel scratch hands over to the hand
+    idle = undefined;
+    stopHolding();
     el.setPointerCapture?.(e.pointerId);
     drag = { id: e.pointerId, angle: angleAt(e) ?? NaN };
     el.classList.add('is-dragging');
@@ -152,10 +195,7 @@ export function createDisc(options: DiscOptions): Disc {
     setDisabled(next) {
       disabled = next;
       if (next && drag) endDrag();
-      if (next && idle !== undefined) {
-        clearTimeout(idle);
-        endScratch();
-      }
+      if (next && (idle !== undefined || held)) endScratch();
       el.classList.toggle('is-disabled', next);
       el.setAttribute('aria-disabled', String(next));
     },

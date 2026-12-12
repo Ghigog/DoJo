@@ -207,16 +207,19 @@
 [data-room='wide'] .dojo-tutorial-card-box { grid-column: 3; grid-row: 1 / span 3; }
 [data-room='wide'] .dojo-tutorial-stars { grid-column: 2; grid-row: 2; align-self: center; flex-wrap: wrap; }
 [data-room='wide'] .dojo-tutorial-foot-actions { grid-column: 4; grid-row: 2 / span 2; align-self: end; flex-wrap: nowrap; }
-/* The card: sticker | words | OK, side by side. */
+/* The card: sticker | words, with OK tucked in beside the last line (the fail's note), so the words run the
+   full width instead of squeezing into a column beside a tall OK. */
 [data-room='wide'] .dojo-tutorial-card-box { grid-template-columns: auto minmax(0, 1fr) auto; }
-[data-room='wide'] .dojo-tutorial-card-icon { grid-column: 1; grid-row: 1 / span 4; }
+[data-room='wide'] .dojo-tutorial-card-icon { grid-column: 1; grid-row: 1 / span 3; align-self: start; }
 [data-room='wide'] .dojo-tutorial-card-title,
 [data-room='wide'] .dojo-tutorial-card-term,
-[data-room='wide'] .dojo-tutorial-card-text,
+[data-room='wide'] .dojo-tutorial-card-text { grid-column: 2 / -1; }
 [data-room='wide'] .dojo-tutorial-card-note { grid-column: 2; }
+/* No note (an intro, a result): OK sits beside the words' last line instead. */
+[data-room='wide'] .dojo-tutorial-card-box:has(.dojo-tutorial-card-note[hidden]) .dojo-tutorial-card-text { grid-column: 2; }
 [data-room='wide'] .dojo-tutorial-card-title { font-size: var(--text-4); }
 [data-room='wide'] .dojo-tutorial-card-text { font-size: var(--text-2); }
-[data-room='wide'] .dojo-tutorial-card-ok { grid-column: 3; grid-row: 1 / span 4; align-self: end; margin-top: 0; }
+[data-room='wide'] .dojo-tutorial-card-ok { grid-column: 3; align-self: end; margin-top: 0; }
 
 /* Phones in portrait: at the foot of the screen. */
 @media (max-width: 759px) {

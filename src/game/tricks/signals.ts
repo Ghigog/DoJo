@@ -37,7 +37,8 @@ export interface Snapshot {
 
 /** What the DJ's hands did that the snapshots can't show. */
 export type ControlEvent =
-  | { t: number; deck: DeckId; type: 'load' | 'sync' | 'play' | 'scratch-end' | 'tempo' }
+  /** `nudge`: a nudge key went down (, or .): Marsta! then counts it as synced, not matched by hand. */
+  | { t: number; deck: DeckId; type: 'load' | 'sync' | 'play' | 'scratch-end' | 'tempo' | 'nudge' }
   | { t: number; deck: DeckId; type: 'scratch'; delta: number };
 
 /** Gain the channel fader and crossfader give a deck, 0..1. */

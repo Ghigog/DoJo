@@ -127,6 +127,20 @@ describe('trick engine', () => {
     expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(true);
   });
 
+  it("doesn't call a held nudge a trainwreck: its 3% is the nudge, not the slider", () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(6);
+    // Held a beat and a half: about 45 ms of nudge, well inside the quarter-beat line.
+    r.state.B = { ...r.state.B, tempo: -3, nudge: -3 };
+    r.run(1.5);
+    r.state.B = { ...r.state.B, tempo: 0, nudge: 0 };
+    r.run(2);
+    expect(r.events.some((e) => e.type === 'bail' && e.id === 'minging')).toBe(false);
+  });
+
   it('settles again after a cue jump', () => {
     const r = rig();
     r.run(2);
@@ -611,22 +625,41 @@ describe('trick engine', () => {
       expect(hints(r).at(-1)).toBe('Deck B 0.4% too slow: tempo slider right.');
     });
 
-    it('with the speeds matched, says how far apart the kicks are and which nudge key closes it', () => {
+    it('with the speeds matched, says how far apart the kicks are and which way to move the record (a nudge would sync it)', () => {
       const r = cue({});
       r.state.B.position += 0.125;
       r.run(8); // the kicks are judged once both clocks settle after B's start
-      expect(hints(r).at(-1)).toBe('Deck B 125 ms ahead: hold ,');
+      expect(hints(r).at(-1)).toBe('Deck B 125 ms ahead: hold its record back.');
       expect(r.names()).not.toContain('marsta');
     });
 
-    it('keeps the hold bar filling with the ms readout while a nudge is held', () => {
+    it('counts a nudge as synced: no hold bar, no Marsta!, and the guide says Synced once locked', () => {
       const r = cue({ tempo: 3, nudge: 3 });
+      r.engine.note({ t: r.now(), deck: 'B', type: 'nudge' });
       r.state.B.position += 0.03; // 30 ms ahead, inside the 1/8-beat hold
       r.run(8);
       const last = r.events.filter((e) => e.type === 'progress').at(-1);
       const bar = last?.type === 'progress' ? last.items.find((p) => p.id === 'marsta') : undefined;
-      expect(bar?.value).toBeGreaterThan(0);
+      expect(bar?.value).toBe(0);
       expect(bar?.hint).toMatch(/^Deck B \d+ ms ahead: hold ,$/);
+      r.state.B = { ...r.state.B, tempo: 0, nudge: 0, position: r.state.B.position - 0.03 };
+      r.run(8);
+      expect(hints(r).at(-1)).toBe('Synced! Nudged: no Marsta.');
+      expect(r.names()).not.toContain('marsta');
+    });
+
+    it('scores Marsta! again once the slider leaves the match after a nudge and the DJ matches by hand', () => {
+      const r = cue({});
+      r.engine.note({ t: r.now(), deck: 'B', type: 'nudge' });
+      r.run(8);
+      expect(r.names()).not.toContain('marsta');
+      r.state.B.tempo = 2;
+      r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+      r.run(1);
+      r.state.B.tempo = 0;
+      r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
+      r.run(8);
+      expect(r.names()).toContain('marsta');
     });
 
     it('reads the speeds without a held nudge, so it stays live while nudging', () => {
@@ -662,7 +695,7 @@ describe('trick engine', () => {
       expect(hints(r).at(-1)).toBe('Deck B 50 ms ahead: hold ,');
       r.state.B.position -= 0.05;
       r.run(1);
-      expect(hints(r).at(-1)).toBe('Locked. Synced: no Marsta!');
+      expect(hints(r).at(-1)).toBe('Synced! No Marsta.');
       expect(r.names()).not.toContain('marsta');
     });
 
