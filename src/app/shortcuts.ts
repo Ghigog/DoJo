@@ -22,6 +22,8 @@ export type ShortcutAction =
   | { type: 'snap'; target: GlideTarget; direction: -1 | 1 }
   /** Q / E: that deck's EQ back to flat (all three bands), whichever deck is selected. */
   | { type: 'flattenEq'; deck: DeckId }
+  /** L: the selected deck to the headphones, or back out. */
+  | { type: 'phones' }
   | { type: 'centre' }
   | { type: 'nudge'; direction: -1 | 1 }
   | { type: 'genres' }
@@ -60,6 +62,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['N', 'M'], action: 'Turn Low down / up' },
   { keys: ['↑', '↓'], action: 'Slide the fader up / down on the selected deck' },
   { keys: ['Q', 'E'], action: "Reset Deck A / B's EQ: High, Mid and Low back to flat (any deck selected)" },
+  { keys: ['L'], action: 'Selected deck to the headphones / back out' },
   { keys: ['⇧'], action: 'With any of the keys above: twice as fast' },
   { keys: [altKey('U'), altKey('I')], action: 'Jump to the next stop: kill, Flat or full for EQ (J/K, N/M too); 0, 80% or full for ↑/↓' },
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
@@ -69,7 +72,7 @@ export const SHORTCUTS: ShortcutRow[] = [
 ];
 
 /** Glide keys only act on the first keydown: a tap, not a hold, speeds them up. */
-const NO_REPEAT = new Set([' ', 's', 'x', 'p', '-', '1', '2', 'c', 'g', 'h', '?', 'q', 'e']);
+const NO_REPEAT = new Set([' ', 's', 'x', 'p', '-', '1', '2', 'c', 'g', 'h', '?', 'q', 'e', 'l']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const GLIDE_KEYS: Record<string, { target: GlideTarget; direction: -1 | 1 }> = {
   a: { target: 'crossfader', direction: -1 }, d: { target: 'crossfader', direction: 1 },
@@ -106,6 +109,7 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
     case 'x': return { type: 'jumpToCue' };
     case '-': return { type: 'sync' };
     case 'c': return { type: 'centre' };
+    case 'l': return { type: 'phones' };
     case ',': return { type: 'nudge', direction: -1 };
     case '.': return { type: 'nudge', direction: 1 };
     case 'g': return { type: 'genres' };
@@ -244,6 +248,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
         break;
       }
       case 'flattenEq': flattenEq(action.deck); break;
+      case 'phones': mixer?.channels[active].togglePhones(); break;
       case 'centre':
         glides.stop(crossfader);
         crossfader.centre();

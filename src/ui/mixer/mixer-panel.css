@@ -44,6 +44,9 @@
 }
 .dojo-mixer-channel + .dojo-mixer-channel { border-left: var(--line) solid var(--color-ink); }
 .dojo-mixer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--text-4);
   font-weight: 900;
@@ -60,7 +63,6 @@
   align-items: center;
   gap: var(--space-3);
 }
-.dojo-mixer-knob .dojo-mixer-label { width: 4ch; }
 .dojo-mixer-volume {
   display: flex;
   flex-direction: column;
@@ -71,7 +73,9 @@
 .dojo-mixer-cross {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  --cross-pad-t: var(--space-4);
+  --cross-pad-x: var(--space-5);
+  padding: var(--cross-pad-t) var(--cross-pad-x) var(--space-5);
   border-top: var(--line) solid var(--color-ink);
 }
 .dojo-mixer-cross-track {
@@ -102,8 +106,7 @@
   gap: var(--space-1);
 }
 @media (min-width: 1100px) {
-  [data-key-hints='on'] .dojo-mixer-knob { gap: var(--space-1); }
-  [data-key-hints='on'] .dojo-mixer-knob .dojo-mixer-label { margin-left: var(--space-1); }
+  [data-key-hints='on'] .dojo-mixer-knob { gap: var(--space-2); }
 }
 .dojo-mixer-cross-head {
   display: flex;
@@ -128,12 +131,12 @@
 @media (max-height: 900px) {
   .dojo-mixer-channel { gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-4); }
   .dojo-mixer-eq { gap: var(--space-2); }
-  .dojo-mixer-cross { padding: var(--space-3) var(--space-5) var(--space-4); }
+  .dojo-mixer-cross { --cross-pad-t: var(--space-3); padding: var(--cross-pad-t) var(--cross-pad-x) var(--space-4); }
 }
 @media (max-height: 760px) {
   .dojo-mixer-bar { min-height: 44px; }
   .dojo-mixer-channel { gap: var(--space-2); padding: var(--space-2); }
-  .dojo-mixer-cross { padding: var(--space-2) var(--space-4) var(--space-3); }
+  .dojo-mixer-cross { --cross-pad-t: var(--space-2); --cross-pad-x: var(--space-4); padding: var(--cross-pad-t) var(--cross-pad-x) var(--space-3); }
 }
 /* Phones: compact channel, knobs stacked beside a short fader. */
 /* Phones and tablets: below the desktop breakpoint there is never room for the tall layout. */
@@ -154,7 +157,6 @@
   .dojo-mixer-deck { font-size: var(--text-4); }
   .dojo-mixer-eq { gap: 0; }
   .dojo-mixer-knob { gap: var(--space-1); }
-  .dojo-mixer-knob .dojo-mixer-label { width: 3ch; font-size: var(--text-1); }
   .dojo-mixer-eq .dojo-knob { width: 44px; height: 44px; }
   .dojo-mixer .dojo-slider.is-vertical { height: 96px; }
   .dojo-mixer-volume .dojo-mixer-label { font-size: var(--text-1); }
@@ -174,7 +176,7 @@
   .dojo-mixer-volume { grid-column: 2; grid-row: 2; gap: 0; }
   .dojo-mixer .dojo-slider.is-vertical { height: 88px; width: 56px; }
   .dojo-mixer-cross { padding: var(--space-1) var(--space-4); }
-  .dojo-mixer-cross-head { display: none; }
+  .dojo-mixer-cross-head .dojo-mixer-label { display: none; }
 }
 
 /* Short phones: the 'Mixer' band goes (the panel keeps its aria-label) so both decks fit. */
@@ -182,15 +184,72 @@
   .dojo-mixer-bar { display: none; }
 }
 
-/* Q / E (flatten this deck's EQ) sit beside the bar's letter on the mixer's side, outside the layout. */
-.dojo-mixer-toggle-key {
-  position: absolute;
-  left: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  margin-left: var(--space-2);
+/* Under each fader: that deck to the headphones. Green while it's in them. */
+.dojo-mixer-phones {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 3px 6px;
+  border: var(--line) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+  cursor: pointer;
 }
-.dojo-mixer-deck[data-deck='B'] .dojo-mixer-toggle-key { left: auto; right: 100%; margin: 0 var(--space-2) 0 0; }
+.dojo-mixer-phones svg { width: 20px; height: 20px; }
+.dojo-mixer-phones[aria-pressed='true'] { background: var(--color-tool-cue); color: var(--color-on-cue); }
+.dojo-mixer-phones:active { transform: translate(1px, 1px); box-shadow: none; }
+.dojo-mixer-phones:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+
+/* The outputs: Main and headphone dials, each with its device picker. On desktop a row of its own over
+   the crossfader; below that, two small dials at the end of the crossfader's head. */
+.dojo-mixer-out {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--space-3);
+}
+.dojo-mixer-out-item { display: flex; align-items: center; gap: var(--space-2); }
+.dojo-mixer-out .dojo-knob { width: 40px; height: 40px; }
+.dojo-mixer-out-pick {
+  max-width: 14ch;
+  padding: 3px 20px 3px 6px;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-ink) 50%),
+    linear-gradient(135deg, var(--color-ink) 50%, transparent 50%);
+  background-position: calc(100% - 11px) 55%, calc(100% - 7px) 55%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  border: var(--line-thin) solid var(--color-ink);
+  border-radius: 0;
+  background-color: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+.dojo-mixer-cross-head { flex-wrap: wrap; }
+@media (min-width: 1100px) {
+  .dojo-mixer-out {
+    order: -1;
+    flex: 1 0 100%;
+    margin: calc(-1 * var(--cross-pad-t)) calc(-1 * var(--cross-pad-x)) var(--space-2);
+    padding: var(--space-2) var(--cross-pad-x);
+    border-bottom: var(--line) solid var(--color-ink);
+  }
+  /* Shorter faders make room for the outputs row. */
+  .dojo-mixer .dojo-slider.is-vertical { height: clamp(72px, 14dvh, 140px); }
+}
+@media (max-width: 1099px) {
+  .dojo-mixer-out { order: 1; margin-left: auto; gap: var(--space-2); }
+  .dojo-mixer-out .dojo-knob { width: 30px; height: 30px; }
+  .dojo-mixer-out-pick { display: none; }
+  .dojo-mixer .dojo-mixer-phones { padding: 2px 4px; box-shadow: 2px 2px 0 var(--color-ink); }
+  .dojo-mixer .dojo-mixer-phones svg { width: 18px; height: 18px; }
+}
 
 /* Very short landscape (under 380px tall): smaller knobs and fader so the crossfader stays on screen. */
 @media (orientation: landscape) and (max-height: 380px) {
@@ -198,8 +257,17 @@
   .dojo-mixer-eq .dojo-knob { width: 36px; height: 36px; }
   .dojo-mixer .dojo-slider.is-vertical { height: 76px; }
   .dojo-mixer-cross { padding: 0 var(--space-3) var(--space-1); }
+  .dojo-mixer-out .dojo-knob { width: 26px; height: 26px; }
   .dojo-mixer-cross .dojo-slider.is-horizontal { height: 40px; }
-  .dojo-mixer-cross-head { display: none; }
+  /* No room for a head row: the two output dials sit at the crossfader's right end. */
+  .dojo-mixer-cross { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); }
+  .dojo-mixer-cross-head { display: contents; }
+  .dojo-mixer-cross-head .dojo-mixer-label, .dojo-mixer-cross-centre { display: none; }
+  .dojo-mixer-cross-track { grid-row: 1; grid-column: 1; }
+  .dojo-mixer-out { grid-row: 1; grid-column: 2; gap: var(--space-1); margin: 0; }
+  .dojo-mixer .dojo-mixer-volume .dojo-slider.is-vertical { height: calc(var(--mixer-knob) * 3 - 28px); }
+  .dojo-mixer .dojo-mixer-phones { padding: 1px 3px; }
+  .dojo-mixer .dojo-mixer-phones svg { width: 15px; height: 15px; }
 }
 @media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
   .dojo-mixer-channel { column-gap: var(--space-1); padding: var(--space-1); }
@@ -232,27 +300,8 @@
   .dojo-mixer .dojo-mixer-channel[data-deck='A'] > .dojo-mixer-eq { grid-column: 2; }
   .dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-eq { grid-column: 1; }
   .dojo-mixer .dojo-mixer-channel[data-deck='B'] > .dojo-mixer-volume { grid-column: 2; }
-  /* A knob row: the knob, with its label over its down / up key caps on the outer side. */
-  .dojo-mixer .dojo-mixer-knob {
-    display: grid;
-    grid-template-rows: auto auto;
-    align-items: center;
-    align-content: center;
-    gap: 2px var(--space-1);
-  }
-  .dojo-mixer .dojo-mixer-knob > .dojo-knob { grid-row: 1 / 3; }
-  .dojo-mixer .dojo-mixer-knob > .dojo-mixer-label { grid-row: 1; width: auto; }
-  .dojo-mixer .dojo-mixer-knob > .dojo-key { grid-row: 2; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob { grid-template-columns: auto auto auto; justify-content: end; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-knob { grid-column: 3; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-mixer-label { grid-column: 1 / 3; text-align: end; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-key:first-child { grid-column: 1; justify-self: end; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='A'] .dojo-mixer-knob > .dojo-key:not(:first-child) { grid-column: 2; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob { grid-template-columns: auto auto auto; justify-content: start; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-knob { grid-column: 1; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-mixer-label { grid-column: 2 / 4; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-key:first-child { grid-column: 2; }
-  .dojo-mixer .dojo-mixer-channel[data-deck='B'] .dojo-mixer-knob > .dojo-key:not(:first-child) { grid-column: 3; justify-self: start; }
+  /* A knob row: just the knob (its label is on its face; no key caps here). */
+  .dojo-mixer .dojo-mixer-knob { display: flex; justify-content: center; }
   .dojo-mixer .dojo-mixer-eq { gap: var(--space-2); }
   /* Fader caption: 'Fader' on one line, its ↑ / ↓ caps under it, so the column stays slim. */
   .dojo-mixer .dojo-mixer-volume .dojo-mixer-keys { flex-wrap: wrap; justify-content: center; max-width: 64px; row-gap: 2px; }
@@ -272,4 +321,15 @@
 @media (orientation: landscape) and (max-height: 380px) {
   .dojo-mixer { --mixer-knob: 34px; }
   .dojo-mixer .dojo-mixer-eq { gap: var(--space-1); }
+}
+
+/* Short desktop windows (laptops): smaller knobs, shorter faders and a slimmer outputs row, so the
+   crossfader stays on screen under the outputs. */
+@media (min-width: 1100px) and (max-height: 900px) {
+  .dojo-mixer-eq .dojo-knob { width: clamp(38px, 6dvh, 52px); height: clamp(38px, 6dvh, 52px); }
+  .dojo-mixer .dojo-slider.is-vertical { height: clamp(64px, 11dvh, 120px); }
+  .dojo-mixer-out { padding-block: var(--space-1); }
+  .dojo-mixer-out .dojo-knob { width: 34px; height: 34px; }
+  .dojo-mixer-phones { padding: 2px 5px; }
+  .dojo-mixer-phones svg { width: 18px; height: 18px; }
 }

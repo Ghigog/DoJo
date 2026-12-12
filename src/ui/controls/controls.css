@@ -234,7 +234,8 @@
 .dojo-slider.is-disabled { opacity: 0.4; }
 .dojo-slider.is-disabled input { cursor: not-allowed; }
 
-/* Knob: a flat paper disc with an ink pointer. */
+/* Knob: a flat paper disc whose outline runs into a sharp pointer on its rim (the SVG shape turns with the
+   value); its label (`face`) is printed on it and stays upright. */
 .dojo-knob {
   --angle: 0deg;
   width: clamp(44px, 7.5dvh, 56px);
@@ -246,22 +247,39 @@
 .dojo-knob-dial {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-full);
-  border: var(--line) solid var(--color-ink);
-  background: var(--tool);
   transform: rotate(var(--angle)) scale(1);
   transition: scale var(--motion-fast) var(--ease-bounce);
 }
-.dojo-knob-dial::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 50%;
-  width: 4px;
-  height: 18px;
-  margin-left: -2px;
-  background: var(--color-ink);
+.dojo-knob-shape {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
+.dojo-knob-shape path {
+  fill: var(--tool);
+  stroke: var(--color-ink);
+  stroke-width: var(--line);
+  stroke-linejoin: miter;
+  stroke-miterlimit: 10;
+  vector-effect: non-scaling-stroke;
+}
+.dojo-knob-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--on-tool);
+  font-family: var(--font-display);
+  font-size: clamp(8px, 1.3dvh, 11px);
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  transition: scale var(--motion-fast) var(--ease-bounce);
+}
+.dojo-knob-face svg { width: 52%; height: 52%; }
+.dojo-knob.is-dragging .dojo-knob-face { scale: 1.1; }
 /* Where the turn stops: a faint dash just outside the dial at each end of its 270° sweep. */
 .dojo-knob-stop {
   position: absolute;

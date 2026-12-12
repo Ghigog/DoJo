@@ -28,9 +28,11 @@ function fakePlayer(): DeckPlayer {
 const mixState = (): MixerState => ({
   crossfader: -0.5,
   channels: {
-    A: { volume: 0.8, eq: { low: -1, mid: 0, high: 0.2 } },
-    B: { volume: 1, eq: { low: 0, mid: 0, high: 0 } },
+    A: { volume: 0.8, eq: { low: -1, mid: 0, high: 0.2 }, cue: false },
+    B: { volume: 1, eq: { low: 0, mid: 0, high: 0 }, cue: false },
   },
+  main: 1,
+  phones: 1,
 });
 
 function sources(): SamplerSources {

@@ -2,7 +2,7 @@ import { syncTempoPercent } from '../audio/beat/beat';
 import { MAX_TEMPO_PERCENT } from '../audio/deck/tempo';
 import { getAudioContext, unlockAudio } from '../audio/context';
 import { createDeckPlayer } from '../audio/deck/deck';
-import { createMixer } from '../audio/mixer/mixer';
+import { createAudioElementSink, createMixer } from '../audio/mixer/mixer';
 import { createDeckFx } from '../audio/fx/fx';
 import * as store from '../cloud/credentials';
 import { createKoofrSource, KOOFR_DESCRIPTOR } from '../cloud/koofr/koofr';
@@ -59,7 +59,7 @@ export function createApp(root: HTMLElement): void {
   unlockOnFirstGesture(document, () => void unlockAudio());
   trackFocusSource(document);
 
-  const mixer = createMixer(ctx);
+  const mixer = createMixer(ctx, { createSinkPlayer: createAudioElementSink });
   // Each deck plays through its FX pad into its mixer channel.
   const fx = {
     A: createDeckFx(ctx, mixer.channel('A').input),
