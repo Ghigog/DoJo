@@ -1,4 +1,4 @@
-import type { TutorView } from '../../game/tutorial/tutor';
+import type { PlanItem, TutorView } from '../../game/tutorial/tutor';
 import { trickIcon } from '../tricks/icons';
 import { createButton } from '../controls';
 import { groupColor, progressRow, sparkles } from '../tricks/tricks';
@@ -53,6 +53,23 @@ export function countdownText(beats: number | null): string {
   const bars = Math.ceil(beats / 4);
   return bars === 1 ? 'Phrase in 1 bar' : `Phrase in ${bars} bars`;
 }
+
+/** How many of the plan's steps show at once: the last one done, the open one and what comes next. */
+export const PLAN_SHOWN = 3;
+
+/** The stretch of the plan to show: from the step before the open one, `PLAN_SHOWN` long. */
+export function planWindow(plan: readonly PlanItem[], shown = PLAN_SHOWN): PlanItem[] {
+  const now = plan.findIndex((p) => p.state !== 'done');
+  const at = now === -1 ? plan.length : now;
+  const start = Math.max(0, Math.min(at - 1, plan.length - shown));
+  return plan.slice(start, start + shown);
+}
+
+/** Where the bubble sits: in the header beside the coach, or in the decks' lesson strip (FX hidden while it runs). */
+export type BubblePlace = 'header' | 'deck';
+
+/** Text-size steps the bubble takes down, one by one, until its words fit the strip (data-fit). */
+export const FIT_STEPS = 3;
 
 /**
  * The tutorial's face: a 'Teach me' switch for the header and the coach's speech bubble, which says one
@@ -194,6 +211,70 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   const meters = el('div', 'dojo-tutorial-progress');
   bubble.append(head, text, timing, hint, meters, foot);
 
+  // The lesson strip's second card (on deck B while a lesson runs where the decks show FX): Progress, the lesson's
+  // bars and the coach's live read, big; and The plan, the try's steps ticked off, with Skip, Reset and ×.
+  const side = el('section', 'dojo-lesson-side');
+  side.setAttribute('aria-label', 'Lesson progress');
+  side.hidden = true;
+  const progressCol = el('div', 'dojo-lesson-side-progress');
+  const progressEmpty = el('p', 'dojo-lesson-side-empty', 'Your progress shows here as you go.');
+  const planCol = el('div', 'dojo-lesson-side-plan');
+  const planHead = el('div', 'dojo-lesson-side-head');
+  const planTitle = el('h3', 'dojo-lesson-side-title', 'The plan');
+  const planList = el('ol', 'dojo-lesson-plan');
+  const sideCols = el('div', 'dojo-lesson-side-cols');
+  sideCols.append(progressCol, planCol);
+  side.append(sideCols);
+  let place: BubblePlace = 'header';
+
+  /** Moves the bubble's parts to suit where it is: all in one bubble in the header, or split over the strip. */
+  function setPlace(next: BubblePlace) {
+    place = next;
+    bubble.dataset.place = next;
+    if (next === 'deck') {
+      head.replaceChildren(icon, label);
+      footActions.replaceChildren(skip, reset, again, close);
+      bubble.replaceChildren(head, cardBox, timing, text);
+      progressCol.replaceChildren(el('h3', 'dojo-lesson-side-title', 'Progress'), meters, hint, progressEmpty);
+      planHead.replaceChildren(planTitle);
+      planCol.replaceChildren(planHead, planList);
+      // The lesson squares and Skip, Reset, × run along the card's top.
+      side.replaceChildren(foot, sideCols);
+    } else {
+      head.replaceChildren(icon, label, skip, close);
+      footActions.replaceChildren(reset, again);
+      bubble.replaceChildren(head, cardBox, text, timing, hint, meters, foot);
+      side.hidden = true;
+    }
+    fitKey = '';
+    fit();
+  }
+
+  /** In a short strip, fewer plan steps: the one done before goes first, then the furthest ahead, never the open one. */
+  function trimPlan() {
+    if (place !== 'deck' || side.hidden) return;
+    while (planList.children.length > 1 && planList.scrollHeight > planList.clientHeight + 1) {
+      const first = planList.firstElementChild as HTMLElement;
+      (first.dataset.state === 'done' ? first : planList.lastElementChild!).remove();
+    }
+  }
+
+  let fitKey = '';
+  /**
+   * In the strip the bubble never grows: its words step down a size at a time (data-fit) until they fit the space
+   * it has. Measured only when the words or the bubble's size change.
+   */
+  function fit() {
+    if (place !== 'deck' || bubble.hidden) return;
+    const key = `${text.textContent}|${cardKey}|${bubble.clientWidth}x${bubble.clientHeight}`;
+    if (key === fitKey) return;
+    fitKey = key;
+    let f = 0;
+    bubble.dataset.fit = '0';
+    while (f < FIT_STEPS && bubble.scrollHeight > bubble.clientHeight + 1) bubble.dataset.fit = String(++f);
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fit()).observe(bubble);
+
   // Anything the coach needs read while nothing is mixing (a lesson's intro, its result, why a try failed) shows
   // in the bubble itself, in place of the step, with an OK: a sticker (the nasty on a fail, else the trick), the
   // message, and OK (or Enter). It takes no focus, so every deck key keeps working.
@@ -255,6 +336,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
       .slice(0, 2)
       .map((p) => progressRow({ ...p, hint: undefined }));
     meters.replaceChildren(...rows);
+    progressEmpty.hidden = rows.length > 0 || !hint.hidden;
   }
 
   /** The engine's progress for tricks under way (empty when none is). */
@@ -267,6 +349,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     on = v.on;
     button.setAttribute('aria-pressed', String(v.on));
     bubble.hidden = !v.on;
+    side.hidden = !v.on || place !== 'deck';
     renderCard(v.on ? v.card : null, v.combo ?? v.trick);
     if (!v.on) return;
     bubble.dataset.tone = v.tone;
@@ -275,6 +358,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     if (group) {
       bubble.dataset.group = group;
       bubble.style.setProperty('--stripe', groupColor(group));
+      side.style.setProperty('--stripe', groupColor(group));
     }
     const iconKey = v.combo ?? (v.trick ? `${v.trick}:${lesson?.band ?? ''}` : '');
     if (iconKey !== lastIcon) {
@@ -303,6 +387,18 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     timing.hidden = countdown.hidden && beats.hidden;
     ownTricks = { trick: v.trick, keys: new Set(v.combo ? comboParts(v.combo) : []) };
     renderProgress();
+    const plan = v.plan ?? [];
+    const shown = planWindow(plan);
+    const doneCount = plan.filter((p) => p.state === 'done').length;
+    planTitle.textContent = plan.length ? `The plan · ${Math.min(plan.length, doneCount + 1)}/${plan.length}` : 'The plan';
+    planList.replaceChildren(...shown.map((p) => {
+      const li = el('li', 'dojo-lesson-plan-step');
+      li.append(el('span', '', p.text));
+      li.dataset.state = p.state;
+      if (p.state === 'now') li.setAttribute('aria-current', 'step');
+      return li;
+    }));
+    trimPlan();
     stars.replaceChildren(
       ...inGroup.map((i) => {
         const s = v.stars[i];
@@ -325,9 +421,10 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
         return li;
       }),
     );
+    fit();
   }
 
-  return { button, bubble, card: cardBox, picker, render, setProgress, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
+  return { button, bubble, side, card: cardBox, picker, render, setProgress, setPlace, place: () => place, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
 }
 
 export type Tutorial = ReturnType<typeof createTutorial>;

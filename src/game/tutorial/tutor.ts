@@ -86,6 +86,16 @@ export interface TutorView {
   skipped?: boolean[];
   /** The card waiting for OK, or null. */
   card: TutorCard | null;
+  /**
+   * The try's steps as a checklist, in order (the novice basics only on a first try, no show-only steps): what each
+   * asks, and whether it is done, open now or still to come. Empty outside a try.
+   */
+  plan?: PlanItem[];
+}
+
+export interface PlanItem {
+  text: string;
+  state: 'done' | 'now' | 'next';
 }
 
 export type TutorMood = 'cheer' | 'celebrate' | 'hmm';
@@ -642,6 +652,8 @@ export function createTutor({
       // A step met from the moment it came up needs no hold: setup the DJ already did passes at once.
       if (step.holdBeats && !metSinceEntry && s.t - holdSince < step.holdBeats * c.beat) return;
       if (stepIndex >= l.steps.length - 1) return; // the last step ends with the engine's land
+      // The DJ just did what the step asked (it wasn't already done when it came up): the coach is pleased.
+      if (!metSinceEntry) onMood('cheer');
       if (!metSinceEntry && step.breathe) {
         const praise = step.praise ?? 'Nice.';
         // Once both decks are live the next step may be a fix the mix needs now (a Low down after a drop):
@@ -682,6 +694,17 @@ export function createTutor({
     let hint: string | null = null;
     let countdown: number | null = null;
     let pulse: number | null = null;
+    let plan: PlanItem[] = [];
+    if ((phase === 'step' || phase === 'breathe' || phase === 'intro') && s && l) {
+      const c = ctx(s);
+      plan = l.steps
+        .map((st, k) => [st, k] as const)
+        .filter(([st]) => st.wait === undefined && (!st.basic || c.first))
+        .map(([st, k]) => ({
+          text: st.say(c),
+          state: phase === 'intro' || k > stepIndex ? 'next' : k < stepIndex || phase === 'breathe' ? 'done' : 'now',
+        }));
+    }
     if (phase === 'intro' && s) hint = gateText(s, lineOpen);
     if (phase === 'intro' && !s) hint = gateText(null, false);
     if (phase === 'step' && s && l) {
@@ -718,6 +741,7 @@ export function createTutor({
       stars: lessons.map((x) => results[x.key]?.stars ?? null),
       skipped: lessons.map((x) => skippedKeys.has(x.key)),
       card: phase === 'off' ? null : card,
+      plan,
     };
   }
 

@@ -111,6 +111,9 @@ export function nudgedTempo(tempoPercent: number, direction: -1 | 0 | 1): number
 
 export const BROWSE_TEXT = 'Browse';
 
+/** Time left under which the deck's time remaining turns red, as on a club deck. */
+export const ENDING_SECONDS = 30;
+
 export function createDeck({
   id,
   player,
@@ -292,8 +295,9 @@ export function createDeck({
   const platter = document.createElement('div');
   platter.className = 'dojo-deck-platter';
   platter.append(stage, disc.el);
-  const elapsed = text('span', '', '');
-  const remaining = text('span', '', '');
+  const elapsed = text('span', 'dojo-deck-elapsed', '');
+  // Time left is what a DJ watches (run out and the room goes quiet), so it is the big one; red in the last 30 s.
+  const remaining = text('span', 'dojo-deck-remaining', '');
   const time = document.createElement('div');
   time.className = 'dojo-deck-time';
   time.append(elapsed, remaining);
@@ -433,8 +437,12 @@ export function createDeck({
   // FX pad under the tempo slider. Echo follows the tempo the deck plays at.
   const playingBpm = () => (bpm ? bpm * (1 + tempoPercent / 100) : null);
   const fxPad: FxPad | null = fx ? createFxPad({ deck: id, fx, getBpm: playingBpm }) : null;
+  // The lesson strip: where the FX pad is while a lesson runs (the app fills it with the coach or the lesson's
+  // progress, and hides the pad with data-lesson-strip on the root).
+  const lessonSlot = document.createElement('div');
+  lessonSlot.className = 'dojo-deck-lesson';
   if (fxPad) {
-    body.append(fxPad.el);
+    body.append(fxPad.el, lessonSlot);
     // Phones: no room for the pad, so an FX button opens it over the deck (tap) or throws the
     // effect from a floating grid (press and hold). Hidden where the pad shows.
     const close = document.createElement('button');
@@ -601,7 +609,9 @@ export function createDeck({
     waveform.setCue(player.getCuePoint());
     elapsed.textContent = formatTime(position);
     cueTime.textContent = formatTime(player.getCuePoint());
-    remaining.textContent = `−${formatTime(player.getDuration() - position)}`;
+    const left = player.getDuration() - position;
+    remaining.textContent = `−${formatTime(left)}`;
+    remaining.toggleAttribute('data-ending', player.getDuration() > 0 && left <= ENDING_SECONDS);
     disc.setPosition(position);
     disc.setPlaying(player.state === 'playing');
     waveform.setPlaying(player.state === 'playing');
@@ -749,6 +759,8 @@ export function createDeck({
 
   return {
     el,
+    /** Where the lesson strip goes while a lesson runs (empty otherwise). */
+    lessonSlot,
     getBpm: () => bpm,
     /** Where the loaded track's first beat falls, in seconds of track; with the BPM it is the beat grid. */
     getBeatOffset: () => beatOffset,

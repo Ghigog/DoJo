@@ -316,20 +316,57 @@
   .dojo-tutorial-card-box { animation: none; }
 }
 
-/* The coach's mark: the control the open lesson step needs (src/ui/tutorial/coach-marks.ts). A marker-pen
-   ring in the coach's red (his cap), solid so it never reads as a drop zone's cut line, that breathes out
-   and back so the eye finds it. */
-.dojo-coach-mark {
-  outline: var(--line-rule) solid var(--color-brand) !important;
-  outline-offset: 5px;
-  animation: dojo-coach-mark 1.2s var(--ease-out) infinite alternate;
+/* The coach's mark: the controls the open lesson step needs (src/ui/tutorial/coach-marks.ts). A soft yellow glow
+   drawn over each one (a ring of its own, so it reads on any control's colour), and a dot that runs round its
+   outline or, where the step wants the control moved one way, travels that way from where it is now, with a short
+   trail. The control itself only carries the class. */
+.dojo-coach-glow {
+  position: fixed;
+  z-index: 48;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 3px var(--color-tool-volume),
+    0 0 16px 6px color-mix(in srgb, var(--color-tool-volume) 75%, transparent),
+    0 0 40px 16px color-mix(in srgb, var(--color-tool-volume) 35%, transparent);
+  pointer-events: none;
+  animation: dojo-coach-glow 1.4s var(--ease-out) infinite alternate;
 }
-@keyframes dojo-coach-mark {
-  from { outline-offset: 3px; }
-  to { outline-offset: 8px; }
+.dojo-coach-glow[hidden] { display: none; }
+.dojo-coach-glow[data-round='true'] { border-radius: 50%; }
+.dojo-coach-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-tool-volume);
+  offset-rotate: 0deg;
+  animation: dojo-coach-orbit 2.4s linear infinite;
+}
+.dojo-coach-dot[data-trail='1'] { width: 11px; height: 11px; border-width: 2px; opacity: 0.65; animation-delay: 0.09s; }
+.dojo-coach-dot[data-trail='2'] { width: 7px; height: 7px; border-width: 2px; opacity: 0.35; animation-delay: 0.18s; }
+.dojo-coach-glow[data-motion='sweep'] .dojo-coach-dot { animation: dojo-coach-sweep 1.3s var(--ease-out) infinite; }
+.dojo-coach-glow[data-motion='sweep'] .dojo-coach-dot[data-trail='1'] { animation-delay: 0.07s; }
+.dojo-coach-glow[data-motion='sweep'] .dojo-coach-dot[data-trail='2'] { animation-delay: 0.14s; }
+@keyframes dojo-coach-orbit {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+@keyframes dojo-coach-sweep {
+  0% { offset-distance: 0%; opacity: 0; }
+  12% { opacity: 1; }
+  80% { offset-distance: 100%; opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes dojo-coach-glow {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dojo-coach-mark { animation: none; }
+  .dojo-coach-glow { animation: none; }
+  .dojo-coach-dot { display: none; }
 }
 
 /* The bubble's left edge takes the lesson group's colour (Fade blue, EQ green, Deck purple, gold). */
@@ -424,4 +461,144 @@
 @media (max-width: 520px) {
   .dojo-lesson-picker { padding: var(--space-2); }
   .dojo-lesson-picker-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* In the lesson strip (data-place='deck', on deck A while a lesson runs): a big paper bubble beside the coach that
+   fills the strip and never grows past it. What to do is the biggest thing in it; the words step down a size at a
+   time (data-fit, set by tutorial.ts) until they fit. Its edge takes the group's colour, green on praise, red on a
+   fix. */
+.dojo-tutorial[data-place='deck'] {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  flex: 1 1 auto;
+  align-content: center;
+  width: auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-left: 10px solid var(--stripe, var(--color-ink));
+  box-shadow: none;
+  transform: none;
+  animation: none;
+}
+.dojo-tutorial[data-place='deck']::before { display: none; }
+.dojo-tutorial[data-place='deck']::after {
+  top: 50%;
+  left: -26px;
+  margin-top: -12px;
+  border-width: 12px 16px 12px 0;
+  border-right-color: var(--stripe, var(--color-ink));
+}
+.dojo-tutorial[data-place='deck'][data-tone='praise'],
+.dojo-tutorial[data-place='deck'][data-tone='result'] { --stripe: var(--color-good); box-shadow: none; }
+.dojo-tutorial[data-place='deck'][data-tone='fix'] { --stripe: var(--color-bad); box-shadow: none; }
+.dojo-tutorial[data-place='deck'][data-tone='done'] { box-shadow: none; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-label { display: flex; align-items: baseline; gap: var(--space-2); flex: 0 1 auto; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-icon .dojo-trick-icon { width: 28px; height: 28px; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-text {
+  font-size: var(--text-6);
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-beat { width: 14px; height: 14px; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-beat:first-child { width: 18px; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-title { font-size: var(--text-6); }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-text { font-size: var(--text-4); }
+.dojo-tutorial[data-place='deck'][data-fit='0'] .dojo-tutorial-card-box[data-kind='intro'] .dojo-tutorial-card-text { font-size: var(--text-5); font-weight: 700; }
+.dojo-tutorial[data-place='deck'][data-fit='1'] .dojo-tutorial-text,
+.dojo-tutorial[data-place='deck'][data-fit='1'] .dojo-tutorial-card-title { font-size: var(--text-5); }
+.dojo-tutorial[data-place='deck'][data-fit='1'] .dojo-tutorial-card-text { font-size: var(--text-3); }
+.dojo-tutorial[data-place='deck'][data-fit='2'] .dojo-tutorial-text,
+.dojo-tutorial[data-place='deck'][data-fit='2'] .dojo-tutorial-card-title { font-size: var(--text-4); }
+.dojo-tutorial[data-place='deck'][data-fit='2'] .dojo-tutorial-card-text { font-size: var(--text-2); }
+.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-text { font-size: var(--text-3); }
+.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-title { font-size: var(--text-3); }
+.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-text { font-size: var(--text-1); }
+.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-note { display: none; }
+
+/* The strip's second card, on deck B: Progress (the lesson's bars and the coach's live read, big) | The plan. */
+.dojo-lesson-side {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 8px solid var(--stripe, var(--color-ink));
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.dojo-lesson-side[hidden] { display: none; }
+.dojo-lesson-side-cols {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  min-height: 0;
+}
+.dojo-lesson-side .dojo-tutorial-foot { flex-wrap: nowrap; }
+.dojo-lesson-side-progress,
+.dojo-lesson-side-plan { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
+.dojo-lesson-side-head { display: flex; align-items: center; gap: var(--space-1); }
+.dojo-lesson-side-head .dojo-lesson-side-title { flex: 1; }
+.dojo-lesson-side .dojo-tutorial-foot-actions { flex-wrap: nowrap; gap: var(--space-1); }
+.dojo-lesson-side .dojo-tutorial-action { min-height: 24px; padding: 0 6px; }
+.dojo-lesson-side .dojo-tutorial-action.is-close { width: 24px; padding: 0; }
+.dojo-lesson-side-title {
+  margin: 0;
+  font: 700 var(--text-1) / 1.2 var(--font-mono);
+  letter-spacing: var(--tracking-label);
+  color: var(--color-ink-soft);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-lesson-side .dojo-tutorial-hint {
+  font: 800 var(--text-4) / 1.2 var(--font-body);
+  color: var(--color-ink);
+}
+.dojo-lesson-side .dojo-tutorial-progress .dojo-progress { grid-template-columns: auto minmax(60px, 1fr) auto; }
+.dojo-lesson-side-empty { margin: 0; font-size: var(--text-2); color: var(--color-ink-soft); }
+.dojo-lesson-side-empty[hidden] { display: none; }
+.dojo-lesson-plan { display: grid; align-content: start; gap: var(--space-1); margin: 0; padding: 0; list-style: none; flex: 1 1 auto; min-height: 2.6em; overflow: hidden; }
+.dojo-lesson-plan-step {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-2);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-ink-soft);
+}
+/* Each step on two lines at most. The words wrap in a span of their own beside the box (tutorial.ts). */
+.dojo-lesson-plan-step > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dojo-lesson-plan-step::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: var(--line-thin) solid currentColor;
+  transform: translateY(1px);
+}
+.dojo-lesson-plan-step[data-state='done'] { text-decoration: line-through; opacity: 0.6; }
+.dojo-lesson-plan-step[data-state='done']::before { background: var(--color-good); border-color: var(--color-ink); }
+.dojo-lesson-plan-step[data-state='now'] { color: var(--color-ink); }
+.dojo-lesson-plan-step[data-state='now']::before { background: var(--color-tool-volume); border-color: var(--color-ink); }
+/* Tablets: narrower decks, so the plan goes under Progress and shows less. */
+@media (max-width: 1099px) {
+  .dojo-lesson-side { padding: var(--space-2) var(--space-3); }
+  .dojo-lesson-side-cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .dojo-lesson-side .dojo-tutorial-hint { font-size: var(--text-3); }
+  .dojo-lesson-plan-step[data-state='done'],
+  .dojo-lesson-plan-step[data-state='next'] ~ .dojo-lesson-plan-step[data-state='next'] { display: none; }
 }

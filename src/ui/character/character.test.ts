@@ -15,6 +15,15 @@ afterEach(() => {
 });
 
 describe('createCharacter', () => {
+  it('hops when pleased and shakes its head when not', () => {
+    const c = make();
+    c.setMood('cheer');
+    expect(c.el.dataset.react).toBe('bounce');
+    c.setMood('hmm');
+    expect(c.el.dataset.react).toBe('shake');
+    c.setMood('celebrate');
+    expect(c.el.dataset.react).toBe('bounce');
+  });
   it('still works with only getLevel and isPlaying', () => {
     const c = make();
     expect(c.el.querySelector('.coach-svg')).not.toBeNull();

@@ -50,6 +50,8 @@ import { trackFocusSource } from '../ui/focus-source';
 const COACH_ROOM_WIDE = 520;
 /** Gap between the coach and its bubble, and the widest the bubble gets when it hangs over deck B. */
 const COACH_GAP = 16;
+/** Where the decks show the FX pad, and so where a lesson takes its place as a strip (deck.css, fx-pad.css). */
+const LESSON_STRIP_QUERY = '(min-width: 760px) and (min-height: 501px)';
 const COACH_NARROW_MAX = 380;
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
@@ -94,6 +96,12 @@ export function createApp(root: HTMLElement): void {
   // The coach is made further down; the closure reaches it once it exists.
   // eslint-disable-next-line prefer-const
   let coach: ReturnType<typeof createCharacter>;
+  /** The lesson strip's hooks, set once the decks and the strip coach exist: place it, his mood, his jacket. */
+  const lesson: {
+    place?: (on: boolean) => void;
+    mood?: (mood: 'cheer' | 'celebrate' | 'hmm') => void;
+    belt?: (belt: ReturnType<typeof beltFor>) => void;
+  } = {};
   const trickList = createTrickList({ onCall: (ask) => caller.request(ask) });
   const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood), onOpenList: (part) => trickList.open(part) });
   // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
@@ -126,9 +134,11 @@ export function createApp(root: HTMLElement): void {
   const tutor = createTutor({
     onChange: (view) => {
       if (probe) probe.tutor = view;
+      lesson.place?.(view.on);
       tutorial.render(view);
       // The coach's jacket wears the colour of the last lesson group the DJ has finished.
       coach?.setBelt(beltFor(tutor.progress()));
+      lesson.belt?.(beltFor(tutor.progress()));
       // Point at the controls the open step needs; nothing while a card waits for OK.
       const targets = view.card ? [] : targetsFor(view.trick, view.stepId, view.out);
       markView = view.card ? null : view;
@@ -142,7 +152,10 @@ export function createApp(root: HTMLElement): void {
       }
       lastStep = stepKey ?? lastStep;
     },
-    onMood: (mood) => coach?.setMood(mood),
+    onMood: (mood) => {
+      coach?.setMood(mood);
+      lesson.mood?.(mood);
+    },
     // A failed try starts both tracks again from the top, so every retry begins from the same setup.
     onRetry: (out) => restartForRetry(out),
     onAct: (act, side) => {
@@ -754,6 +767,38 @@ export function createApp(root: HTMLElement): void {
   // Measured again whenever a bubble shows (it goes from no size to some), and when the window or header resizes.
   const roomObserver = new ResizeObserver(placeCoachBubble);
   for (const box of [header, deckB.el, tutorial.bubble, coachCall.el]) roomObserver.observe(box);
+
+  // While a lesson runs, wherever the decks show the FX pad (not on phones), the lesson takes the pad's place: the
+  // coach and his bubble on deck A, the lesson's progress and plan on deck B, on a black strip.
+  const lessonCoach = createCharacter({
+    getLevel: () => mixer.getLevel(),
+    isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
+    belt: beltFor(tutor.progress()),
+  });
+  lesson.belt = (belt) => lessonCoach.setBelt(belt);
+  let moodTimer: ReturnType<typeof setTimeout> | undefined;
+  lesson.mood = (mood) => {
+    lessonCoach.setMood(mood);
+    clearTimeout(moodTimer);
+    moodTimer = setTimeout(() => lessonCoach.setMood('neutral'), mood === 'celebrate' ? 3000 : 2200);
+  };
+  const stripQuery = window.matchMedia?.(LESSON_STRIP_QUERY);
+  let lessonOn = false;
+  lesson.place = (on: boolean) => {
+    lessonOn = on;
+    const strip = on && stripQuery?.matches === true;
+    root.toggleAttribute('data-lesson-strip', strip);
+    if (strip && tutorial.place() !== 'deck') {
+      deckA.lessonSlot.replaceChildren(lessonCoach.el, tutorial.bubble);
+      deckB.lessonSlot.replaceChildren(tutorial.side);
+      tutorial.setPlace('deck');
+    } else if (!strip && tutorial.place() === 'deck') {
+      coachSlot.insertBefore(tutorial.bubble, coachCall.el);
+      tutorial.setPlace('header');
+    }
+  };
+  stripQuery?.addEventListener?.('change', () => lesson.place?.(lessonOn));
+  lesson.place(tutor.isOn());
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';

@@ -229,3 +229,6 @@ body::before {
   .app-tools { gap: var(--space-1); }
   .app-sounds { width: 44px; }
 }
+
+/* While a lesson runs in the decks' strip, the coach is down there with his bubble: the header keeps his place. */
+[data-lesson-strip] .app-coach > .dojo-character { visibility: hidden; }

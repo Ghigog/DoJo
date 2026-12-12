@@ -28,8 +28,10 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
   const views: TutorView[] = [];
   const retries: string[] = [];
   const fresh = { n: 0 };
+  const moods: string[] = [];
   const tutor = createTutor({
     onChange: (v) => views.push(v),
+    onMood: (m) => moods.push(m),
     onRetry: (out) => retries.push(out),
     onNextLesson: () => (fresh.n += 1),
     storage,
@@ -76,7 +78,7 @@ function rig(lessonKeys: string[], storage = memoryStorage()) {
     if (!match(view())) throw new Error(`Timed out at: ${view().text}`);
     return t - start;
   };
-  return { tutor, engine, events, state, run, view, views, until, now: () => t, storage, retries, ok, fresh };
+  return { tutor, engine, events, state, run, view, views, until, now: () => t, storage, retries, ok, fresh, moods };
 }
 
 describe('tutor gate', () => {
@@ -175,6 +177,23 @@ describe('tutor lesson', () => {
     r.until((v) => v.step > 0);
     // Fader down, play, Sync, beats lined up and B's Low down are all met: straight to bringing B in.
     expect(r.view().text).toMatch(/Bring deck B in/);
+    // Nothing the DJ did just now: the coach doesn't cheer for steps that were already done.
+    expect(r.moods).not.toContain('cheer');
+  });
+
+  it('lays the try out as a plan, ticks each step off and cheers when the DJ does one', () => {
+    const r = rig(['swop:low']);
+    r.tutor.start();
+    r.until((v) => /Deck B fader down/.test(v.text), 1);
+    const plan = r.view().plan!;
+    expect(plan[0]).toEqual({ text: 'Deck B fader down.', state: 'now' });
+    expect(plan.slice(1).every((p) => p.state === 'next')).toBe(true);
+    expect(plan.map((p) => p.text)).toContain('Play deck B.');
+    expect(r.moods).toEqual([]);
+    r.state.B.volume = 0;
+    r.until((v) => /Play deck B/.test(v.text));
+    expect(r.moods).toEqual(['cheer']);
+    expect(r.view().plan!.slice(0, 2).map((p) => p.state)).toEqual(['done', 'now']);
   });
 
   it('says what went wrong after a bail and sets the lesson up again', () => {

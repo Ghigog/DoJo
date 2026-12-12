@@ -15,13 +15,22 @@ describe('lesson step targets', () => {
   });
 
   it('marks both Lows for the bass swap and the crossfader with no deck', () => {
-    expect(targetsFor('swop', 'do-swop:low', 'A')).toEqual([{ deck: 'A', control: 'low' }, { deck: 'B', control: 'low' }]);
-    expect(targetsFor('raida', 'do-raida', 'A')).toEqual([{ deck: null, control: 'crossfader' }]);
+    expect(targetsFor('swop', 'do-swop:low', 'A')).toEqual([{ deck: 'A', control: 'low', way: 'down' }, { deck: 'B', control: 'low', way: 'up' }]);
+    expect(targetsFor('raida', 'do-raida', 'A')).toEqual([{ deck: null, control: 'crossfader', way: 'B' }]);
   });
 
   it('reads "land it" per lesson', () => {
-    expect(targetsFor('swop', 'land', 'A')).toEqual([{ deck: 'A', control: 'fader' }]);
+    expect(targetsFor('swop', 'land', 'A')).toEqual([{ deck: 'A', control: 'fader', way: 'down' }]);
     expect(targetsFor('kat', 'land', 'A')).toEqual([]);
+  });
+
+  it('says which way a control should go where the step wants it moved', () => {
+    // The crossfader goes toward the new deck, whichever side that is.
+    expect(targetsFor('raida', 'do-raida', 'B')[0].way).toBe('A');
+    expect(targetsFor('raida', 'kill-in-low', 'A')).toEqual([{ deck: 'B', control: 'low', way: 'down' }]);
+    expect(targetsFor('raida', 'bring-in-up', 'A')).toEqual([{ deck: 'B', control: 'fader', way: 'up' }, { deck: null, control: 'crossfader', way: 'B' }]);
+    // A button has no way to go.
+    expect(targetsFor('raida', 'play-in', 'A')[0].way).toBeUndefined();
   });
 
   it('marks nothing outside a step', () => {
@@ -40,7 +49,7 @@ describe('lesson step targets', () => {
       .toEqual([{ deck: 'B', control: 'disc' }]);
     expect(pendingTargets('scratcha', 'do-scratcha', 'A', snap(deck({ volume: 1 }), deck()))).toHaveLength(2);
     // The Low swap: B's Low already up, A's still to go down.
-    expect(pendingTargets('swop', 'do-swop:low', 'A', snap(deck(), deck()))).toEqual([{ deck: 'A', control: 'low' }]);
+    expect(pendingTargets('swop', 'do-swop:low', 'A', snap(deck(), deck()))).toEqual([{ deck: 'A', control: 'low', way: 'down' }]);
     // No snapshot yet: everything stays marked.
     expect(pendingTargets('scratcha', 'do-scratcha', 'A', null)).toHaveLength(2);
   });

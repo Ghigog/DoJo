@@ -114,6 +114,13 @@ export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'a
       }
     }
     if (next === 'celebrate') burst();
+    // A good thing hops, a bad one shakes its head; neutral just settles. Restarted each time, even for the same mood.
+    const react = next === 'cheer' || next === 'celebrate' ? 'bounce' : next === 'hmm' ? 'shake' : null;
+    if (react) {
+      delete el.dataset.react;
+      void el.getBoundingClientRect();
+      el.dataset.react = react;
+    }
   }
 
   function setDetail(next: Detail | 'auto') {
