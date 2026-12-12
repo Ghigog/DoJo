@@ -17,7 +17,7 @@ test('Coach calls: a called Drop! lands with the ×1.5 boost, then the call to f
   await expect.poll(async () => (await callOf(dojo))?.status, { timeout: 40_000, intervals: [500] }).toBe('open');
   const first = await callOf(dojo);
   expect(first.call.id).toBe('drop');
-  await expect(page.locator('.dojo-tutorial')).toContainText(/drop/i);
+  await expect(page.locator('.dojo-coach-call')).toContainText(/drop/i);
   await playOnBeat(dojo, 'B', 4);
   await dojo.expectTrick('drop', 1, 5_000);
   const drop = (await dojo.entries()).find((e) => e.key === 'drop')!;

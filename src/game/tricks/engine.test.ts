@@ -305,6 +305,11 @@ describe('trick engine', () => {
     expect(r.names()).toEqual(expect.arrayContaining(['swop:high', 'swop:mid', 'swop:low', 'combo:trippul']));
   });
 
+  it('scores Trippul Swop! for swaps on beats a bar apart that read a few ms under 4 beats', () => {
+    const r = threeSwops(1.99); // 3.98 beats apart
+    expect(r.names()).toContain('combo:trippul');
+  });
+
   it('gives no Trippul Swop! when the swaps come under 4 beats apart', () => {
     const r = threeSwops(1); // 2 beats apart
     expect(r.names()).toEqual(expect.arrayContaining(['swop:high', 'swop:mid', 'swop:low']));

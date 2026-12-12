@@ -446,9 +446,11 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const heard = both || (pre !== null && pre.t < Math.min(down, up) && audible(pre, L.out) && audible(pre, L.in) && audible(s, L.in));
       if (down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat && heard && !overlapped(L, band, beat)) {
         L.swopAt[band] = Math.max(down, up);
-        // Trippul Swop!: the three band swaps at least 4 beats apart.
+        // Trippul Swop!: the three band swaps at least 4 beats apart. Swaps on beats a bar apart can read a
+        // few ms under 4 beats (each is judged within ON_BEAT of its beat), so the gap gets that much slack.
         const times = BANDS.map((b) => L.swopAt[b]).filter((t): t is number => t !== undefined).sort((a, b) => a - b);
-        if (times.length === 3 && (times[1] - times[0] < 4 * beat || times[2] - times[1] < 4 * beat)) L.blocked.add('trippul');
+        const gap = (4 - ON_BEAT) * beat;
+        if (times.length === 3 && (times[1] - times[0] < gap || times[2] - times[1] < gap)) L.blocked.add('trippul');
         const swapAt = at(L.swopAt[band]!);
         const beats = swapAt ? beatAt(swapAt.decks[L.out]) : null;
         const stars: Stars = beats === null || offBeat(beats) > ON_BEAT ? 1 : offBar(beats) <= ON_BEAT ? 3 : 2;
