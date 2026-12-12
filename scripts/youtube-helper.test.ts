@@ -213,7 +213,7 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     expect(job.entries[0]).toMatchObject({ title: 'One', channel: 'Kiko Brandt' });
   });
 
-  it("lists a Mix from its watch page before yt-dlp has started, and doesn't repeat yt-dlp's tracks", async () => {
+  it('lists a Mix from its watch page before yt-dlp has started, and is done then, without waiting for yt-dlp', async () => {
     const fetch = vi.fn(async (url: string | URL | Request) =>
       String(url).includes('oembed')
         ? new Response('Unauthorized', { status: 401 })
@@ -236,7 +236,7 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     );
     expect(firsts[0]).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb']); // the page, before yt-dlp printed anything
     expect(job.title).toBe('Mix – One');
-    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb']);
     expect(job.error).toBeNull();
   });
 
