@@ -1,5 +1,6 @@
-import type { TrickId } from '../tricks/catalog';
-import type { DeckId } from '../tricks/signals';
+import { crossfadeGains } from '../../audio/mixer/curves';
+import type { Band, TrickId } from '../tricks/catalog';
+import type { DeckId, Snapshot } from '../tricks/signals';
 
 /**
  * Which controls the coach points at for each lesson step: the app marks them while the step is open, so
@@ -104,4 +105,46 @@ export function targetsFor(trick: TrickId | null, stepId: string | null, out: De
   const spec = targetSpec(trick, stepId) ?? [];
   const inn: DeckId = out === 'A' ? 'B' : 'A';
   return spec.map(([role, control]) => ({ deck: role === 'in' ? inn : role === 'out' ? out : null, control }));
+}
+
+const UP = -0.1;
+const DOWN = -0.7;
+type Ids = { in: DeckId; out: DeckId };
+type Met = (s: Snapshot, ids: Ids) => boolean;
+const faderUp = (role: Role): Met => (s, ids) => s.decks[ids[role]].volume >= 0.5;
+const bandUp = (role: Role, band: Band): Met => (s, ids) => s.decks[ids[role]].eq[band] >= UP;
+const bandDown = (role: Role, band: Band): Met => (s, ids) => s.decks[ids[role]].eq[band] <= DOWN;
+const xfadeToIn: Met = (s, ids) => {
+  const g = crossfadeGains(s.crossfader);
+  return (ids.in === 'A' ? g.a : g.b) >= 0.5;
+};
+
+/**
+ * A step's part already done, by step id and "role:control" ("null:crossfader" for the crossfader): its ring goes,
+ * so only what is still left stays marked (Nico). Controls with no entry stay marked until the step moves on.
+ */
+const MET: Record<string, Record<string, Met>> = {
+  'bring-in-up': { 'in:fader': faderUp('in'), 'null:crossfader': xfadeToIn },
+  'open-paused': { 'in:fader': faderUp('in'), 'null:crossfader': xfadeToIn },
+  'do-scratcha': { 'in:fader': faderUp('in') },
+  'kill-in-all': { 'in:low': bandDown('in', 'low'), 'in:mid': bandDown('in', 'mid'), 'in:high': bandDown('in', 'high') },
+  'do-swop:low': { 'out:low': bandDown('out', 'low'), 'in:low': bandUp('in', 'low') },
+  'do-swop:mid': { 'out:mid': bandDown('out', 'mid'), 'in:mid': bandUp('in', 'mid') },
+  'do-swop:high': { 'out:high': bandDown('out', 'high'), 'in:high': bandUp('in', 'high') },
+  'out-low-down': { 'out:low': bandDown('out', 'low') },
+  // "Swap the Lows, then fade deck A out": each Low goes once it's where it should be.
+  land: { 'in:low': bandUp('in', 'low'), 'out:low': bandDown('out', 'low') },
+};
+
+/** `targetsFor`, less the controls whose part of the step the snapshot shows already done. */
+export function pendingTargets(trick: TrickId | null, stepId: string | null, out: DeckId | null, s: Snapshot | null): Target[] {
+  const all = targetsFor(trick, stepId, out);
+  const met = stepId ? MET[stepId] : undefined;
+  if (!s || !met || !out) return all;
+  const ids: Ids = { out, in: out === 'A' ? 'B' : 'A' };
+  return all.filter((t) => {
+    const role = t.deck === null ? 'null' : t.deck === ids.in ? 'in' : 'out';
+    const check = met[`${role}:${t.control}`];
+    return !check || !check(s, ids);
+  });
 }

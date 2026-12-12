@@ -30,7 +30,8 @@ import { createArtistGenres } from '../library/genre-lookup/artist-genres';
 import { createMusicBrainzLookup } from '../library/genre-lookup/musicbrainz';
 import { unlockOnFirstGesture } from './unlock';
 import { createTrickEngine, type TrickEvent } from '../game/tricks/engine';
-import { beatAt, type Snapshot } from '../game/tricks/signals';
+import { beatAt, type DeckId, type Snapshot } from '../game/tricks/signals';
+import type { TrickId } from '../game/tricks/catalog';
 import type { CallView } from '../game/tricks/caller';
 import type { TutorView } from '../game/tutorial/tutor';
 import { startSampler, tapMixer, tapPlayer } from '../game/tricks/sampler';
@@ -42,7 +43,7 @@ import { createTutor } from '../game/tutorial/tutor';
 import { beltFor } from '../game/tutorial/belt';
 import { createTutorial } from '../ui/tutorial/tutorial';
 import { createCoachMarks } from '../ui/tutorial/coach-marks';
-import { PICK_STEPS, targetsFor } from '../game/tutorial/targets';
+import { PICK_STEPS, pendingTargets, targetsFor } from '../game/tutorial/targets';
 import { trackFocusSource } from '../ui/focus-source';
 
 /** Room beside the coach (px) from which its bubble is laid out in columns, one short strip. */
@@ -117,6 +118,9 @@ export function createApp(root: HTMLElement): void {
   const marks = createCoachMarks(root);
   /** The lesson step the coach last selected a deck for. */
   let lastStep: string | null = null;
+  /** The open step whose controls are marked (null while a card waits), and the latest snapshot to check them on. */
+  let markView: { trick: TrickId | null; stepId: string | null; out: DeckId | null } | null = null;
+  let lastSnap: Snapshot | null = null;
   const tutor = createTutor({
     onChange: (view) => {
       if (probe) probe.tutor = view;
@@ -125,7 +129,9 @@ export function createApp(root: HTMLElement): void {
       coach?.setBelt(beltFor(tutor.progress()));
       // Point at the controls the open step needs; nothing while a card waits for OK.
       const targets = view.card ? [] : targetsFor(view.trick, view.stepId, view.out);
-      marks.set(targets);
+      markView = view.card ? null : view;
+      // Only what's still left: a control whose part of the step is already done loses its ring.
+      marks.set(markView ? pendingTargets(view.trick, view.stepId, view.out, lastSnap) : []);
       // A new step whose controls are all on one deck selects that deck, so its keys (S, Space, N...) act there.
       const stepKey = view.card ? null : `${view.trick}:${view.stepId}:${view.out}`;
       if (stepKey && stepKey !== lastStep && !PICK_STEPS.has(view.stepId ?? '')) {
@@ -357,6 +363,8 @@ export function createApp(root: HTMLElement): void {
         if (probe) probe.snap = snap;
         engine.sample(snap);
         tutor.sample(snap);
+        lastSnap = snap;
+        if (markView) marks.set(pendingTargets(markView.trick, markView.stepId, markView.out, snap));
         caller.setPaused(tutor.isOn());
         caller.sample(snap);
       },
