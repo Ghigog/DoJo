@@ -86,8 +86,7 @@ export function washSpan(samples: readonly { t: number; v: number }[], beat: num
   if (e >= 0) {
     // Killed: on to where the turn stopped (the knob's end, or wherever the hand let go); while it's still
     // turning, so far.
-    while (e < samples.length - 1 && samples[e + 1].v < samples[e].v - 0.0005) e++;
-    to = samples[e].t;
+    to = samples[turnEnd(samples, e)].t;
   } else {
     const last = samples[samples.length - 1];
     let still = samples.length - 1;
@@ -99,15 +98,37 @@ export function washSpan(samples: readonly { t: number; v: number }[], beat: num
 }
 
 /**
+ * A knob moves in steps of 0.01, so a slow turn (a key glide, an 8-bar drag) holds one value for a few samples
+ * at a time. A hold this short is still the same turn; a longer one is the knob at rest.
+ */
+export const WASH_REST_SECONDS = 0.5;
+
+/** The last sample of the turn down that sample `i` is part of: on while the value keeps falling, short holds included. */
+function turnEnd(samples: readonly { t: number; v: number }[], i: number): number {
+  let end = i;
+  for (let j = i + 1; j < samples.length; j++) {
+    if (samples[j].v > samples[j - 1].v + 0.0005) break; // turned back up
+    if (samples[j].v < samples[end].v - 0.0005) end = j; // still falling
+    else if (samples[j].t - samples[end].t > WASH_REST_SECONDS) break; // at rest
+  }
+  return end;
+}
+
+/**
  * When the band's current turn down started: back from its last "up" sample (index `u`, found when not given)
- * while it was still coming down from higher. Null when it was never up.
+ * while it was still coming down from higher, short holds on one value included. Null when it was never up.
  */
 export function washStart(samples: readonly { t: number; v: number }[], u?: number): number | null {
   let j = u ?? -1;
   if (u === undefined) for (let i = samples.length - 1; i >= 0; i--) if (samples[i].v >= WASH_UP) { j = i; break; }
   if (j < 0) return null;
-  while (j > 0 && samples[j - 1].v - samples[j].v > 0.0005) j--;
-  return samples[j].t;
+  let start = j;
+  for (let i = j - 1; i >= 0; i--) {
+    if (samples[i].v < samples[i + 1].v - 0.0005) break; // lower before: the turn started after this
+    if (samples[i].v > samples[start].v + 0.0005) start = i; // higher: the same turn, further back
+    else if (samples[start].t - samples[i].t > WASH_REST_SECONDS) break; // at rest before the turn
+  }
+  return samples[start].t;
 }
 
 /** The biggest fall of a value within any one beat, over time-ordered samples. */

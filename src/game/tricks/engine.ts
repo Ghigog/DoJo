@@ -6,7 +6,7 @@ import {
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 import { phaseWords, speedWords, unnudged } from './match-words';
-import { washSpan, washStart } from './signals';
+import { WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
   | { type: 'open' }
@@ -461,9 +461,15 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const down = decks[L.out].downAt[band];
       if (down === null || down < L.start || line.awarded.has(`wosha:${band}`)) continue;
       const wash = washSpan(history.map((h) => ({ t: h.t, v: h.decks[L.out].eq[band] })), beat);
-      // One sample (1/30 s) of slack: the turn is only seen 30 times a second.
-      const took = wash ? wash.to - wash.from + 1 / 30 : 0;
+      // Two samples (1/15 s) of slack: the turn is only seen 30 times a second, and the knob's 0.01 steps show the
+      // bottom half a step early (one U / N tap glides Flat to the bottom in 8 s, exactly 4 bars at 120 BPM, and
+      // read 7.96 s).
+      const took = wash ? wash.to - wash.from + 2 / 30 : 0;
       if (!wash || wash.to < down || took < WASH_BEATS * beat) continue;
+      // Still turning past the kill point (a glide or a hand on its way to the bottom): judge the whole turn once
+      // it stops, at the knob's end or at rest.
+      const v = s.decks[L.out].eq[band];
+      if (v > -0.999 && s.t - wash.to <= WASH_REST_SECONDS) continue;
       const bars = took / (4 * beat);
       if (steady(L.out, band, wash.from, wash.to, beat)) {
         once(s, `wosha:${band}`, 'wosha', band, undefined, bars >= 8 ? 3 : bars >= 4 ? 2 : 1);

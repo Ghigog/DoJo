@@ -1,0 +1,57 @@
+# End-to-end tests: the real app in Chromium (Playwright), every trick, combo, coach call and Teach me
+# lesson played through with the mouse and keys on generated test tracks (e2e/). They run in real time, so the
+# spec files run as parallel jobs. Not a required check, like CI.
+name: E2E
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        spec:
+          - fade
+          - eq
+          - deck
+          - combos
+          - calls
+          - conditions
+          - lessons
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E (${{ matrix.spec }})
+        run: npx playwright test e2e/${{ matrix.spec }}.spec.ts
+
+      - name: Upload results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.spec }}
+          path: test-results/
+          retention-days: 7

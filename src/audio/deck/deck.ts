@@ -62,6 +62,8 @@ const GRAB_FADE = 0.006;
 /** After letting go: the stretcher's block starts, then the crossfade back to it. */
 const HANDOFF_DELAY = 0.004;
 const HANDOFF_FADE = 0.015;
+/** The most a Play start is moved on to make up for the output latency (see `startFromRecord`). */
+const MAX_START_LEAD = 0.3;
 /** A record let go on a paused deck coasts to its spot, then falls quiet. */
 const PAUSED_SETTLE = 0.12;
 /**
@@ -238,10 +240,18 @@ export function createDeckPlayer(
    * play is pressed (about 190 ms, nearly half a beat), so a track dropped on the beat would land
    * late. The record starts it instead, on the next audio quantum, already turning at tempo, and
    * the stretcher takes over from it, sample-aligned, the way it does after a scratch.
+   *
+   * The DJ presses Play on a beat they hear, which left the context the output latency ago, and the
+   * record can only start on the next audio quantum: started from `from` it would be heard that late
+   * (a drop on the beat landing 40 ms or more behind, a Bluetooth one a whole Minging! behind). So it
+   * starts as if from the moment that was heard: the latency (up to `MAX_START_LEAD`) further on.
    */
+  /** Context to speakers, as the DJ hears it (up to `MAX_START_LEAD`). */
+  const startLead = () => Math.min(MAX_START_LEAD, Math.max(0, (ctx.baseLatency || 0) + (ctx.outputLatency || 0)));
+
   function startFromRecord(from: number) {
     if (!shifter || !voice?.ready()) return;
-    voice.start(from, shifterTempo());
+    voice.start(from, shifterTempo(), ctx.currentTime - startLead());
     fadeShifter(0, ctx.currentTime, 0, 0);
     shifter.silent = true;
     resumeAfterScratch = true;
@@ -365,8 +375,9 @@ export function createDeckPlayer(
       scratching = false;
       if (resumeAfterScratch && connected) {
         // The motor takes the record on at the deck's tempo at once; the stretcher picks
-        // up from it on its next block, so there is no gap.
-        voice.release(shifterTempo());
+        // up from it on its next block, so there is no gap. Let go on a beat the DJ hears: a record held
+        // still starts as if let go that long ago, like a Play (see `startFromRecord`).
+        voice.release(shifterTempo(), ctx.currentTime - startLead());
         handingOff = true;
         handoffWaits = 0;
         shifter.beforeBlock = handOff;

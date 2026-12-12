@@ -29,8 +29,11 @@ import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
 import { createArtistGenres } from '../library/genre-lookup/artist-genres';
 import { createMusicBrainzLookup } from '../library/genre-lookup/musicbrainz';
 import { unlockOnFirstGesture } from './unlock';
-import { createTrickEngine } from '../game/tricks/engine';
-import { startSampler, tapPlayer } from '../game/tricks/sampler';
+import { createTrickEngine, type TrickEvent } from '../game/tricks/engine';
+import { beatAt, type Snapshot } from '../game/tricks/signals';
+import type { CallView } from '../game/tricks/caller';
+import type { TutorView } from '../game/tutorial/tutor';
+import { startSampler, tapMixer, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
 import { createTrickCaller } from '../game/tricks/caller';
 import { createCoachCall } from '../ui/coach-call/coach-call';
@@ -51,11 +54,25 @@ const SOUND_OFF_ICON =
  * Builds the one-screen trainer page into `root`: a header band (brand, coach, UI sounds)
  * above the stage (deck A | mixer | deck B). Nothing sits below the stage; the page never scrolls.
  */
+/** What the end-to-end tests read (see `e2e/`). */
+interface E2eProbe {
+  events: (TrickEvent & { at: number; beatA: number | null; beatB: number | null })[];
+  snap: Snapshot | null;
+  tutor: TutorView | null;
+  call: CallView | null;
+}
+
 export function createApp(root: HTMLElement): void {
   const ctx = getAudioContext();
   initUiSounds(() => ctx);
   unlockOnFirstGesture(document, () => void unlockAudio());
   trackFocusSource(document);
+  // End-to-end tests (e2e/) read what the engine scored, the last snapshot and the coach's views here; only
+  // with ?e2e in the address, so the app never keeps the event log otherwise.
+  const probe: E2eProbe | null = new URLSearchParams(location.search).has('e2e')
+    ? { events: [], snap: null, tutor: null, call: null }
+    : null;
+  if (probe) (window as unknown as { __dojo: E2eProbe }).__dojo = probe;
 
   const mixer = createMixer(ctx, { createSinkPlayer: createAudioElementSink });
   // Each deck plays through its FX pad into its mixer channel.
@@ -97,6 +114,7 @@ export function createApp(root: HTMLElement): void {
   let lastStep: string | null = null;
   const tutor = createTutor({
     onChange: (view) => {
+      if (probe) probe.tutor = view;
       tutorial.render(view);
       // The coach's jacket wears the colour of the last lesson group the DJ has finished.
       coach?.setBelt(beltFor(tutor.progress()));
@@ -131,12 +149,17 @@ export function createApp(root: HTMLElement): void {
   const coachCall = createCoachCall({ onDismiss: () => caller.dismiss() });
   const caller = createTrickCaller({
     onChange: (view) => {
+      if (probe) probe.call = view;
       engine.setCall(view.status === 'open' ? view.call : null);
       coachCall.render(view);
       if (view.status === 'landed') coach?.setMood('cheer');
     },
   });
   const engine = createTrickEngine((e) => {
+    if (probe) {
+      const s = probe.snap;
+      probe.events.push({ ...e, at: clock(), beatA: s ? beatAt(s.decks.A) : null, beatB: s ? beatAt(s.decks.B) : null });
+    }
     tricks.handle(e);
     tutor.trick(e);
     caller.trick(e);
@@ -323,9 +346,10 @@ export function createApp(root: HTMLElement): void {
   decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
   deckB.setPeer(deckA);
-  startSampler(
+  const sampler = startSampler(
     {
       sample: (snap) => {
+        if (probe) probe.snap = snap;
         engine.sample(snap);
         tutor.sample(snap);
         caller.setPaused(tutor.isOn());
@@ -335,6 +359,8 @@ export function createApp(root: HTMLElement): void {
     { players: sampled, decks, mixer, latency: heardLatency, selected: () => shortcuts?.getActive() ?? 'A' },
     clock,
   );
+  // Snaps and slams are sampled the moment they happen, so a cut on the beat is timed exactly (Kat!, Chop!).
+  tapMixer(mixer, sampler.around);
 
   /** The other deck's BPM as it plays now (tempo included), for the crate's chips. */
   const playingBpm = (deck: typeof deckA): number | null => {

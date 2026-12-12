@@ -12,14 +12,20 @@ export interface ScratchVoice {
   load(buffer: AudioBuffer): void;
   /** Put a hand on the record at `position` seconds and start sounding it. */
   grab(position: number): void;
-  /** Start the record turning at `rate` from `position`, at once (no hand, no spin-up). */
-  start(position: number, rate: number): void;
+  /**
+   * Start the record turning at `rate` from `position`, at once (no hand, no spin-up). With `at` (context time),
+   * it plays as if it had started then: the audio thread starts it later, that much further on.
+   */
+  start(position: number, rate: number, at?: number): void;
   /** The audio thread has the current track and can sound it now. */
   ready(): boolean;
   /** Move the hand to `target` seconds of track, getting there in `spread` seconds. */
   move(target: number, spread: number): void;
-  /** Let go: the motor turns the record at `rate` (1 = normal speed, 0 = stopped). */
-  release(rate: number): void;
+  /**
+   * Let go: the motor turns the record at `rate` (1 = normal speed, 0 = stopped). With `at` (context time), a
+   * record held still plays as if let go then (see `start`).
+   */
+  release(rate: number, at?: number): void;
   /** Where the record is now, in seconds of track. */
   position(): number;
   /**
@@ -135,16 +141,16 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
       releaseSeq = Infinity;
       grabSeq = send({ type: 'grab', position });
     },
-    start(position, rate) {
+    start(position, rate, at) {
       begin(position);
-      grabSeq = releaseSeq = send({ type: 'start', position, rate });
+      grabSeq = releaseSeq = send({ type: 'start', position, rate, ...(at === undefined ? {} : { at }) });
     },
     ready: () => node !== null && loaded && !copying,
     move(target, spread) {
       send({ type: 'move', target, spread });
     },
-    release(rate) {
-      releaseSeq = send({ type: 'release', rate });
+    release(rate, at) {
+      releaseSeq = send({ type: 'release', rate, ...(at === undefined ? {} : { at }) });
     },
     position() {
       const r = current();
