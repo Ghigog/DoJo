@@ -156,6 +156,8 @@ export function createTutor({
   let stepIndex = 0;
   let metSinceEntry = true;
   let holdSince: number | null = null;
+  /** When the open step came up, for a step that waits (`Step.wait`). */
+  let enteredAt = 0;
   let got = new Set<string>();
   let synced = false;
   let blendBeats = 0;
@@ -210,8 +212,14 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats, wash: washRead(s),
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(),
     };
+  }
+
+  /** The novice basics show once: on a lesson's first try, never once it has been landed, failed out or skipped. */
+  function firstTime() {
+    const l = lesson();
+    return !!l && tries <= 1 && !results[l.key] && !skippedKeys.has(l.key);
   }
 
   function washRead(s: Snapshot): Wash | null {
@@ -274,6 +282,7 @@ export function createTutor({
     card = null;
     metSinceEntry = true;
     holdSince = null;
+    enteredAt = last?.t ?? 0;
     const step = lesson()!.steps[stepIndex];
     tone = 'say';
     text = last ? step.say(ctx(last)) : '';
@@ -508,6 +517,19 @@ export function createTutor({
     for (let guard = 0; guard < l.steps.length && phase === 'step'; guard++) {
       const step: Step = l.steps[stepIndex];
       const c = ctx(s);
+      // A novice basic the DJ has been through already: straight on.
+      if (step.basic && !c.first) {
+        advance(s);
+        continue;
+      }
+      // A step that only shows something: a moment to look, then on.
+      if (step.wait !== undefined) {
+        text = step.say(c);
+        tone = 'say';
+        if (s.t - enteredAt < step.wait * c.beat) return;
+        advance(s);
+        continue;
+      }
       const praised = praiseNote && s.t < praiseNote.until ? praiseNote.text : null;
       text = backNote ? `${backNote} ${step.say(c)}` : praised ? `${praised} ${step.say(c)}` : step.say(c);
       tone = backNote ? 'fix' : praised ? 'praise' : 'say';

@@ -18,17 +18,21 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-type Kit = { st: { crossfader: number; B: DeckSnap }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type'] }) => void; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type'] }) => void; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
 
 /** Trick keys the engine awarded in the last play-through. */
 const landedKeys: string[] = [];
+/** Step ids the coach opened in the last play-through, in order. */
+const visited: string[] = [];
 
 /** Plays a lesson through. With `scripts`, those steps are played that way, and the first miss is returned. */
-function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}) {
+function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
   landedKeys.length = 0;
+  visited.length = 0;
   // The app's side of a step's `act`: the coach detunes the incoming deck like a hand move on its slider.
   const tutor = createTutor({
     lessons: TUTORIAL.filter((l) => l.key === key),
+    storage,
     onAct: (act, side) => {
       if (act !== 'detune-in') return;
       st[side].tempo = 5;
@@ -40,9 +44,10 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     tutor.trick(e);
   });
   let t = 0;
-  const st = { A: deck(), B: deck({ playing: false }), crossfader: 0, level: 0.3 };
+  const st = { A: deck(), B: deck({ playing: false }), crossfader: 0, level: 0.3, selected: 'A' as 'A' | 'B' };
   const snap = (): Snapshot => ({
     t, decks: { A: { ...st.A, eq: { ...st.A.eq } }, B: { ...st.B, eq: { ...st.B.eq } } }, crossfader: st.crossfader, level: st.level,
+    selected: st.selected,
   });
   const tick = () => {
     t += STEP;
@@ -90,6 +95,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       continue;
     }
     done.add(id);
+    visited.push(id);
     if (scripts[id]) {
       scripts[id]({ st, o, note, hint: () => tutor.view().hint, run, waitBeat, tick });
       tick();
@@ -97,6 +103,14 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     }
     switch (id) {
       case 'fader-down': i.volume = 0; break;
+      // Novice basics.
+      case 'meet-deck': break;
+      case 'pick-in': st.selected = 'B'; break;
+      case 'pick-out': st.selected = 'A'; break;
+      case 'fader-key-down': i.volume = 0; break;
+      case 'fader-key-up': i.volume = 1; break;
+      case 'eq-drag': i.eq.low = -0.5; break;
+      case 'eq-scroll': i.eq.low = 0; break;
       case 'play-in': i.playing = true; i.position = o.position; break;
       case 'sync': i.tempo = o.tempo; note({ deck: 'B', type: 'sync' }); break;
       case 'align': i.position = o.position; break;
@@ -304,5 +318,33 @@ describe('the beatmatch hint', () => {
   it('names the slider way when the speeds really are apart', () => {
     expect(matchHint(ctx({ tempo: 2 }))).toBe('Deck B 2.0% too fast: tempo slider left.');
     expect(matchHint(ctx({ tempo: -2 }))).toBe('Deck B 2.0% too slow: tempo slider right.');
+  });
+});
+
+describe('the novice basics', () => {
+  const BASICS = ['meet-deck', 'pick-in', 'pick-out', 'fader-key-down', 'fader-key-up'];
+
+  it('the first Raida! shows a deck, picking a deck, the crossfader and the fader by mouse and keys', () => {
+    expect(playThrough('raida').tone).toBe('done');
+    // Deck B's fader starts up here, so "push it up" is met already and passes.
+    expect(visited.slice(0, 6)).toEqual(['meet-deck', 'pick-in', 'pick-out', 'xfade-out', 'fader-key-down', 'fader-key-up']);
+  });
+
+  it('the first Blenda! drags, scrolls and keys the Low', () => {
+    expect(playThrough('blenda').tone).toBe('done');
+    expect(visited.join(' ')).toContain('eq-drag eq-scroll kill-in-low');
+  });
+
+  it('waits for the DJ to pick deck B', () => {
+    const v = playThrough('raida', { 'pick-in': () => {} });
+    expect(v.stepId).toBe('pick-in');
+    expect(v.text).toBe('Pick deck B: click it, or press →.');
+  });
+
+  it('are skipped once the lesson has been landed', () => {
+    const saved = JSON.stringify({ lesson: 0, results: { raida: { key: 'raida', tries: 1, landed: true, mods: [], stars: 1 } } });
+    const storage = { getItem: () => saved, setItem: () => {} };
+    expect(playThrough('raida', {}, storage).tone).toBe('done');
+    expect(visited.filter((id) => BASICS.includes(id))).toEqual([]);
   });
 });

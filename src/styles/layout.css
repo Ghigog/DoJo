@@ -64,24 +64,26 @@ body::before {
 }
 .app-sounds { padding: 0; width: 48px; }
 .app-tools { display: flex; align-items: center; justify-self: end; gap: var(--space-3); }
-.app-hints { position: relative; padding: 0; width: 48px; }
-.app-hints[aria-pressed='false'] { background: var(--color-card); }
-/* The switch keeps its H cap while the hints are off: it is how they come back. */
-.app-hints .dojo-key { display: inline-grid; }
-.app-all-keys {
+.app-all-keys,
+.app-key-list {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--color-ink);
   font-family: var(--font-mono);
   font-size: var(--text-1);
   cursor: pointer;
 }
-.app-all-keys[hidden] { display: none; }
-.app-all-keys:hover { text-decoration: underline; }
+/* The key hints switch: its key cap turns green while the caps show on the controls. */
+.app-all-keys { padding: 0; border: 0; background: none; }
+.app-all-keys[aria-pressed='true'] .dojo-key { background: var(--color-tool-cue); color: var(--color-on-cue); }
+.app-all-keys .dojo-key,
+.app-key-list .dojo-key { display: inline-grid; }
+.app-key-list { padding: 0; border: 0; background: none; }
+@media (hover: hover) {
+  .app-all-keys:hover,
+  .app-key-list:hover { text-decoration: underline; }
+}
 /* Shift and Alt / Option, once for every glide key: two short lines beside 'All keys'. */
 .app-key-legend {
   display: grid;
@@ -98,7 +100,7 @@ body::before {
 .app-key-legend .dojo-key { display: inline-grid; }
 /* No keyboard on touch screens: no hint switch either. */
 @media (hover: none) and (pointer: coarse) {
-  .app-hints, .app-all-keys, .app-key-legend { display: none; }
+  .app-all-keys, .app-key-list, .app-key-legend { display: none; }
 }
 /* Below desktop width the header has no room for it; the All keys sheet still lists both. */
 @media (max-width: 1099px) {
@@ -154,7 +156,7 @@ body::before {
   #app { gap: var(--space-2); }
   .app-header { padding-bottom: var(--space-1); align-items: center; }
   .app-coach { height: 40px; }
-  .app-sounds, .app-hints { min-height: 44px; }
+  .app-sounds { min-height: 44px; }
   .app-mark { padding: 0 12px 0 8px; }
   .app-stage {
     grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -215,7 +217,7 @@ body::before {
   .app-subtitle { display: none; }
   .app-coach { height: 32px; }
   .app-tools { gap: var(--space-2); }
-  .app-sounds, .app-hints { width: 40px; min-height: 40px; height: 40px; }
+  .app-sounds { width: 40px; min-height: 40px; height: 40px; }
   .app-stage { gap: var(--space-2); }
 }
 @media (orientation: landscape) and (max-height: 380px) and (max-width: 720px) {
@@ -225,5 +227,5 @@ body::before {
 @media (max-width: 380px) {
   .app-header { gap: var(--space-2); }
   .app-tools { gap: var(--space-1); }
-  .app-sounds, .app-hints { width: 44px; }
+  .app-sounds { width: 44px; }
 }
