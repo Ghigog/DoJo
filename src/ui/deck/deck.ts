@@ -371,12 +371,12 @@ export function createDeck({
   });
   const tempoHead = document.createElement('div');
   tempoHead.className = 'dojo-deck-tempo-head';
-  // Hold , or . to nudge slower / faster.
+  // Hold , or . to nudge slower / faster, or press and hold their caps (always shown, on both decks).
   const nudgeKeys = document.createElement('span');
   nudgeKeys.className = 'dojo-deck-nudge-keys';
   nudgeKeys.dataset.coach = `${id}:nudge`;
-  const nudgeSlower = keyCap(',');
-  const nudgeFaster = keyCap('.');
+  const nudgeSlower = nudgeButton(',', -1, 'slower');
+  const nudgeFaster = nudgeButton('.', 1, 'faster');
   nudgeKeys.append(nudgeSlower, nudgeFaster);
   tempoHead.append(nudgeKeys, tempoReadout);
   const scale = document.createElement('div');
@@ -701,9 +701,40 @@ export function createDeck({
     if (file) void loadFile(file);
   });
 
+  /** A key cap that nudges while pressed: the pointer is captured, so the nudge lasts until it lifts. */
+  function nudgeButton(label: string, direction: -1 | 1, way: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dojo-key is-always dojo-deck-nudge';
+    button.textContent = label;
+    button.tabIndex = -1; // the , and . keys do this from the keyboard; Space stays Play / pause
+    button.setAttribute('aria-label', `Nudge deck ${id} ${way}`);
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('contextmenu', (e) => e.preventDefault());
+    let held = false;
+    button.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      button.setPointerCapture?.(e.pointerId);
+      held = true;
+      nudge(direction);
+    });
+    const release = () => {
+      if (!held) return;
+      held = false;
+      nudge(0);
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, release);
+    return button;
+  }
+
   function nudge(direction: -1 | 0 | 1) {
     player.setNudge(direction * NUDGE_PERCENT);
     tempo.setHeld(direction !== 0);
+    // The slider shows the bend too: it moves to the tempo heard and comes back on let-go.
+    // Only the thumb moves; the slider's own tempo (tempoPercent) is what the DJ set.
+    tempo.setValue(nudgedTempo(tempoPercent, direction));
+    tempoRow.classList.toggle('is-nudging', direction !== 0);
     // Show the bend while it is held: the readout gives the tempo heard, the key looks pressed.
     tempoReadout.textContent = formatTempo(nudgedTempo(tempoPercent, direction));
     tempoReadout.classList.toggle('is-nudged', direction !== 0);
