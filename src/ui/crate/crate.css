@@ -259,7 +259,9 @@
   gap: var(--space-2);
   width: 240px;
   max-height: 320px;
+  overflow-x: hidden;
   overflow-y: auto;
+  box-sizing: border-box;
   padding: var(--space-2);
   border: var(--line) solid var(--color-ink);
   background: var(--color-card);
@@ -281,7 +283,7 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-.dojo-crate-list-rows { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.dojo-crate-list-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .dojo-crate-list-row {
   display: flex;
   align-items: center;
@@ -330,8 +332,10 @@
 .dojo-crate-list-choice:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .dojo-crate-list-check { width: 1em; font-weight: 900; }
 .dojo-crate-list-note { margin-left: auto; font-size: var(--text-1); text-transform: uppercase; }
+.dojo-crate-list-row.is-current { justify-content: flex-start; }
 .dojo-crate-list-row.is-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding: var(--space-2);
 }
@@ -345,6 +349,7 @@
 .dojo-crate-list-form { display: flex; gap: var(--space-1); min-width: 0; }
 .dojo-crate-list-input {
   flex: 1;
+  width: 0;
   min-width: 0;
   min-height: 32px;
   padding: 0 var(--space-2);

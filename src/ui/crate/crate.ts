@@ -41,13 +41,15 @@ export interface CratePick {
 
 /**
  * A row of a button's right-click menu: a choice (what the button points at), a crate with a
- * two-press Remove, a heading, or a one-line field (paste a link). A field's `onSubmit` resolves
+ * two-press Remove, the button's current crate as plain text (`current`, cut with an ellipsis),
+ * a heading, or a one-line field (paste a link). A field's `onSubmit` resolves
  * to an error to show under it, or null to close the menu.
  */
 export type CrateMenuItem =
   | { kind: 'choice'; label: string; checked?: boolean; disabled?: boolean; note?: string; onPress: () => void }
   | { kind: 'remove'; label: string; onPress: () => void }
   | { kind: 'heading'; label: string }
+  | { kind: 'current'; label: string }
   | {
       kind: 'field';
       label: string;
@@ -684,6 +686,11 @@ export function createCrate(options: CrateOptions): Crate {
       if (item.kind === 'heading') {
         row.className = 'dojo-crate-list-heading';
         row.textContent = item.label;
+        return row;
+      }
+      if (item.kind === 'current') {
+        row.classList.add('is-current');
+        row.append(h('span', 'dojo-crate-list-name', item.label));
         return row;
       }
       if (item.kind === 'field') {

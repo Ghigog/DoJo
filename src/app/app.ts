@@ -411,10 +411,10 @@ export function createApp(root: HTMLElement): void {
         onPress: () => choose(s.descriptor.id),
       }));
   };
-  /** The button's current crate, with a two-press Remove. */
-  const currentRow = (shelf: Shelf): CrateMenuItem[] => {
+  /** The button's current crate, as plain text: a new folder or link replaces it, so it needs no Remove. */
+  const currentName = (shelf: Shelf): CrateMenuItem[] => {
     const entry = crateFor(shelf);
-    return entry ? [{ kind: 'remove', label: entry.crate.name, onPress: () => registry.remove(entry.crate.id) }] : [];
+    return entry ? [{ kind: 'current', label: entry.crate.name }] : [];
   };
   const refreshCrates = () => {
     crates.A.refresh();
@@ -487,7 +487,7 @@ export function createApp(root: HTMLElement): void {
       onPress: () => (crateFor('local') ? showShelf(side, 'local') : pickLocal(side)),
       menu: () => ({
         title: 'Local opens',
-        items: [...currentRow('local'), { kind: 'choice', label: 'Choose a folder…', onPress: () => pickLocal(side) }],
+        items: [...currentName('local'), { kind: 'choice', label: 'Choose a folder…', onPress: () => pickLocal(side) }],
       }),
     };
     const cloud: CrateAction = {
@@ -510,7 +510,7 @@ export function createApp(root: HTMLElement): void {
             saveButtonChoice(storage, choice);
             refreshCrates();
           }),
-          ...currentRow('cloud'),
+          ...currentName('cloud'),
           { kind: 'choice', label: 'Choose a folder…', onPress: () => pickCloud(side) },
         ],
       }),
@@ -535,7 +535,7 @@ export function createApp(root: HTMLElement): void {
             saveButtonChoice(storage, choice);
             refreshCrates();
           }),
-          ...currentRow('stream'),
+          ...currentName('stream'),
           {
             kind: 'field',
             label: `${nameOf(streams, choice.stream)} link`,
