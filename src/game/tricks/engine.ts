@@ -6,7 +6,7 @@ import {
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 import { phaseWords, speedWords, unnudged } from './match-words';
-import { WASH_REST_SECONDS, washSpan, washStart } from './signals';
+import { AUDIBLE_GAIN, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 import { altKey } from '../../ui/key-hints/modifier';
 
 export type TrickEvent =
@@ -66,6 +66,10 @@ const ON_BEAT = 1 / 8;
 const TIGHT = 1 / 16;
 const PERFECT = 1 / 32;
 const CUT_SECONDS = 0.15;
+/** How far the old deck's heard level must fall in a Kat! cut (from the crossfader's middle it starts at 0.71). */
+const KAT_DROP = 0.5;
+/** A pause this long in a Kat! cut's fall ends the walk back: the fall began after it. */
+const CUT_REST_SECONDS = 0.05;
 const HISTORY_SECONDS = 40;
 /** A deck heard within this long still counts as the outgoing one when the next comes in. */
 const GRACE_SECONDS = 1;
@@ -521,34 +525,43 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       else if (four === 2) upgrade(`chop:${band}`, 2);
     }
 
-    // Kat!: the crossfader or a channel fader slams from out to in in under 150 ms, on the beat.
-    const before = at(s.t - CUT_SECONDS);
-    if (before && s.t - L.lastKat > 4 * CUT_SECONDS && matched(out, inc)) {
-      const towardIn = L.in === 'B' ? 1 : -1;
-      const xf = (s.crossfader - before.crossfader) * towardIn >= 1.6;
-      const vol = inc.volume - before.decks[L.in].volume >= 0.8 || before.decks[L.out].volume - out.volume >= 0.8;
-      // Timed at the swap: the moment in the move when the incoming deck gets louder than the outgoing one, read
-      // between the two samples either side of it.
-      const swing = (h: Snapshot) => faderGain(h, L.in) - faderGain(h, L.out);
-      const i = history.findIndex((h) => h.t >= before.t && swing(h) > 0);
+    // Kat!: the old deck cut out in under 150 ms (from where its fall began to silent), on the beat, with the new one heard after it: by the crossfader
+    // (from either end or the middle) or the old deck's fader. Bringing the new deck in at the same time is up to
+    // the DJ; slamming it in while the old one plays on is no cut.
+    const level = (h: Snapshot) => faderGain(h, L.out);
+    // Where the old deck's fall began: walk back while it was louder the sample before, through pauses under
+    // 50 ms (a quick mouse flick moves in steps, each sampled right before and after), to the last rest.
+    let top = history.length - 1;
+    for (let j = top; j > 0; j--) {
+      const a = level(history[j - 1]);
+      const b = level(history[j]);
+      if (a > b + 1e-9) top = j - 1;
+      else if (Math.abs(a - b) > 1e-9 || history[top].t - history[j - 1].t >= CUT_REST_SECONDS) break;
+    }
+    const before = history[top];
+    if (before && level(s) < AUDIBLE_GAIN && s.t - before.t <= CUT_SECONDS && s.t - L.lastKat > 4 * CUT_SECONDS && matched(out, inc)) {
+      const outFrom = level(before);
+      const cut = outFrom - level(s) >= KAT_DROP && audible(s, L.in);
+      // Timed where the old deck went: the moment its level fell through half of where it was, read between the
+      // two samples either side of it.
+      const half = outFrom / 2;
+      const i = history.findIndex((h) => h.t >= before.t && level(h) < half);
       const swap = history[i] ?? s;
       const pre = i > 0 ? history[i - 1] : null;
       const swapBeats = beatAt(swap.decks[L.out]);
       let beats = swapBeats;
-      if (pre && swapBeats !== null && swing(pre) <= 0) {
-        const f = -swing(pre) / (swing(swap) - swing(pre));
+      if (pre && swapBeats !== null && level(pre) >= half) {
+        const f = (level(pre) - half) / (level(pre) - level(swap));
         const back = (1 - f) * (swap.t - pre.t);
         beats = swapBeats - back / (beatSeconds(swap.decks[L.out]) ?? DEFAULT_BEAT);
       }
       const window = katWindowBeats(beatSeconds(swap.decks[L.out]) ?? DEFAULT_BEAT);
-      if ((xf || vol) && beats !== null && offBeat(beats) <= window) {
+      if (cut && beats !== null && offBeat(beats) <= window) {
         L.lastKat = s.t;
-        // How long the cut took: from the last moment still at its start to the first at its end.
+        // How long the cut took: from the last moment the old deck was still at its level to the first it was gone.
         const span = history.filter((h) => h.t >= before.t);
-        const from = swing(before);
-        const to = swing(s);
-        const startAt = [...span].reverse().find((h) => swing(h) <= from + 0.1 && h.t <= swap.t)?.t ?? before.t;
-        const endAt = span.find((h) => swing(h) >= to - 0.1 && h.t >= swap.t)?.t ?? s.t;
+        const startAt = [...span].reverse().find((h) => level(h) >= outFrom - 0.1 && h.t <= swap.t)?.t ?? before.t;
+        const endAt = span.find((h) => level(h) < AUDIBLE_GAIN && h.t >= swap.t)?.t ?? s.t;
         const took = endAt - startAt;
         const off = offBeat(beats);
         const stars: Stars = took <= 0.06 && off <= PERFECT ? 3 : took <= 0.1 && off <= TIGHT ? 2 : 1;
@@ -658,9 +671,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // Raida!: the out fader came down (or in's went up) since the line opened, cleanly, and out is still heard.
     if (span.length > 1 && !L.awarded.has('raida') && audible(s, L.out) && clean(span, L)) {
       const outMax = Math.max(...span.map((h) => faderGain(h, L.out)));
-      const inMin = Math.min(...span.map((h) => faderGain(h, L.in)));
-      if (outMax - faderGain(s, L.out) >= 0.05 || faderGain(s, L.in) - inMin >= 0.05) {
-        const value = (s.t - L.start) / beat;
+      if (outMax - faderGain(s, L.out) >= 0.05) {
+        const value = (s.t - fadeFrom(span, L)) / beat;
         const hint = value < RAIDA_BEATS ? 'Keep fading.' : L.fadeDrift ? 'Keep fading. Match speeds for ★★.' : 'Keep fading for ★★★.';
         items.push({
           key: 'raida', id: 'raida', value, max: RAIDA_FULL_BEATS, unit: 'beats',
@@ -834,6 +846,15 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return true;
   }
 
+  /**
+   * Where the old deck's fade began: the last moment it was still at its loudest (within 2%, a fader step or two). Raida! is timed from
+   * here, so a bar of blending with both decks up and then a cut is a cut, not a ride.
+   */
+  function fadeFrom(span: readonly Snapshot[], L: Line): number {
+    const peak = Math.max(...span.map((h) => faderGain(h, L.out)));
+    return [...span].reverse().find((h) => faderGain(h, L.out) >= peak - 0.02)?.t ?? span[0].t;
+  }
+
   /** Tricks judged when the outgoing deck has gone: Raida! and Backwud!. */
   function onOutGone(s: Snapshot) {
     if (!line) return;
@@ -843,7 +864,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // Raida!: a fader handover of a bar or more that never turned back by more than 10%: ★ unmatched, ★★ matched,
     // ★★★ matched over 2 bars.
     const span = history.filter((h) => h.t >= L.start && h.t <= gone);
-    const took = gone - L.start;
+    const took = span.length > 1 ? gone - fadeFrom(span, L) : 0;
     if (took >= RAIDA_BEATS * beat && span.length > 1 && faderGain(span[span.length - 1], L.out) <= 0.1 && clean(span, L)) {
       once(s, 'raida', 'raida', undefined, undefined, L.fadeDrift ? 1 : took >= RAIDA_FULL_BEATS * beat ? 3 : 2);
     }

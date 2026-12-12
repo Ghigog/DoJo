@@ -43,7 +43,7 @@ export interface TrickDef {
 export const TRICKS: Record<TrickId, TrickDef> = {
   raida: {
     name: 'Raida!', term: 'Fader ride', points: 250, group: 'fade',
-    how: 'Fade from the old track to the new one over a bar or more, one way only.',
+    how: 'Fade the old track out over a bar or more, one way only (timed from when it starts coming down).',
     stars: ['A fade of a bar or more, tracks not matched', 'The same with the tracks matched', 'Matched, spread over 2 bars or more'],
     next: ['Match the tracks for ★★.', 'Spread the fade over 2 bars for ★★★.'],
   },
@@ -61,7 +61,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   kat: {
     name: 'Kat!', term: 'Quick cut', points: 250, group: 'fade', timed: true,
-    how: 'Snap the crossfader to the new track in under 150 ms, on a beat.',
+    how: 'Cut the old track out in under 150 ms, on a beat, with the new one playing: the crossfader or the old track\'s fader.',
     stars: ['Under 150 ms, on the beat', 'Under 100 ms, within 1/16 beat', 'Under 60 ms, within 1/32 beat'],
     next: ['Cut faster for ★★.', 'Faster, dead on the beat, for ★★★.'],
   },
