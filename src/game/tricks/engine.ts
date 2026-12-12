@@ -10,7 +10,8 @@ import { AUDIBLE_GAIN, WASH_REST_SECONDS, washSpan, washStart } from './signals'
 import { altKey } from '../../ui/key-hints/modifier';
 
 export type TrickEvent =
-  | { type: 'open' }
+  /** A line opened: `out` is playing out, `in` coming in. It banks once `out` has been quiet a bar. */
+  | { type: 'open'; out?: DeckId; in?: DeckId }
   /**
    * Tricks landed (with any combos they complete). `upgrade`: a trick already in the line earned another star;
    * `replaced`: line keys the new entries took the place of (a ★★★ Drop! that became a Dabbul Drop!).
@@ -19,8 +20,11 @@ export type TrickEvent =
   | { type: 'land'; line: LineEntry[]; total: number; heatGain: number; heat: number; tier: Tier; score: number }
   /** `detail`: what exactly went wrong, in plain words, when the engine can say (Minging!: speed or beats, by how much). */
   | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier; detail?: string }
-  /** The line ended with no trick: `empty` when the old track left (it landed bare), else the new one went away again. */
-  | { type: 'cancel'; empty?: boolean }
+  /**
+   * The line ended unbanked: `empty` when the old track left with no trick (it landed bare), else the new one, `back`,
+   * went away again before the old one left (its tricks are dropped, no heat lost).
+   */
+  | { type: 'cancel'; empty?: boolean; back?: DeckId }
   | { type: 'heat'; heat: number; tier: Tier }
   /** Long tricks under way, for the progress bars: empty when none is. */
   | { type: 'progress'; items: Progress[] };
@@ -263,7 +267,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       blendBeats: 0, bassBeats: 0, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
       pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
     };
-    onEvent({ type: 'open' });
+    onEvent({ type: 'open', out, in: incoming });
     freeProgressKey = '';
     const held = matched(s.decks[incoming], s.decks[out]) ? decks[incoming].byEarHeld : 0;
     if (byEar(s, incoming) || held) {
@@ -345,6 +349,17 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return a === b ? null : a ? 'B' : 'A';
   }
 
+  /**
+   * The cued deck's kicks have drifted off the other's (over 1/8 beat, both clocks settled): "Deck A 100 ms ahead:
+   * hold ,", else null.
+   */
+  function drifted(s: Snapshot, id: DeckId): string | null {
+    const d = s.decks[id];
+    const o = s.decks[other(id)];
+    if (!d.playing || !o.playing || s.t < decks[id].settleUntil || s.t < decks[other(id)].settleUntil) return null;
+    return phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), ON_BEAT);
+  }
+
   /** A helper with no bar: the trick's name and what to do now. */
   const tip = (id: TrickId, hint: string, band?: Band): Progress =>
     ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
@@ -361,7 +376,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       return [tip('drop', 'Press Play on a beat.')];
     }
     const toward = id === 'B' ? 1 : -1;
-    if (d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5) {
+    // Only with the kicks in line: snapped in off the beat it would bail (Minging!).
+    if (d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5 && !drifted(s, id)) {
       return [tip('kat', `Snap to ${id} on a beat (${altKey(id === 'B' ? 'D' : 'A')}).`)];
     }
     return [];
@@ -638,11 +654,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     }
     // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
     const id = cueing(s);
-    // A hold already made (the beats may have drifted since): it's kept, and scores once the deck comes in.
+    // A hold already made: it's kept, and scores once the deck comes in. If the kicks have drifted apart since,
+    // bringing it in now would bail (Minging!), so the line says how far off they are and which nudge key fixes it.
     if (!items.length && id && decks[id].byEarHeld) {
       items.push({
         key: 'marsta', id: 'marsta', value: MARSTA_BEATS, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }],
-        hint: inWords(s, id),
+        hint: drifted(s, id) ?? inWords(s, id),
       });
     }
     if (!items.length && id && !decks[id].byEarHeld) {
@@ -945,8 +962,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         onOutGone(s);
         if (s.t - L.outSilentSince >= 4 * beat) land(s);
       } else if (L.inSilentSince !== null && heard[L.out] && s.t - L.inSilentSince >= 4 * beat) {
+        const back = L.in;
         close(); // backed out: the new track went away again
-        onEvent({ type: 'cancel' });
+        onEvent({ type: 'cancel', back });
       }
     }
 

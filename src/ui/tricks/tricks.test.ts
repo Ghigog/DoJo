@@ -108,6 +108,24 @@ describe('trick HUD', () => {
     expect(row.querySelector('.dojo-progress-hint')!.textContent).toBe('Press Play on a beat.');
   });
 
+  it('says how to bank an open line, and why it dropped when the new deck goes out first', () => {
+    const { t, flush } = rig();
+    t.handle({ type: 'open', out: 'A', in: 'B' });
+    const marsta = addTrick([], 'marsta', undefined, []);
+    t.handle({ type: 'trick', entries: marsta, line: marsta, pending: 0 });
+    expect(t.pops.querySelector('.dojo-tricks-unbanked')!.textContent).toBe('Not banked yetTake deck A out');
+    // The headphone hold's helper arrives as the line drops: it waits until the dropped card has faded.
+    t.handle({ type: 'cancel', back: 'B' });
+    const held: Progress = { key: 'marsta', id: 'marsta', value: 4, max: 4, unit: 'beats', marks: [{ at: 4, stars: 1 }], hint: 'Bring deck B in to score.' };
+    t.handle({ type: 'progress', items: [held] });
+    expect(t.pops.querySelector('.dojo-tricks-unbanked')!.textContent).toBe('Not bankedDeck B went out first');
+    expect(t.pops.querySelector('.dojo-progress')).toBeNull();
+    flush();
+    expect(t.pops.querySelector('.dojo-trick-pop')).toBeNull();
+    expect(t.pops.querySelector('.dojo-tricks-unbanked')).toBeNull();
+    expect(t.pops.querySelector('.dojo-progress-hint')!.textContent).toBe('Bring deck B in to score.');
+  });
+
   it('lays the popups over the board, not over the stage', () => {
     const { t } = rig();
     expect(t.pops.parentElement).toBe(t.board);
