@@ -5,6 +5,7 @@ import {
   audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
+import { phaseWords, speedWords, unnudged } from './match-words';
 
 export type TrickEvent =
   | { type: 'open' }
@@ -34,7 +35,12 @@ export interface Progress {
   unit: 'beats' | 'cuts';
   /** Where each star is earned along the bar. */
   marks: { at: number; stars: Stars }[];
+  /** Marsta! close but not there yet: which way to go ("Deck B 0.4% too slow: tempo slider right."). */
+  hint?: string;
 }
+
+/** Speeds within 2%: close enough for the Marsta! hint. */
+export const MARSTA_NEAR = 0.02;
 
 export interface TrickState {
   heat: number;
@@ -293,6 +299,32 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (tg <= 0.001 && still && s.t - tr.byEarSince >= 16 * beatOf(s, id)) return 3;
     return tg <= 0.0025 ? 2 : 1;
   }
+  /**
+   * Marsta! close but not yet held: both decks play, matched by hand only (no Sync), speeds within 2%. Says which
+   * way to go: the speed gap and the slider's way, else the kicks' gap in ms and the nudge key (judged without a
+   * held nudge, so it reads live while the DJ nudges). Null when far off or already lining up.
+   */
+  function marstaNear(s: Snapshot, id: DeckId): Progress | null {
+    const tr = decks[id];
+    const d = s.decks[id];
+    const o = s.decks[other(id)];
+    const since = Math.max(tr.lastLoad, tr.lastOffMatch);
+    if (tr.byEarSince !== null || !d.playing || !o.playing || since === -Infinity) return null;
+    if (decks.A.lastSync >= since || decks.B.lastSync >= since) return null;
+    const gap = tempoGap(unnudged(o), unnudged(d));
+    if (gap === null || gap > MARSTA_NEAR) return null;
+    const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
+    const hint = speedWords(o, d, id) ?? (settled ? phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), ON_BEAT) : null);
+    if (!hint) return null;
+    return { key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint };
+  }
+  /** The deck to line up with no line open: the one the room doesn't hear while the other plays out. */
+  function cueing(s: Snapshot): DeckId | null {
+    const a = audible(s, 'A');
+    const b = audible(s, 'B');
+    return a === b ? null : a ? 'B' : 'A';
+  }
+
   function byEar(s: Snapshot, id: DeckId): boolean {
     const since = decks[id].byEarSince;
     return since !== null && s.t - since >= MARSTA_BEATS * beatOf(s, id);
@@ -528,7 +560,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
       items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }] });
     }
-    const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4)]));
+    // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
+    const id = cueing(s);
+    if (!items.length && id && !decks[id].byEarHeld) {
+      const near = marstaNear(s, id);
+      if (near) items.push(near);
+    }
+    const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.hint]));
     if (key === freeProgressKey) return;
     freeProgressKey = key;
     onEvent({ type: 'progress', items });
@@ -591,9 +629,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         key: 'marsta', id: 'marsta', value: (s.t - since) / beat, max: 16, unit: 'beats',
         marks: [{ at: MARSTA_BEATS, stars: 1 }, { at: 16, stars: 3 }],
       });
+    } else if (!starsOf('marsta')) {
+      const near = marstaNear(s, L.in);
+      if (near) items.push(near);
     }
-    // Send on a change of a quarter beat (or a cut), not every sample.
-    const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.marks.map((m) => m.stars)]));
+    // Send on a change of a quarter beat (or a cut, or the hint's words), not every sample.
+    const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.marks.map((m) => m.stars), p.hint]));
     if (key === L.progressKey) return;
     L.progressKey = key;
     onEvent({ type: 'progress', items });

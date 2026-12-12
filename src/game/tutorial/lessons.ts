@@ -4,6 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
   type Snapshot,
 } from '../tricks/signals';
+import { phaseWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -133,14 +134,7 @@ const UP = -0.1;
 const DOWN = -0.7;
 const LOCKED = 1 / 16;
 
-/** Beats deck `i` sits ahead of deck `o` (negative: behind), −0.5..0.5, or null without both grids. */
-export function signedPhase(o: DeckSnap, i: DeckSnap): number | null {
-  const x = beatAt(o);
-  const y = beatAt(i);
-  if (x === null || y === null) return null;
-  const d = y - x;
-  return d - Math.round(d);
-}
+export { signedPhase };
 
 /** Beats to the outgoing deck's next phrase start (1..32), or null without a grid. */
 export function beatsToPhrase(o: DeckSnap): number | null {
@@ -150,32 +144,16 @@ export function beatsToPhrase(o: DeckSnap): number | null {
   return Math.ceil(32 - into);
 }
 
-const pct = (x: number) => `${(Math.abs(x) * 100).toFixed(1)}%`;
-
-/** A deck as its tempo slider sets it, without a held nudge: a nudge is for the beats, not the speed. */
-const unnudged = (d: DeckSnap): DeckSnap => (d.nudge ? { ...d, tempo: d.tempo - d.nudge } : d);
-
 /** The coach's read of the tempo and phase between the decks. */
 export function matchHint(c: Ctx): string | null {
-  const o = unnudged(c.o);
-  const i = unnudged(c.i);
-  const gap = tempoGap(o, i);
-  if (gap === null) return null;
-  if (!matched(o, i)) {
-    const faster = (i.bpm ?? 0) * (1 + i.tempo / 100) > (o.bpm ?? 0) * (1 + o.tempo / 100);
-    return `Deck ${c.in} ${pct(gap)} too ${faster ? 'fast: tempo slider left' : 'slow: tempo slider right'}.`;
-  }
-  return phaseHint(c);
+  if (tempoGap(c.o, c.i) === null) return null;
+  return speedWords(c.o, c.i, c.in) ?? phaseHint(c);
 }
 
 /** How far deck in's kicks sit from out's, live in ms, and which nudge key closes the gap. */
 export function phaseHint(c: Ctx): string | null {
-  if (!c.i.playing) return null;
-  const p = signedPhase(c.o, c.i);
-  if (p === null) return null;
-  if (Math.abs(p) <= LOCKED) return 'Locked.';
-  const ms = Math.round(Math.abs(p) * c.beat * 1000);
-  return p > 0 ? `Deck ${c.in} ${ms} ms ahead: hold ,` : `Deck ${c.in} ${ms} ms behind: hold .`;
+  if (!c.i.playing || signedPhase(c.o, c.i) === null) return null;
+  return phaseWords(c.o, c.i, c.in, c.beat, LOCKED) ?? 'Locked.';
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;

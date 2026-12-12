@@ -418,6 +418,51 @@ describe('trick engine', () => {
     expect(r.names()).toContain('marsta');
   });
 
+  describe('the Marsta! hint, close but not there yet', () => {
+    const hints = (r: ReturnType<typeof rig>) =>
+      r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === 'marsta' && p.hint).map((p) => p.hint) : []));
+    const cue = (over: Partial<DeckSnap>) => {
+      const r = rig();
+      r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+      r.run(1);
+      // B plays in the headphones (fader down) while A plays out.
+      r.state.B = deck({ playing: true, position: r.state.A.position + 8, volume: 0, ...over });
+      return r;
+    };
+
+    it('says how far apart the speeds are and which way to slide', () => {
+      const r = cue({ tempo: -0.4 });
+      r.run(4);
+      expect(hints(r).at(-1)).toBe('Deck B 0.4% too slow: tempo slider right.');
+    });
+
+    it('with the speeds matched, says how far apart the kicks are and which nudge key closes it', () => {
+      const r = cue({});
+      r.state.B.position += 0.125;
+      r.run(8); // the kicks are judged once both clocks settle after B's start
+      expect(hints(r).at(-1)).toBe('Deck B 125 ms ahead: hold ,');
+      expect(r.names()).not.toContain('marsta');
+    });
+
+    it('reads the speeds without a held nudge, so it stays live while nudging', () => {
+      const r = cue({ tempo: 3, nudge: 3 });
+      r.state.B.position -= 0.1;
+      r.run(8);
+      expect(hints(r).at(-1)).toBe('Deck B 100 ms behind: hold .');
+    });
+
+    it('stays quiet when the speeds are far apart, after a Sync, and once the match holds', () => {
+      expect(hints(cue({ tempo: 5 }))).toEqual([]);
+      const synced = cue({ tempo: 0.4 });
+      synced.engine.note({ t: synced.now(), deck: 'B', type: 'sync' });
+      synced.run(4);
+      expect(hints(synced)).toEqual([]);
+      const held = cue({});
+      held.run(8);
+      expect(hints(held)).toEqual([]);
+    });
+  });
+
   describe('stars', () => {
     const starsOf = (r: ReturnType<typeof rig>, key: string) => {
       let stars: number | undefined;

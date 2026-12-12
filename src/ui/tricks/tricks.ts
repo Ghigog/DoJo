@@ -72,6 +72,11 @@ export function progressRow(p: Progress): HTMLElement {
     track.append(mark);
   }
   row.append(el('span', 'dojo-progress-name', name), track, el('span', 'dojo-progress-count', progressText(p)));
+  // Close but not there yet: which way to go, live.
+  if (p.hint) {
+    row.dataset.near = 'true';
+    row.append(el('span', 'dojo-progress-hint', p.hint));
+  }
   return row;
 }
 

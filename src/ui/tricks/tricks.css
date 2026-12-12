@@ -329,6 +329,7 @@
   white-space: nowrap;
 }
 .dojo-progress-mark[data-reached='true'] { background: var(--stripe); color: var(--color-card); }
+.dojo-progress-hint { grid-column: 1 / -1; font-size: var(--text-1); font-weight: 700; line-height: 1.2; }
 
 /* Running total: an ink strip with a red shadow, NOT BANKED YET under it while the line is open. */
 /* Its children join the card's grid: the strip on the second row, NOT BANKED YET at the first's end. */
@@ -454,6 +455,7 @@
   .dojo-trick-next::before { content: none; }
   .dojo-progress { grid-template-columns: 96px auto; }
   .dojo-progress-name { display: none; }
+  .dojo-progress-hint { font-size: 9px; }
   .dojo-trick-name { font-size: var(--text-3); }
   .dojo-trick-pts { font-size: var(--text-2); }
   .dojo-trick-icon { width: 24px; height: 24px; }
