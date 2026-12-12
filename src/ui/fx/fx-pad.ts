@@ -16,7 +16,8 @@ export interface FxPadOptions {
 /** Arrow keys move the puck this far (Shift: a tenth of it). */
 const KEY_STEP = 0.05;
 
-export const NO_EFFECT_TEXT = 'Pick an effect';
+/** What a screen reader hears for the pad with no effect picked (nothing is shown). */
+export const NO_EFFECT_TEXT = 'No effect';
 
 /** Side of the floating grid that a held FX key shows under the mouse, in CSS px. */
 export const FLOAT_SIZE = 180;
@@ -71,15 +72,12 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     defaultValue: 100,
     format: (v) => `${v}%`,
     onInput: (v) => fx.setWet(v / 100),
+    face: 'WET',
   });
   wet.el.classList.add('dojo-fx-wet');
-  const wetLabel = document.createElement('span');
-  wetLabel.className = 'dojo-fx-wet-label';
-  wetLabel.textContent = 'Wet';
-  wetLabel.setAttribute('aria-hidden', 'true');
   const wetBox = document.createElement('div');
   wetBox.className = 'dojo-fx-wet-box';
-  wetBox.append(wet.el, wetLabel);
+  wetBox.append(wet.el);
 
   const bypass = createButton({
     label: 'Bypass',
@@ -188,9 +186,9 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     floatPuck.style.top = top;
     puck.style.left = left;
     puck.style.top = top;
-    floatLabel.textContent = s.effect ? `${deck} · ${effectInfo(s.effect).name}` : `${deck} · ${NO_EFFECT_TEXT}`;
+    floatLabel.textContent = s.effect ? `${deck} · ${effectInfo(s.effect).name}` : deck;
     if (!s.effect) {
-      readout.textContent = NO_EFFECT_TEXT;
+      readout.textContent = '';
       axisX.textContent = '';
       axisY.textContent = '';
       pad.setAttribute('aria-valuetext', NO_EFFECT_TEXT);

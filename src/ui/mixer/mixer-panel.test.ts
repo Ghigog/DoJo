@@ -4,16 +4,28 @@ import { createMixerPanel } from './mixer-panel';
 
 function setup(onActivate?: (id: DeckId) => void) {
   const channels = {
-    A: { input: {} as AudioNode, setVolume: vi.fn(), setEq: vi.fn() },
-    B: { input: {} as AudioNode, setVolume: vi.fn(), setEq: vi.fn() },
+    A: { input: {} as AudioNode, setVolume: vi.fn(), setEq: vi.fn(), setCue: vi.fn() },
+    B: { input: {} as AudioNode, setVolume: vi.fn(), setEq: vi.fn(), setCue: vi.fn() },
   };
   const mixer: Mixer = {
     channel: (id: DeckId) => channels[id],
     setCrossfader: vi.fn(),
     getLevel: () => 0,
-    getState: () => ({ crossfader: 0, channels: { A: { volume: 1, eq: { low: 0, mid: 0, high: 0 } }, B: { volume: 1, eq: { low: 0, mid: 0, high: 0 } } } }),
+    getState: () => ({
+      crossfader: 0,
+      channels: { A: { volume: 1, eq: { low: 0, mid: 0, high: 0 }, cue: false }, B: { volume: 1, eq: { low: 0, mid: 0, high: 0 }, cue: false } },
+      main: 1,
+      phones: 1,
+    }),
+    setMainVolume: vi.fn(),
+    setPhonesVolume: vi.fn(),
+    setOutputs: vi.fn(async () => {}),
+    getOutputs: () => ({ main: '', cue: '' }),
+    getRoute: () => 'stereo',
+    canPickDevices: () => false,
+    onRouteChange: vi.fn(),
   };
-  const panel = createMixerPanel({ mixer, onActivate });
+  const panel = createMixerPanel({ mixer, onActivate, devices: null });
   const { el, crossfader } = panel;
   const find = (label: string) => el.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
   return { channels, mixer, el, find, crossfader, panel };
@@ -40,15 +52,39 @@ describe('mixer panel', () => {
     expect(channels.B.setVolume).not.toHaveBeenCalledWith(0.75);
   });
 
-  it('puts A / B in the mixer bar with Q / E, whichever deck is selected, and EQ over the knobs', () => {
+  it('puts A / B in the mixer bar, and EQ with its Q / E cap over the knobs, whichever deck is selected', () => {
     const { el } = setup();
-    const cap = (id: string) => el.querySelector(`.dojo-mixer-bar .dojo-mixer-deck[data-deck="${id}"] .dojo-mixer-toggle-key`)!;
-    const bar = [...el.querySelectorAll('.dojo-mixer-bar > *')].map((n) => n.firstChild?.textContent);
+    const cap = (id: string) => el.querySelector(`.dojo-mixer-channel[data-deck="${id}"] .dojo-mixer-head .dojo-mixer-toggle-key`)!;
+    const bar = [...el.querySelectorAll('.dojo-mixer-bar > *')].map((n) => n.textContent);
     expect(bar).toEqual(['A', 'Mixer', 'B']);
-    expect([...el.querySelectorAll('.dojo-mixer-channel .dojo-mixer-head')].map((n) => n.textContent)).toEqual(['EQ', 'EQ']);
+    const heads = [...el.querySelectorAll('.dojo-mixer-channel .dojo-mixer-head')];
+    expect(heads.map((n) => [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(''))).toEqual(['EQ', 'EQ']);
     expect(cap('A').textContent).toBe('Q');
     expect(cap('B').textContent).toBe('E');
     expect(cap('A').classList.contains('is-always')).toBe(true);
+    // The knobs wear their band on their face.
+    expect([...el.querySelectorAll('.dojo-mixer-channel[data-deck="A"] .dojo-knob-face')].map((n) => n.textContent)).toEqual(['HIGH', 'MID', 'LOW']);
+  });
+
+  it('sends a deck to the headphones from the button under its fader, or with togglePhones (L)', () => {
+    const { channels, find, panel } = setup();
+    const button = find('Deck B to headphones');
+    button.click();
+    expect(channels.B.setCue).toHaveBeenLastCalledWith(true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    panel.channels.B.togglePhones();
+    expect(channels.B.setCue).toHaveBeenLastCalledWith(false);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(channels.A.setCue).not.toHaveBeenCalled();
+  });
+
+  it('has Main and headphone volume dials, and no device pickers where none can be chosen', () => {
+    const { el, mixer, find } = setup();
+    const main = find('Main volume');
+    main.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(mixer.setMainVolume).toHaveBeenLastCalledWith(0.99);
+    expect(find('Headphone volume')).toBeTruthy();
+    expect(el.querySelector('.dojo-mixer-out-pick')).toBeNull();
   });
 
   it('a press on a strip selects that deck', () => {
@@ -122,11 +158,11 @@ describe('mixer panel', () => {
     const { el } = setup();
     const tools = (t: string) => el.querySelectorAll(`[data-tool="${t}"]`).length;
     expect(tools('volume')).toBe(2);
-    expect(tools('crossfader')).toBe(1);
+    expect(tools('crossfader')).toBe(2); // the crossfader and the Main dial
+    expect(tools('cue')).toBe(1); // the headphone dial
     expect(tools('eq-low') + tools('eq-mid') + tools('eq-high')).toBe(6);
-    // The bar's letters carry the (aria-hidden) Q / E cap: read them without it.
-    const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck, .dojo-mixer-head')].map((n) => n.firstChild?.textContent);
-    expect(text).toEqual(expect.arrayContaining(['A', 'B', 'EQ', 'Low', 'Mid', 'High', 'Fader', 'Crossfader']));
+    const text = [...el.querySelectorAll('.dojo-mixer-label, .dojo-mixer-deck')].map((n) => n.textContent);
+    expect(text).toEqual(expect.arrayContaining(['A', 'B', 'Fader', 'Crossfader']));
   });
 
   const notch = (el: HTMLElement, n = 1) => {
@@ -192,8 +228,8 @@ describe('mixer panel', () => {
     expect(find('Crossfader').getAttribute('aria-valuetext')).toBe('Centre');
     expect(mixer.setCrossfader).toHaveBeenLastCalledWith(0);
     crossfader.setHeld(true);
-    expect(el.querySelector('[data-tool="crossfader"]')!.classList.contains('is-dragging')).toBe(true);
+    expect(el.querySelector('.dojo-mixer-cross-track [data-tool="crossfader"]')!.classList.contains('is-dragging')).toBe(true);
     crossfader.setHeld(false);
-    expect(el.querySelector('[data-tool="crossfader"]')!.classList.contains('is-dragging')).toBe(false);
+    expect(el.querySelector('.dojo-mixer-cross-track [data-tool="crossfader"]')!.classList.contains('is-dragging')).toBe(false);
   });
 });

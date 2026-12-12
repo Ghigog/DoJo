@@ -35,6 +35,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('m'))).toEqual({ type: 'glide', target: 'low', direction: 1, fast: false });
     expect(resolveShortcut(key('N', { shiftKey: true }))).toEqual({ type: 'glide', target: 'low', direction: -1, fast: true });
     expect(resolveShortcut(key('c'))).toEqual({ type: 'centre' });
+    expect(resolveShortcut(key('l'))).toEqual({ type: 'phones' });
     expect(resolveShortcut(key(','))).toEqual({ type: 'nudge', direction: -1 });
     expect(resolveShortcut(key('.'))).toEqual({ type: 'nudge', direction: 1 });
     expect(resolveShortcut(key('?'))).toEqual({ type: 'sheet' });
@@ -147,7 +148,7 @@ describe('createShortcuts', () => {
   const channel = () => ({
     eq: { high: control(-1, 1, [-1, 0, 1], 0), mid: control(-1, 1, [-1, 0, 1], 0), low: control(-1, 1, [-1, 0, 1], 0) },
     volume: control(0, 1, [0, 0.8, 1], 0.8),
-    reset: vi.fn(), resetEqs: vi.fn(), flattenEqs: vi.fn(),
+    reset: vi.fn(), resetEqs: vi.fn(), flattenEqs: vi.fn(), togglePhones: vi.fn(),
   });
   let mixer = { channels: { A: channel(), B: channel() }, setActive: vi.fn() };
   const frame = (ms: number) => {

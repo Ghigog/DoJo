@@ -26,7 +26,8 @@ describe('createFxPad', () => {
     const buttons = pad.el.querySelectorAll('.dojo-fx-effect');
     expect([...buttons].map((b) => b.textContent)).toEqual(['Filter', 'Echo', 'Delay', 'Reverb', 'Flanger', 'Phaser']);
     expect(pad.el.querySelectorAll('.dojo-fx-effect svg')).toHaveLength(6);
-    expect(pad.el.querySelector('.dojo-fx-readout')!.textContent).toBe(NO_EFFECT_TEXT);
+    expect(pad.el.querySelector('.dojo-fx-readout')!.textContent).toBe('');
+    expect(pad.el.querySelector('.dojo-fx-pad')!.getAttribute('aria-valuetext')).toBe(NO_EFFECT_TEXT);
   });
 
   it('picks an effect, and a second press turns it off', () => {

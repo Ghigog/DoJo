@@ -18,6 +18,18 @@ const PAGE_STEPS = 10;
 export interface KnobOptions extends RangeOptions {
   /** Two faint dashes outside the dial where its turn stops (min and max). */
   stops?: boolean;
+  /** Printed on the dial's face and kept upright as it turns: a word ('HIGH') or an icon's SVG markup. */
+  face?: string;
+}
+
+/** The dial's outline: a circle running smoothly into a sharp pointer at the top (rotated with the value). */
+const RADIUS = 47;
+const TIP = 58;
+function dialSvg(): string {
+  const t = Math.acos(RADIUS / TIP);
+  const x = (RADIUS * Math.sin(t)).toFixed(2);
+  const y = (-RADIUS * Math.cos(t)).toFixed(2);
+  return `<svg class="dojo-knob-shape" viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0 ${-TIP}L${x} ${y}A${RADIUS} ${RADIUS} 0 1 1 -${x} ${y}Z"/></svg>`;
 }
 
 export function createKnob(options: KnobOptions): RangeControl {
@@ -39,8 +51,18 @@ export function createKnob(options: KnobOptions): RangeControl {
   const dial = document.createElement('span');
   dial.className = 'dojo-knob-dial';
   dial.setAttribute('aria-hidden', 'true');
+  dial.innerHTML = dialSvg();
   const bubble = createBubble();
-  el.append(dial, bubble);
+  el.append(dial);
+  if (options.face) {
+    const face = document.createElement('span');
+    face.className = 'dojo-knob-face';
+    face.setAttribute('aria-hidden', 'true');
+    if (options.face.startsWith('<svg')) face.innerHTML = options.face;
+    else face.textContent = options.face;
+    el.append(face);
+  }
+  el.append(bubble);
   if (options.stops) {
     for (const end of ['min', 'max']) {
       const stop = document.createElement('span');

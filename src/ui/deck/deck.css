@@ -675,6 +675,6 @@
     .dojo-deck-title, .dojo-deck-track, .dojo-deck-bpm-value, .dojo-deck-bpm, .dojo-deck-meta,
     .dojo-deck-message, .dojo-deck-sync-note, .dojo-deck-remote, .dojo-deck-time, .dojo-deck-stage,
     .dojo-deck-tempo-value, .dojo-deck-tempo-scale, .dojo-deck-jump-text, .dojo-slider, .dojo-button,
-    .dojo-fx-readout, .dojo-fx-pad, .dojo-fx-grid, .dojo-fx-wet-label, canvas, input
+    .dojo-fx-readout, .dojo-fx-pad, .dojo-fx-grid, canvas, input
   ) { direction: ltr; }
 }
