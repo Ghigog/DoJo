@@ -549,14 +549,14 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    // Chop!: one band of out killed and back four times in two bars, each kill on a beat.
+    // Chop!: one band of either deck killed and back four times in two bars, each kill on a beat.
     for (const band of BANDS) {
-      const kills = decks[L.out].kills[band].filter((k) => k.onBeat && k.t >= L.start - 8 * beat && s.t - k.t <= 8 * beat);
+      const kills = decks[chopDeck(L, band)].kills[band].filter((k) => k.onBeat && k.t >= L.start - 8 * beat && s.t - k.t <= 8 * beat);
       const tight = (n: number) => kills.length >= n && kills.slice(-n).every((k) => k.off <= TIGHT);
       const four = tight(4) ? 2 : 1;
       if (kills.length >= 4) once(s, `chop:${band}`, 'chop', band, undefined, four);
       // ★★★: 8 tight cuts in 4 bars.
-      const long = decks[L.out].kills[band].filter((k) => k.onBeat && k.t >= L.start - 16 * beat && s.t - k.t <= 16 * beat);
+      const long = decks[chopDeck(L, band)].kills[band].filter((k) => k.onBeat && k.t >= L.start - 16 * beat && s.t - k.t <= 16 * beat);
       if (long.length >= 8 && long.slice(-8).every((k) => k.off <= TIGHT)) upgrade(`chop:${band}`, 3);
       else if (four === 2) upgrade(`chop:${band}`, 2);
     }
@@ -740,7 +740,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         }
       }
       // Chop!: cuts on the beat so far, and how far off the last one was when it missed.
-      const recent = decks[L.out].kills[band].filter((k) => k.t >= L.start - 16 * beat && s.t - k.t <= 4 * beat);
+      const recent = decks[chopDeck(L, band)].kills[band].filter((k) => k.t >= L.start - 16 * beat && s.t - k.t <= 4 * beat);
       const kills = recent.filter((k) => k.onBeat);
       const lastKill = recent.at(-1);
       if (lastKill && (kills.length || recent.length >= 2) && starsOf(`chop:${band}`) < 3) {
@@ -799,6 +799,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       if (since !== null && h.t - since > beat) return true;
     }
     return false;
+  }
+
+  /** The deck chopping this band: either one (Nico: chop any deck), the one whose last kill is the latest. */
+  function chopDeck(L: Line, band: Band): DeckId {
+    const last = (id: DeckId) => decks[id].kills[band].at(-1)?.t ?? -Infinity;
+    return last(L.in) > last(L.out) ? L.in : L.out;
   }
 
   /** No drop bigger than WASH_JUMP within any one beat between `from` and `to`. */
