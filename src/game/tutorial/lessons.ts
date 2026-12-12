@@ -35,6 +35,22 @@ export interface Ctx {
   first?: boolean;
   /** Seconds of track the incoming deck's record has been scratched through since this step began. */
   scratched?: number;
+  /** The incoming deck's record is under the hand right now. */
+  holding?: boolean;
+  /** The last let-go of the incoming deck's record that didn't make a Scratcha!, read two beats on. */
+  letGo?: LetGo | null;
+}
+
+/** Why a let-go of the record wasn't a Scratcha!, read when the engine judges it (two beats after). */
+export interface LetGo {
+  /** The incoming deck's fader was closed when the record was let go. */
+  closed: boolean;
+  /** The last moves were a spin back (a Backwud!), not a scratch. */
+  spun: boolean;
+  /** Beats the incoming deck's kick sits off the outgoing deck's (positive: ahead), or null when the speeds are apart. */
+  off: number | null;
+  /** Seconds per beat as it was read. */
+  beat: number;
 }
 
 /** A band being washed out: beats since it left "up", its biggest fall within one beat, and whether it got down. */
@@ -114,6 +130,12 @@ export interface Measure {
   cutBeats: number | null;
   /** Seconds per beat of the outgoing deck as it plays now. */
   beatSeconds: number;
+  /** Line entry keys the engine awarded in this try. */
+  got?: ReadonlySet<string>;
+  /** The incoming deck. */
+  inId?: DeckId;
+  /** The last let-go of the record that missed a Scratcha!, if any. */
+  letGo?: LetGo | null;
 }
 
 /** A Kat! is a crossfader move under 150 ms; one sample (30 a second) of slack for how it was measured. */
@@ -131,6 +153,31 @@ export function katMiss(m: Measure): string {
   }
   return 'Snap it across in one go, on a beat.';
 }
+
+/** Why a let-go of the record missed, in the coach's words. */
+export function letGoWords(g: LetGo, inId: DeckId): string {
+  if (g.closed) return `Deck ${inId}'s fader was down when you let go. Open it, then scratch again.`;
+  if (g.spun) return 'That was a spin back. Small moves, then let go.';
+  if (g.off === null) return 'The speeds are apart. Press Sync, then scratch again.';
+  const ms = Math.round(Math.abs(g.off) * g.beat * 1000);
+  return `Deck ${inId} landed ${ms} ms ${g.off > 0 ? 'ahead of' : 'behind'} the beat. Scratch again: hold it with the playhead blue, let go as a square lights.`;
+}
+
+/** The coach's read of a scratch-in: while the record is held, whether it sits on a beat; after a missed let-go, why. */
+export function scratchHint(c: Ctx): string | null {
+  if (c.got.has('scratcha')) return null;
+  if (c.holding) {
+    if (faderGain(c.s, c.in) <= AUDIBLE_GAIN) return `Deck ${c.in}'s fader up while you scratch.`;
+    const b = beatAt(c.i);
+    if (b === null) return null;
+    return offBeat(b) <= 1 / 8 ? 'Playhead blue: let go as a square lights.' : 'Move the record till the playhead turns blue.';
+  }
+  return c.letGo ? letGoWords(c.letGo, c.in) : null;
+}
+
+/** Why a try with no Scratcha! missed. */
+const scratchMiss = (m: Measure, inId: DeckId) =>
+  (m.letGo ? letGoWords(m.letGo, inId) : 'Scratch with the fader open, then let go on the beat.');
 
 const UP = -0.1;
 const DOWN = -0.7;
@@ -360,6 +407,13 @@ const awaits = (key: string, say: (c: Ctx) => string, extra: Partial<Step> = {})
 
 const name = (id: TrickId) => TRICKS[id].name;
 
+/** Scratch the incoming deck in with its fader open and let go on the beat, read live by `scratchHint`. */
+const scratchIn = awaits('scratcha', (c) => `Deck ${c.in} fader up, scratching its record. Let go on the beat.`, {
+  countdown: true,
+  praise: name('scratcha'),
+  hint: scratchHint,
+});
+
 /** The coach's read of a wash out as it happens, and what to fix when it missed. */
 export const washHint = (band: Band) => (c: Ctx): string | null => {
   const w = c.wash;
@@ -532,12 +586,10 @@ export const LESSONS: readonly Lesson[] = [
     intro: 'Scratch the new track in.',
     steps: [
       faderDown, playIn, scratchDrag, scratchScroll, sync, align, killInLow,
-      awaits('scratcha', () => 'Fade in the other deck, scratching its record. Let go on the beat.', {
-        praise: name('scratcha'),
-      }),
+      scratchIn,
       finishBlend,
     ],
-    miss: () => 'Let go right on the beat.',
+    miss: (m) => scratchMiss(m, m.inId ?? 'B'),
   },
   {
     trick: 'dabbul',
@@ -736,17 +788,15 @@ export const COMBO_LESSONS: readonly Lesson[] = [
     intro: 'Scratch in, then cut the old track out.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      awaits('scratcha', () => 'Fade in the other deck, scratching its record. Let go on the beat.', {
-        praise: name('scratcha'),
-      }),
-      awaits('kat', (c) => `On the count, slam deck ${c.out}'s fader down.`, {
-        id: 'do-kat-fader',
+      scratchIn,
+      // The snap is the Kat! lesson's: a crossfader jump (Alt+A / Alt+D). A channel fader can't be slammed in 150 ms by hand.
+      awaits('kat', (c) => `On the count, snap to deck ${c.in} (${altKey(c.in === 'A' ? 'A' : 'D')}).`, {
         countdown: true,
         praise: comboName('kat-froat'),
       }),
-      landIt((c) => `Let deck ${c.in} play on.`),
+      landIt((c) => `Leave deck ${c.out} out.`),
     ],
-    miss: () => 'Let go on the beat, then slam on a beat.',
+    miss: (m) => (m.got?.has('scratcha') ? katMiss(m) : `No Scratcha! first. ${scratchMiss(m, m.inId ?? 'B')}`),
   },
 ];
 

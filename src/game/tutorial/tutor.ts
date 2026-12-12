@@ -1,13 +1,17 @@
 import { BAILS, GROUP_LABEL, MODS, TRICKS, type BailId, type ComboId, type Group, type ModId, type Stars, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, WASH_UP, washSpan, washStart,
+  AUDIBLE_GAIN, audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, WASH_UP, washSpan, washStart,
   type ControlEvent, type DeckId,
   type Snapshot,
 } from '../tricks/signals';
 import {
-  beatsToPhrase, lessonGroup, lessonTitle, TUTORIAL, type Ctx, type Lesson, type Measure, type Step, type StepAct, type Wash,
+  beatsToPhrase, lessonGroup, lessonTitle, letGoWords, TUTORIAL, type Ctx, type Lesson, type LetGo, type Measure, type Step, type StepAct, type Wash,
 } from './lessons';
+import { signedPhase } from '../tricks/match-words';
+
+/** Spun back this far (seconds of track) within a beat is a Backwud!'s spin, not a scratch: the engine's rule. */
+const SPIN_BACK_SECONDS = 1.5;
 
 /**
  * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
@@ -174,10 +178,19 @@ export function createTutor({
   let bandUp: number | null = null;
   /** The outgoing band since it was last up (its first sample), and whether it has reached the bottom. */
   let washSamples: { t: number; v: number }[] = [];
-  /** Last time the crossfader sat at the outgoing deck's end, while it's on its way over. */
-  let xfFrom: number | null = null;
-  /** Beats off the outgoing deck's beat when the incoming deck got louder in that move (negative: early). */
-  let xfSwapBeats: number | null = null;
+  /**
+   * The outgoing deck's heard level on its way down: when the fall began, from what level, and beats off its beat
+   * (negative: early) where it fell through half. By any control, from anywhere: the engine judges Kat! the same way.
+   */
+  let fall: { t: number; from: number; beats: number | null } | null = null;
+  /** The incoming deck's record: the last scratch move, the recent moves, and the last spin back. */
+  let lastScratchAt = -Infinity;
+  let scratchMoves: { t: number; delta: number }[] = [];
+  let spunAt = -Infinity;
+  /** A let-go of the incoming record waiting for its read two beats on, as the engine judges Scratcha!. */
+  let letGoAt: { t: number; closed: boolean; spun: boolean } | null = null;
+  /** The last let-go that didn't make a Scratcha!. */
+  let letGo: LetGo | null = null;
   let cut: { seconds: number; beats: number | null } | null = null;
   let lastView = '';
   /** Why the coach went back to the open step ("Deck B stopped."), until it's met again. */
@@ -217,6 +230,7 @@ export function createTutor({
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
       line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(), scratched,
+      holding: s.t - lastScratchAt <= 0.3, letGo,
     };
   }
 
@@ -280,8 +294,12 @@ export function createTutor({
     bandDown = null;
     bandUp = null;
     washSamples = [];
-    xfFrom = null;
-    xfSwapBeats = null;
+    fall = null;
+    lastScratchAt = -Infinity;
+    scratchMoves = [];
+    spunAt = -Infinity;
+    letGoAt = null;
+    letGo = null;
     cut = null;
     backNote = null;
     enterStep();
@@ -353,6 +371,9 @@ export function createTutor({
       cutSeconds: cut?.seconds ?? null,
       cutBeats: cut?.beats ?? null,
       beatSeconds: beat,
+      got,
+      inId: other(out),
+      letGo,
     };
   }
 
@@ -389,7 +410,10 @@ export function createTutor({
       case 'bail':
         lineOpen = false;
         if (!running() || !s) break;
-        failTry({ nasty: e.id, title: BAILS[e.id].name, term: BAILS[e.id].term, text: e.detail ?? BAILS[e.id].tip });
+        // Kicks apart after a let-go that missed: the let-go is what to fix, not the drift it left.
+        if (e.id === 'minging' && letGo && !got.has('scratcha') && lesson()!.steps[stepIndex]?.id === 'do-scratcha') {
+          failTry({ nasty: e.id, title: BAILS[e.id].name, term: 'Let go off the beat', text: letGoWords(letGo, other(out)) });
+        } else failTry({ nasty: e.id, title: BAILS[e.id].name, term: BAILS[e.id].term, text: e.detail ?? BAILS[e.id].tip });
         break;
       case 'cancel':
         lineOpen = false;
@@ -414,6 +438,14 @@ export function createTutor({
     }
     if (e.type === 'scratch' && running() && e.deck === other(out)) {
       scratched += Math.abs(e.delta);
+      lastScratchAt = e.t;
+      const beat = last ? beatNow(last) : 0.5;
+      scratchMoves = [...scratchMoves, { t: e.t, delta: e.delta }].filter((x) => e.t - x.t <= Math.max(beat, 0.25));
+      if (scratchMoves.reduce((sum, x) => sum + Math.min(0, x.delta), 0) <= -SPIN_BACK_SECONDS) spunAt = e.t;
+      return;
+    }
+    if (e.type === 'scratch-end' && running() && last && e.deck === other(out) && e.t - lastScratchAt < 2) {
+      letGoAt = { t: e.t, closed: faderGain(last, e.deck) <= AUDIBLE_GAIN, spun: e.t - spunAt <= 1 };
       return;
     }
     if (e.type !== 'sync' || !running()) return;
@@ -488,21 +520,29 @@ export function createTutor({
       blendBeats += (s.t - prev.t) / c.beat;
     }
     if (lineOpen && lineStart !== null && outGoneAt === null && !audible(s, out)) outGoneAt = s.t;
-    // The crossfader's last trip from the outgoing deck's end to the incoming deck's, for Kat!'s notes.
-    const toward = (c.in === 'B' ? 1 : -1) * s.crossfader;
-    if (toward <= -0.95) {
-      xfFrom = s.t;
-      xfSwapBeats = null;
-    } else if (xfFrom !== null) {
-      if (xfSwapBeats === null && faderGain(s, c.in) > faderGain(s, out)) {
-        const b = beatAt(c.o);
-        if (b !== null) xfSwapBeats = b - Math.round(b);
-      }
-      if (toward >= 0.95) {
-        cut = { seconds: s.t - xfFrom, beats: xfSwapBeats };
-        xfFrom = null;
+    // The outgoing deck's last fall to silent, for Kat!'s notes: how long it took and where it fell through half.
+    if (prev) {
+      const was = faderGain(prev, out);
+      const now = faderGain(s, out);
+      if (now >= was - 1e-6) fall = null;
+      else {
+        fall ??= { t: prev.t, from: was, beats: null };
+        if (fall.beats === null && now <= fall.from / 2) {
+          const b = beatAt(c.o);
+          if (b !== null) fall.beats = b - Math.round(b);
+        }
+        if (now < AUDIBLE_GAIN && was >= AUDIBLE_GAIN) cut = { seconds: s.t - fall.t, beats: fall.beats };
       }
     }
+    // A let-go of the incoming record, read two beats on like the engine: if no Scratcha! came, why.
+    if (letGoAt && s.t - letGoAt.t >= 2 * c.beat) {
+      const g = letGoAt;
+      letGoAt = null;
+      if (!got.has('scratcha')) {
+        letGo = { closed: g.closed, spun: g.spun, off: matched(c.o, c.i) ? signedPhase(c.o, c.i) : null, beat: c.beat };
+      }
+    }
+    if (s.t - lastScratchAt <= 0.3) letGo = null;
     const band = lesson()?.band;
     if (band) {
       if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;

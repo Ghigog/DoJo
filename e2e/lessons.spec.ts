@@ -157,12 +157,6 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       await dojo.untilBeat(out, 1, { leadMs: lag, minBeats: 1 });
       return dojo.press(inc === 'B' ? 'Alt+KeyD' : 'Alt+KeyA');
     }
-    case 'do-kat-fader': {
-      await dojo.select(out);
-      const lag = await dojo.inputLag();
-      await dojo.untilBeat(out, 1, { leadMs: lag, minBeats: 1 });
-      return dojo.press('Alt+ArrowDown');
-    }
     case 'do-wosha:high': {
       const secs = await page.evaluate((d) => beatSecs(d), out);
       return dojo.dragKnob(`${out}:high`, -1 - s.decks[out].eq.high, { ms: 9 * secs * 1000 * 1.1, steps: 80 });
@@ -186,6 +180,14 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       await untilBeatNo(dojo, inc, target, lag);
       return dojo.press('Alt+ArrowDown');
     }
+    // The Scratcha! lesson's first-try basics: drag the record round, then scroll on it.
+    case 'scratch-drag': {
+      const hand = await grabRecord(dojo, inc);
+      await hand.turn(160, 400, 8);
+      return hand.release();
+    }
+    case 'scratch-scroll':
+      return dojo.scroll(`${inc}:disc`, 4);
     case 'do-scratcha': {
       await dojo.select(inc);
       const hand = await grabRecord(dojo, inc);
