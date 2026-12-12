@@ -1,13 +1,11 @@
 # End-to-end tests: the real app in Chromium (Playwright), every trick, combo, coach call and Teach me
 # lesson played through with the mouse and keys on generated test tracks (e2e/). They run in real time, so the
 # spec files run as parallel jobs, and the lessons (one test each) as six jobs, `[part N]` in their names.
-# Not a required check, like CI.
+# Not a required check.
 name: E2E
 
+# Manual only (Actions > E2E > Run workflow): Nico doesn't want PRs waiting on it.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
