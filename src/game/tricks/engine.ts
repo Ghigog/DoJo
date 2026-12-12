@@ -365,7 +365,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const gap = tempoGap(unnudged(o), unnudged(d));
     if (gap === null || gap > MARSTA_NEAR) return null;
     const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
-    const hint = speedWords(o, d, id) ?? (settled ? phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), ON_BEAT) : null);
+    // Down to 1/16 beat (the lessons' lock), so the guide stays through the last nudges; under that, say it's locked,
+    // and if a Sync since the match means it can't score, say that too (the bar would never fill).
+    const since = Math.max(tr.lastLoad, tr.lastOffMatch);
+    const synced = !(since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since);
+    const hint = speedWords(o, d, id) ??
+      (settled ? phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), TIGHT) ?? (synced ? 'Locked. Synced: no Marsta!' : 'Locked.') : null);
     if (!hint) return null;
     return { key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint };
   }

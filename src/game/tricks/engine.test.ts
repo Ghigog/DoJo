@@ -584,6 +584,18 @@ describe('trick engine', () => {
       expect(hints(r).at(-1)).toBe('Deck B 100 ms ahead: hold ,');
     });
 
+    it('keeps guiding after a Sync through the last nudges, then says it is locked but won\'t score', () => {
+      const r = cue({});
+      r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
+      r.state.B.position += 0.05; // 1/10 beat: inside Marsta!'s 1/8, outside the 1/16 lock
+      r.run(8);
+      expect(hints(r).at(-1)).toBe('Deck B 50 ms ahead: hold ,');
+      r.state.B.position -= 0.05;
+      r.run(1);
+      expect(hints(r).at(-1)).toBe('Locked. Synced: no Marsta!');
+      expect(r.names()).not.toContain('marsta');
+    });
+
     it('guides with both decks heard and no line open (after a bail)', () => {
       const r = rig();
       r.run(2);
