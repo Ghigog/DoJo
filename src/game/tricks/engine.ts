@@ -1,5 +1,5 @@
 import { harmonicMatch } from '../../audio/key/key';
-import { BAILS, BAND_LABEL, BANDS, type Band, type BailId, type ComboId, type ModId, type Stars, type TrickId } from './catalog';
+import { BAILS, BANDS, type Band, type BailId, type ComboId, type ModId, type Stars, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, restar, tierFor, type LineEntry, type Tier } from './scoring';
 import {
   audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
@@ -380,22 +380,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   const tip = (id: TrickId, hint: string, band?: Band): Progress =>
     ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
 
-  /**
-   * Helpers for the deck being lined up while the other plays out (no line open), only for the trick the coach has
-   * called (nothing the DJ hasn't started or been asked for): Drop! once it sits on its cue, stopped, with its fader
-   * open; Kat! once it plays at the other's speed with the crossfader on the other side.
-   */
-  function cueTips(s: Snapshot, id: DeckId): Progress[] {
-    const d = s.decks[id];
-    const o = s.decks[other(id)];
-    if (!o.playing) return [];
-    if (call?.id === 'drop' && !d.playing && (d.bpm !== null || decks[id].lastLoad > -Infinity) && Math.abs(d.position - d.cue) < 0.08 && faderGain(s, id) > 0.06) {
-      return [tip('drop', 'Press Play on a beat.')];
-    }
-    // No Kat! helper (Nico): the coach's call says it.
-    return [];
-  }
-
   function byEar(s: Snapshot, id: DeckId): boolean {
     const since = decks[id].byEarSince;
     return since !== null && s.t - since >= MARSTA_BEATS * beatOf(s, id);
@@ -680,7 +664,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const near = marstaNear(s, guide);
       if (near) items.push(near);
     }
-    if (id) items.push(...cueTips(s, id));
     const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.hint]));
     if (key === freeProgressKey) return;
     freeProgressKey = key;
@@ -711,7 +694,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
     // Blenda!: a bar together, then a bass down for 1 and 3 bars, on one bar.
-    const both = audible(s, L.out) && audible(s, L.in);
     // No helper line (Nico): the bar and its star ticks say it.
     if (L.blendBeats > 0 && starsOf('blenda') < 3) {
       items.push({
@@ -765,11 +747,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const near = marstaNear(s, L.in);
       if (near) items.push(near);
     }
-    // Swop!: a band down on the new deck and up on the old one, both heard.
-    // Only when the coach called it: a band down on the new deck is also just a blend's setup.
-    const called = call?.id === 'swop' ? call : null;
-    const swop = both && called ? BANDS.find((b) => (!called.band || called.band === b) && !L.awarded.has(`swop:${b}`) && s.decks[L.in].eq[b] <= DOWN && s.decks[L.out].eq[b] >= UP) : undefined;
-    if (swop) items.push(tip('swop', `On a beat, swap the ${BAND_LABEL[swop]}.`, swop));
+    // No Drop!, Kat! or Swop! tips (Nico): a one-line tip only helps a trick the DJ has started, never a setup.
     // Backwud!: the old deck was just spun back: it has to go quiet within 2 beats.
     if (!L.awarded.has('backwud') && audible(s, L.out) && s.t - decks[L.out].lastRewind <= 2 * beat) {
       items.push(tip('backwud', `Cut deck ${L.out} within 2 beats.`));
