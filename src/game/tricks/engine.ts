@@ -341,6 +341,17 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return a === b ? null : a ? 'B' : 'A';
   }
 
+  /**
+   * The cued deck's kicks have drifted off the other's (over 1/8 beat, both clocks settled): "Deck A 100 ms ahead:
+   * hold ,", else null.
+   */
+  function drifted(s: Snapshot, id: DeckId): string | null {
+    const d = s.decks[id];
+    const o = s.decks[other(id)];
+    if (!d.playing || !o.playing || s.t < decks[id].settleUntil || s.t < decks[other(id)].settleUntil) return null;
+    return phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), ON_BEAT);
+  }
+
   /** A helper with no bar: the trick's name and what to do now. */
   const tip = (id: TrickId, hint: string, band?: Band): Progress =>
     ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
@@ -357,7 +368,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       return [tip('drop', 'Press Play on a beat.')];
     }
     const toward = id === 'B' ? 1 : -1;
-    if (d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5) {
+    // Only with the kicks in line: snapped in off the beat it would bail (Minging!).
+    if (d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5 && !drifted(s, id)) {
       return [tip('kat', `Snap to ${id} on a beat (${altKey(id === 'B' ? 'D' : 'A')}).`)];
     }
     return [];
@@ -625,11 +637,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     }
     // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
     const id = cueing(s);
-    // A hold already made (the beats may have drifted since): it's kept, and scores once the deck comes in.
+    // A hold already made: it's kept, and scores once the deck comes in. If the kicks have drifted apart since,
+    // bringing it in now would bail (Minging!), so the line says how far off they are and which nudge key fixes it.
     if (!items.length && id && decks[id].byEarHeld) {
       items.push({
         key: 'marsta', id: 'marsta', value: MARSTA_BEATS, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }],
-        hint: inWords(s, id),
+        hint: drifted(s, id) ?? inWords(s, id),
       });
     }
     if (!items.length && id && !decks[id].byEarHeld) {

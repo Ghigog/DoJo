@@ -299,7 +299,7 @@
 .dojo-tricks-progress:empty { display: none; }
 .dojo-progress {
   display: grid;
-  grid-template-columns: 5.5em 160px auto;
+  grid-template-columns: 6.5em 160px auto;
   align-items: center;
   gap: var(--space-2);
   padding-top: 8px;
@@ -332,6 +332,18 @@
 .dojo-progress-hint { grid-column: 1 / -1; font-size: var(--text-1); font-weight: 700; line-height: 1.2; }
 /* A helper with no bar: the name, then the line beside it. */
 .dojo-progress[data-tip='true'] .dojo-progress-hint { grid-column: 2 / -1; }
+/* Each trick's rows are its own: a tab in its group colour by the name, and a rule between one trick and the next. */
+.dojo-progress-name::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  vertical-align: 1px;
+  background: var(--stripe);
+  border: var(--line-thin) solid var(--color-ink);
+}
+.dojo-progress + .dojo-progress { margin-top: 4px; border-top: var(--line-thin) dashed var(--color-ink-faint); }
 
 /* Running total: an ink strip with a red shadow, NOT BANKED YET under it while the line is open. */
 /* Its children join the card's grid: the strip on the second row, NOT BANKED YET at the first's end. */

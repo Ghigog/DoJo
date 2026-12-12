@@ -657,6 +657,26 @@ describe('trick engine', () => {
     const hintsOf = (r: ReturnType<typeof rig>, id: string) =>
       r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === id).map((p) => p.hint) : []));
 
+    it('says the kicks drifted on a kept Marsta! hold, and holds back the Kat! snap until they line up', () => {
+      const r = rig();
+      r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+      r.run(1);
+      // B matched and on A's beat in the headphones (crossfader on A), held a bar: the hold is kept.
+      r.state.B = deck({ playing: true, position: r.state.A.position + 8, eq: { low: -1, mid: 0, high: 0 } });
+      r.run(10);
+      const last = () => {
+        const e = r.events.filter((x) => x.type === 'progress').at(-1);
+        return e?.type === 'progress' ? e.items : [];
+      };
+      expect(last().find((p) => p.id === 'marsta')?.hint).toBe('Bring deck B in to score.');
+      expect(last().some((p) => p.id === 'kat')).toBe(true);
+      // The kicks drift 100 ms apart (B ahead): bringing B in now would bail.
+      r.state.B.position += 0.1;
+      r.run(0.2);
+      expect(last().find((p) => p.id === 'marsta')?.hint).toBe('Deck B 100 ms ahead: hold ,');
+      expect(last().some((p) => p.id === 'kat')).toBe(false);
+    });
+
     it('says Keep fading on a fade under way', () => {
       const r = rig();
       r.run(4);
