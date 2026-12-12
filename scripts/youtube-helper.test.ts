@@ -12,8 +12,38 @@ import {
   isAllowedRequest,
   isBotCheck,
   listingFromInfo,
+  mixFromWatchPage,
   mixSeed,
+  scriptJson,
 } from './youtube-helper';
+
+/** A watch page as YouTube serves it: the Mix in ytInitialData's side panel. */
+function watchPageHtml(ids: string[]): string {
+  const data = {
+    contents: {
+      twoColumnWatchNextResults: {
+        playlist: {
+          playlist: {
+            title: 'Mix – One',
+            contents: [
+              ...ids.map((id, i) => ({
+                playlistPanelVideoRenderer: {
+                  videoId: id,
+                  title: { simpleText: i ? `Track {${i}} "x"` : 'One' },
+                  lengthText: { simpleText: '3:05' },
+                  shortBylineText: { runs: [{ text: 'Kiko Brandt' }] },
+                },
+              })),
+              { playlistPanelVideoRenderer: { videoId: 'ddddddddddd', title: { runs: [{ text: 'Gone' }] }, unplayableText: { simpleText: 'Video unavailable' } } },
+              { automixPreviewVideoRenderer: {} },
+            ],
+          },
+        },
+      },
+    },
+  };
+  return `<html><script>var ytcfg = {"a": "}"};</script><script>var ytInitialData = ${JSON.stringify(data)};</script></html>`;
+}
 
 /** A stand-in yt-dlp: answers --version, -J and downloads, and counts downloads. */
 function fakeYtDlp(dir: string): string {
@@ -83,6 +113,20 @@ describe('pure helpers', () => {
     expect(mixSeed('RD14e_Z0v-n_8')).toBe('14e_Z0v-n_8');
     expect(mixSeed('RDAMVM14e_Z0v-n_8')).toBe('14e_Z0v-n_8');
     expect(mixSeed('PLwarm')).toBeNull();
+  });
+
+  it("reads a Mix from its watch page's ytInitialData", () => {
+    expect(scriptJson('x = 1; ytInitialData = {"a":"}{\\"","b":{"c":[1]}};</script>', 'ytInitialData')).toEqual({ a: '}{"', b: { c: [1] } });
+    expect(scriptJson('<html></html>', 'ytInitialData')).toBeNull();
+    const mix = mixFromWatchPage(watchPageHtml(['aaaaaaaaaaa', 'bbbbbbbbbbb']));
+    expect(mix).toEqual({
+      title: 'Mix – One',
+      entries: [
+        { id: 'aaaaaaaaaaa', title: 'One', duration: 185, channel: 'Kiko Brandt' },
+        { id: 'bbbbbbbbbbb', title: 'Track {1} "x"', duration: 185, channel: 'Kiko Brandt' },
+      ],
+    });
+    expect(mixFromWatchPage('<html>no data</html>')).toBeNull();
   });
 
   it('types audio by extension', () => {
@@ -167,6 +211,33 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     expect(job.title).toBe('Mix - One');
     expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'ccccccccccc']);
     expect(job.entries[0]).toMatchObject({ title: 'One', channel: 'Kiko Brandt' });
+  });
+
+  it("lists a Mix from its watch page before yt-dlp has started, and doesn't repeat yt-dlp's tracks", async () => {
+    const fetch = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes('oembed')
+        ? new Response('Unauthorized', { status: 401 })
+        : new Response(watchPageHtml(['aaaaaaaaaaa', 'bbbbbbbbbbb'])),
+    );
+    const mixHelper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir, fetch });
+    const job = mixHelper.listStream('RDaaaaaaaaaaa');
+    const firsts: string[][] = [];
+    await new Promise<void>((done) => {
+      const stop = job.watch(() => {
+        firsts.push(job.entries.map((e) => e.id));
+        if (job.done) {
+          stop();
+          done();
+        }
+      });
+    });
+    expect(String((fetch.mock.calls.find((c) => !String(c[0]).includes('oembed')) as unknown[])[0])).toBe(
+      'https://www.youtube.com/watch?v=aaaaaaaaaaa&list=RDaaaaaaaaaaa',
+    );
+    expect(firsts[0]).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb']); // the page, before yt-dlp printed anything
+    expect(job.title).toBe('Mix – One');
+    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+    expect(job.error).toBeNull();
   });
 
   it("reads a YouTube Mix from its seed video's page, capped at its first 25 tracks", async () => {
