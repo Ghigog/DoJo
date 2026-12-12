@@ -163,6 +163,8 @@ export function createTutor({
   let enteredAt = 0;
   let got = new Set<string>();
   let synced = false;
+  /** Seconds of track the incoming deck's record was scratched through since the open step began. */
+  let scratched = 0;
   let blendBeats = 0;
   let tries = 0;
   let mods: ModId[] = [];
@@ -214,7 +216,7 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(),
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(), scratched,
     };
   }
 
@@ -269,6 +271,7 @@ export function createTutor({
     praiseNote = null;
     got = new Set();
     synced = false;
+    scratched = 0;
     blendBeats = 0;
     mods = [];
     best = 0;
@@ -290,6 +293,7 @@ export function createTutor({
     metSinceEntry = true;
     holdSince = null;
     enteredAt = last?.t ?? 0;
+    scratched = 0;
     const step = lesson()!.steps[stepIndex];
     tone = 'say';
     text = last ? step.say(ctx(last)) : '';
@@ -406,6 +410,10 @@ export function createTutor({
       const b = beatAt(o);
       const at = b === null ? null : b + (o.playing ? Math.max(0, e.t - last.t) / beat : 0);
       playAt = { t: e.t, off: at === null ? null : at - Math.round(at), beat };
+      return;
+    }
+    if (e.type === 'scratch' && running() && e.deck === other(out)) {
+      scratched += Math.abs(e.delta);
       return;
     }
     if (e.type !== 'sync' || !running()) return;
