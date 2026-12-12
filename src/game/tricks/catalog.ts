@@ -97,7 +97,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   scratcha: {
     name: 'Scratcha!', term: 'Scratch-in', points: 500, group: 'deck', timed: true,
-    how: 'Scratch the new track, let go on the beat when its playhead is blue.',
+    how: 'With the new track\'s fader up, hold its record, move it a little, and let go when its playhead turns blue (on the beat).',
     stars: ['Kicks within 1/8 beat', 'Within 1/16 beat', 'Within 1/32 beat'],
     next: ['Let go closer to the beat for ★★.', 'Dead on the beat for ★★★.'],
   },

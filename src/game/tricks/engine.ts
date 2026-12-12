@@ -776,7 +776,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // Scratcha!: the new deck under the hand with its fader open.
     if (!L.awarded.has('scratcha') && s.t - decks[L.in].lastScratch <= 0.3 && decks[L.in].lastRewind < decks[L.in].lastScratch - 1 &&
       faderGain(s, L.in) > 0.06) {
-      items.push(tip('scratcha', 'Let go on the beat (blue).'));
+      items.push(tip('scratcha', 'Let go when the playhead turns blue.'));
     }
     // Send on a change of a quarter beat (or a cut, or the hint's words), not every sample.
     const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.marks.map((m) => m.stars), p.hint]));

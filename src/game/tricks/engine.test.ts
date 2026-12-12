@@ -852,7 +852,7 @@ describe('trick engine', () => {
       r.run(1);
       r.engine.note({ t: r.now(), deck: 'B', type: 'scratch', delta: 0.1 });
       r.run(0.1);
-      expect(hintsOf(r, 'scratcha')).toContain('Let go on the beat (blue).');
+      expect(hintsOf(r, 'scratcha')).toContain('Let go when the playhead turns blue.');
     });
   });
 });
