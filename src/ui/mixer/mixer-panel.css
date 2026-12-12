@@ -209,7 +209,8 @@
   justify-content: space-around;
   gap: var(--space-3);
 }
-.dojo-mixer-out-item { display: flex; align-items: center; gap: var(--space-2); }
+.dojo-mixer-out-item { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.dojo-mixer-out .dojo-knob { flex: none; }
 .dojo-mixer-out .dojo-knob { width: 40px; height: 40px; }
 .dojo-mixer-out-pick {
   max-width: 17ch;
@@ -231,7 +232,7 @@
   font-size: 11px;
   cursor: pointer;
 }
-.dojo-mixer-cross-head { flex-wrap: wrap; }
+.dojo-mixer-cross-head { flex-wrap: wrap; min-width: 0; }
 @media (min-width: 1100px) {
   .dojo-mixer-out {
     order: -1;
@@ -239,7 +240,12 @@
     margin: calc(-1 * var(--cross-pad-t)) calc(-1 * var(--cross-pad-x)) var(--space-2);
     padding: var(--space-2) var(--cross-pad-x);
     border-bottom: var(--line) solid var(--color-ink);
+    box-sizing: border-box;
+    min-width: 0;
   }
+  /* The pickers give way first, so the row never runs past the mixer's edge. */
+  .dojo-mixer-out-item { flex: 0 1 auto; }
+  .dojo-mixer-out-pick { min-width: 0; flex: 0 1 auto; }
   /* Shorter faders make room for the outputs row. */
   .dojo-mixer .dojo-slider.is-vertical { height: clamp(72px, 14dvh, 140px); }
 }
