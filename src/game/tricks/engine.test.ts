@@ -475,7 +475,7 @@ describe('trick engine', () => {
       r.state.B = deck({ playing: true, position: r.state.A.position + offset, volume: 0 });
       r.run(20);
       let stars = 0;
-      for (const e of r.events) if (e.type === 'trick') for (const x of e.entries) if (x.key === 'marsta') stars = Math.max(stars, x.stars);
+      for (const e of r.events) if (e.type === 'trick') for (const x of e.entries) if (x.key === 'marsta') stars = Math.max(stars, x.stars ?? 0);
       const hints = r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === 'marsta' && p.hint).map((p) => p.hint) : []));
       return { stars, hints };
     };
@@ -579,6 +579,16 @@ describe('trick engine', () => {
       expect(r.names()).not.toContain('marsta');
     });
 
+    it('keeps the hold bar filling with the ms readout while a nudge is held', () => {
+      const r = cue({ tempo: 3, nudge: 3 });
+      r.state.B.position += 0.03; // 30 ms ahead, inside the 1/8-beat hold
+      r.run(8);
+      const last = r.events.filter((e) => e.type === 'progress').at(-1);
+      const bar = last?.type === 'progress' ? last.items.find((p) => p.id === 'marsta') : undefined;
+      expect(bar?.value).toBeGreaterThan(0);
+      expect(bar?.hint).toMatch(/^Deck B \d+ ms ahead: hold ,$/);
+    });
+
     it('reads the speeds without a held nudge, so it stays live while nudging', () => {
       const r = cue({ tempo: 3, nudge: 3 });
       r.state.B.position -= 0.1;
@@ -592,7 +602,8 @@ describe('trick engine', () => {
       expect(hints(far)).toEqual([]);
       const held = cue({});
       held.run(8);
-      expect(hints(held)).toEqual([]);
+      // Once the match holds, its bar fills and just says it's locked.
+      expect(hints(held).every((h) => h === 'Locked.')).toBe(true);
     });
 
     it('still guides the kicks after a Sync', () => {
