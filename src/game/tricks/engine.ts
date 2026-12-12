@@ -101,6 +101,25 @@ const JUMP_SECONDS = 0.25;
 
 /** How far a beat position is from the nearest bar start (beat 1 of a bar), in beats. */
 const offBar = (beats: number) => offBeat(beats / 4) * 4;
+/** Whole beats deck `d`'s bars sit ahead of `o`'s (−1, 1, 2), 0 when bar starts line up, null without both grids. */
+function barsApart(d: DeckSnap, o: DeckSnap): number | null {
+  const x = beatAt(d);
+  const y = beatAt(o);
+  if (x === null || y === null) return null;
+  const n = (((Math.round(x - y) % 4) + 4) % 4);
+  return n === 3 ? -1 : n;
+}
+/** The Marsta! bar's line when the beats are locked but the bars aren't: ★★★ needs both decks' bar starts together. */
+function barWords(d: DeckSnap, o: DeckSnap): string | undefined {
+  const n = barsApart(d, o);
+  if (!n) return undefined;
+  const k = Math.abs(n);
+  return `Bars ${k} beat${k === 1 ? '' : 's'} apart: ★★★ needs them in line.`;
+}
+/** The Marsta! bar's live line while the hold builds: the kicks' gap in ms (or "Locked.") and, if apart, the bars. */
+function holdWords(d: DeckSnap, o: DeckSnap, id: DeckId, beat: number): string {
+  return [phaseWords(o, d, id, beat) ?? 'Locked.', barWords(d, o)].filter(Boolean).join(' ');
+}
 /** Timed tricks' star ladder: ★ on a beat, ★★ on a bar's first beat, ★★★ on a new 8-bar section. */
 const ladder = (beats: number | null): Stars =>
   beats === null ? 1 : offPhrase(beats) <= ON_BEAT ? 3 : offBar(beats) <= ON_BEAT ? 2 : 1;
@@ -297,7 +316,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
       const gap = phaseGap(d, o);
       const ok = d.playing && o.playing && since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since &&
-        matched(d, o) && settled && gap !== null && gap <= ON_BEAT;
+        matched(unnudged(d), unnudged(o)) && settled && gap !== null && gap <= ON_BEAT;
+      // The speeds are judged on the sliders, not a held nudge: nudging the kicks into line keeps the hold going
+      // (Nico wants the bar and the ms readout together); a nudge still spoils ★★★'s "no nudge" (byEarTempo).
       tr.byEarSince = ok ? (tr.byEarSince ?? s.t) : null;
       tr.byEarTempo = ok
         ? { min: Math.min(tr.byEarTempo?.min ?? d.tempo, d.tempo), max: Math.max(tr.byEarTempo?.max ?? d.tempo, d.tempo) }
@@ -348,7 +369,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const tr = decks[id];
     if (tg === null || gap === null || gap > TIGHT || tr.byEarSince === null) return 1;
     const still = tr.byEarTempo !== null && tr.byEarTempo.max - tr.byEarTempo.min < 0.01;
-    if (tg <= 0.001 && still && s.t - tr.byEarSince >= 16 * beatOf(s, id)) return 3;
+    // ★★★ also needs the bars lined up, not just the kicks (Nico): a beat out is kick on kick but bar against bar.
+    if (tg <= 0.001 && still && barsApart(d, o) === 0 && s.t - tr.byEarSince >= 16 * beatOf(s, id)) return 3;
     return tg <= 0.0025 ? 2 : 1;
   }
   /**
@@ -659,7 +681,19 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       // Building toward its bar (it lands there and goes); once banked, nothing until the decks come apart.
       if (since === null || items.length || marstaBanked) continue;
       const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
-      items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }] });
+      const o = s.decks[other(id)];
+      const hint = holdWords(s.decks[id], o, id, beatSeconds(unnudged(o)) ?? beatOf(s, id));
+      items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint });
+    }
+    // Banked short of ★★★ with the beats still locked but the bars apart: say so, as that's what the top star needs.
+    if (!items.length && marstaBanked > 0 && marstaBanked < 3) {
+      for (const id of cued ? [cued] : (['A', 'B'] as const)) {
+        const bars = decks[id].byEarSince !== null ? barWords(s.decks[id], s.decks[other(id)]) : undefined;
+        if (bars) {
+          items.push(tip('marsta', bars));
+          break;
+        }
+      }
     }
     // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
     const id = cueing(s);
@@ -746,6 +780,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       items.push({
         key: 'marsta', id: 'marsta', value: (s.t - since) / beat, max: 16, unit: 'beats',
         marks: [{ at: MARSTA_BEATS, stars: 1 }, { at: 16, stars: 3 }],
+        hint: holdWords(s.decks[L.in], s.decks[L.out], L.in, beatSeconds(unnudged(s.decks[L.out])) ?? beat),
       });
     } else {
       // Not locked, or drifted apart again after landing it: the guide says which way.
