@@ -7,7 +7,6 @@ import {
 } from './signals';
 import { phaseWords, speedWords, unnudged } from './match-words';
 import { AUDIBLE_GAIN, WASH_REST_SECONDS, washSpan, washStart } from './signals';
-import { altKey } from '../../ui/key-hints/modifier';
 
 export type TrickEvent =
   /** A line opened: `out` is playing out, `in` coming in. It banks once `out` has been quiet a bar. */
@@ -377,17 +376,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return a === b ? null : a ? 'B' : 'A';
   }
 
-  /**
-   * The cued deck's kicks have drifted off the other's (over 1/8 beat, both clocks settled): "Deck A 100 ms ahead:
-   * hold ,", else null.
-   */
-  function drifted(s: Snapshot, id: DeckId): string | null {
-    const d = s.decks[id];
-    const o = s.decks[other(id)];
-    if (!d.playing || !o.playing || s.t < decks[id].settleUntil || s.t < decks[other(id)].settleUntil) return null;
-    return phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), ON_BEAT);
-  }
-
   /** A helper with no bar: the trick's name and what to do now. */
   const tip = (id: TrickId, hint: string, band?: Band): Progress =>
     ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
@@ -404,11 +392,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (call?.id === 'drop' && !d.playing && (d.bpm !== null || decks[id].lastLoad > -Infinity) && Math.abs(d.position - d.cue) < 0.08 && faderGain(s, id) > 0.06) {
       return [tip('drop', 'Press Play on a beat.')];
     }
-    const toward = id === 'B' ? 1 : -1;
-    // Only with the kicks in line: snapped in off the beat it would bail (Minging!).
-    if (call?.id === 'kat' && d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5 && !drifted(s, id)) {
-      return [tip('kat', `Snap to ${id} on a beat (${altKey(id === 'B' ? 'D' : 'A')}).`)];
-    }
+    // No Kat! helper (Nico): the coach's call says it.
     return [];
   }
 
@@ -719,23 +703,20 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (span.length > 1 && !L.awarded.has('raida') && audible(s, L.out) && clean(span, L)) {
       const outMax = Math.max(...span.map((h) => faderGain(h, L.out)));
       if (outMax - faderGain(s, L.out) >= 0.05) {
-        const value = (s.t - fadeFrom(span, L)) / beat;
-        const hint = value < RAIDA_BEATS ? 'Keep fading.' : L.fadeDrift ? 'Keep fading. Match speeds for ★★.' : 'Keep fading for ★★★.';
+        // No helper line (Nico): the bar and its star ticks say it.
         items.push({
-          key: 'raida', id: 'raida', value, max: RAIDA_FULL_BEATS, unit: 'beats',
-          marks: [{ at: RAIDA_BEATS, stars: L.fadeDrift ? 1 : 2 }, { at: RAIDA_FULL_BEATS, stars: 3 }], hint,
+          key: 'raida', id: 'raida', value: (s.t - fadeFrom(span, L)) / beat, max: RAIDA_FULL_BEATS, unit: 'beats',
+          marks: [{ at: RAIDA_BEATS, stars: L.fadeDrift ? 1 : 2 }, { at: RAIDA_FULL_BEATS, stars: 3 }],
         });
       }
     }
     // Blenda!: a bar together, then a bass down for 1 and 3 bars, on one bar.
     const both = audible(s, L.out) && audible(s, L.in);
-    const settled = s.t >= decks[L.out].settleUntil && s.t >= decks[L.in].settleUntil;
-    const kicks = () => settled ? phaseWords(s.decks[L.out], s.decks[L.in], L.in, beat, TIGHT) : null;
+    // No helper line (Nico): the bar and its star ticks say it.
     if (L.blendBeats > 0 && starsOf('blenda') < 3) {
-      const hint = L.blendBeats < 4 ? (kicks() ?? 'Hold it together.') : L.bassBeats > 0 ? 'Keep one Low down.' : 'Drop one Low.';
       items.push({
         key: 'blenda', id: 'blenda', value: Math.min(4, L.blendBeats) + L.bassBeats, max: 4 + BLEND_BASS_BEATS, unit: 'beats',
-        marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 4 + BLEND_BASS_BEATS, stars: 3 }], hint,
+        marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 4 + BLEND_BASS_BEATS, stars: 3 }],
       });
     }
     for (const band of BANDS) {
@@ -783,12 +764,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       // Not locked, or drifted apart again after landing it: the guide says which way.
       const near = marstaNear(s, L.in);
       if (near) items.push(near);
-    }
-    // Blenda! not under way yet: both heard at one speed, the kicks apart (Marsta!'s hint says it when no Sync).
-    if (both && !L.blendBeats && !starsOf('blenda') && !items.some((p) => p.id === 'marsta' && p.hint) &&
-      matched(s.decks[L.out], s.decks[L.in])) {
-      const hint = settled ? phaseWords(s.decks[L.out], s.decks[L.in], L.in, beat, ON_BEAT) : null;
-      if (hint) items.push(tip('blenda', hint));
     }
     // Swop!: a band down on the new deck and up on the old one, both heard.
     // Only when the coach called it: a band down on the new deck is also just a blend's setup.
