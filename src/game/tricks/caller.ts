@@ -1,4 +1,4 @@
-import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, type Band, type ComboId, type TrickId } from './catalog';
+import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, TRICKS, type Band, type ComboId, type TrickId } from './catalog';
 import type { TrickEvent } from './engine';
 import {
   audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
@@ -134,6 +134,8 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   let shown = '';
   let sectionIn: number | null = null;
   let comboDue = false;
+  /** A call the DJ asked for (from the trick list or the coach) waits for music before stopped music ends it. */
+  let waitsForMusic = false;
 
   const view = (): CallView => ({
     call: status ? call : null,
@@ -203,7 +205,8 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
       status = null;
       call = null;
     }
-    if (status === 'open' && !playing) {
+    if (status === 'open' && playing) waitsForMusic = false;
+    if (status === 'open' && !playing && !waitsForMusic) {
       // The music stopped: the call goes quietly.
       end();
       return emit();
@@ -275,6 +278,55 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     return true;
   }
 
+  /**
+   * The DJ asked for a call: a trick or combo picked in the trick list, or none for a random one that fits the
+   * decks now (a tap on the coach). It replaces any open call and runs the usual window, which only counts down
+   * while music plays. A combo calls its first part not yet in the line. Quiet while a lesson runs.
+   */
+  function request(ask?: { id: TrickId; band?: Band } | { combo: ComboId }): boolean {
+    if (paused) return false;
+    const side: Sides = sides() ?? { out: 'A', in: 'B', both: false };
+    const inLineNow = lineOpen ? inLine : new Set<string>();
+    const fits = last ? candidates(last, side, inLineNow) : [];
+    /** A trick for this id (and band): the fitting one if any, else a band that's up. */
+    const make = (id: TrickId, band?: Band | '*'): CalledTrick => {
+      const fit = fits.find((f) => f.id === id && (!band || band === '*' || f.band === band));
+      if (fit) return fit;
+      if (!TRICKS[id].banded) return { id };
+      if (band && band !== '*') return { id, band };
+      const up = last ? BANDS.filter((b) => last!.decks[side.out].eq[b] >= UP) : [];
+      return { id, band: id === 'chop' || !up.length ? 'low' : up[Math.floor(random() * up.length) % up.length] };
+    };
+    let next: CalledTrick;
+    if (!ask) {
+      // Something to do between the decks: what fits now, else any trick.
+      const all = (Object.keys(TRICKS) as TrickId[]).map((id) => make(id));
+      next = pick(fits.length ? fits : all);
+    } else if ('combo' in ask) {
+      const parts = comboParts(ask.combo);
+      const left = parts.filter((n) => ![...inLineNow].some((k) => meets(n, k)));
+      const from = left.length ? left : parts;
+      const split = (n: string) => n.split(':') as [TrickId, Band | '*' | undefined];
+      const fit = from.find((n) => {
+        const [id, band] = split(n);
+        return fits.some((f) => f.id === id && (!band || band === '*' || f.band === band));
+      });
+      const [id, band] = split(fit ?? from[0]);
+      next = { ...make(id, band), combo: ask.combo };
+    } else {
+      next = make(ask.id, ask.band);
+    }
+    call = { ...next, out: side.out, in: side.in };
+    recent = [call.id, ...recent].slice(0, 2);
+    status = 'open';
+    callBars = 0;
+    quietBars = 0;
+    comboDue = false;
+    waitsForMusic = true;
+    emit();
+    return true;
+  }
+
   /** Feed the engine's events here, after the engine has seen the snapshot. */
   function trick(e: TrickEvent) {
     switch (e.type) {
@@ -312,6 +364,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   return {
     sample,
     trick,
+    request,
     /** A lesson is running: no calls, and any open call goes. */
     setPaused(on: boolean) {
       if (on === paused) return;

@@ -158,6 +158,8 @@ describe('tutor lesson', () => {
     expect(r.view().text).toBe('★☆☆ Swop! (Lows) landed. Land the swap on a beat for ★★.');
     expect(r.view().card).toMatchObject({ kind: 'result', trick: 'swop', title: '★☆☆', term: 'Swop! (Lows) landed' });
     expect(r.view().stars).toEqual([1]);
+    // The bubble's head stays on the lesson just landed, not the one after it.
+    expect(r.view()).toMatchObject({ lesson: 0, trick: 'swop', title: 'Swop! (Lows)' });
     r.until((v) => v.tone === 'done');
     expect(JSON.parse(r.storage.data.get(STORAGE_KEY)!).results['swop:low'].stars).toBe(1);
   });

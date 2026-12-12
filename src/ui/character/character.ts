@@ -22,6 +22,8 @@ export interface CharacterOptions {
   mood?: Mood;
   /** The Teach me group whose colour the jacket wears (`beltFor`); null or omitted is white. */
   belt?: Group | null;
+  /** A tap on the coach (it calls a trick); without it the coach is pure decoration. */
+  onTap?: () => void;
 }
 
 /** How long the celebrate confetti stays in the DOM (the CSS animation is a little shorter). */
@@ -35,9 +37,14 @@ function toTransform(p: Pose): string {
   return `translateY(${p.y.toFixed(1)}px) rotate(${p.rotate}deg) scale(${p.scaleX.toFixed(3)}, ${p.scaleY.toFixed(3)})`;
 }
 
-export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'auto', mood: initialMood = 'neutral', belt = null }: CharacterOptions) {
+export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'auto', mood: initialMood = 'neutral', belt = null, onTap }: CharacterOptions) {
   const el = document.createElement('div');
   el.className = 'dojo-character';
+  if (onTap) {
+    // Not focusable: the keys already have the decks; a click or tap on the coach asks for a call.
+    el.classList.add('is-tappable');
+    el.addEventListener('click', () => onTap());
+  }
   el.setAttribute('aria-hidden', 'true');
 
   /** The jacket's colour: a data attribute that character.css turns into `--coach-jacket`. */
