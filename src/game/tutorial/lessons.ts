@@ -518,7 +518,7 @@ export const LESSONS: readonly Lesson[] = [
     intro: 'Scratch the new track in.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      awaits('scratcha', (c) => `Fader up, scratch deck ${c.in}, let go when the playhead is blue.`, {
+      awaits('scratcha', () => 'Fade in the other deck, scratching its record. Let go on the beat.', {
         praise: name('scratcha'),
       }),
       finishBlend,
@@ -722,7 +722,7 @@ export const COMBO_LESSONS: readonly Lesson[] = [
     intro: 'Scratch in, then cut the old track out.',
     steps: [
       faderDown, playIn, sync, align, killInLow,
-      awaits('scratcha', (c) => `Fader up, scratch deck ${c.in}, let go when the playhead is blue.`, {
+      awaits('scratcha', () => 'Fade in the other deck, scratching its record. Let go on the beat.', {
         praise: name('scratcha'),
       }),
       awaits('kat', (c) => `On the count, slam deck ${c.out}'s fader down.`, {
