@@ -44,8 +44,6 @@ import { trackFocusSource } from '../ui/focus-source';
 
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
-const KEYS_ICON =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 10h2M11 10h2M16 10h2M7 14h10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 const SOUND_OFF_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 
@@ -608,23 +606,23 @@ export function createApp(root: HTMLElement): void {
     createFxKeys({ pads: { A: deckA.fxPad, B: deckB.fxPad }, keys: { A: 't', B: 'y' } }).install();
   }
 
-  // Key hints: caps on the controls naming their keys. H or the header button hides them.
+  // Key hints: caps on the controls naming their keys. H or the header's Keys switch hides them.
   const hints = createKeyHints(root);
-  const hintsButton = createButton({
-    label: 'Key hints',
-    icon: '⌨',
-    tool: 'volume',
-    onPress: () => hints.toggle(),
-  });
-  hintsButton.el.classList.add('app-hints');
-  hintsButton.el.querySelector('.dojo-button-icon')!.innerHTML = KEYS_ICON;
-  hintsButton.el.append(keyCap('H', { corner: true }));
   const allKeys = document.createElement('button');
   allKeys.type = 'button';
   allKeys.className = 'app-all-keys';
-  allKeys.append(keyCap('?'), ' All keys');
+  allKeys.setAttribute('aria-label', 'Key hints on the controls');
+  allKeys.append(keyCap('H', { always: true }), ' Keys');
   allKeys.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
-  allKeys.addEventListener('click', () => sheet.toggle());
+  allKeys.addEventListener('click', () => hints.toggle());
+  // The full list of keys: the ? key, or this small link beside the switch.
+  const keyList = document.createElement('button');
+  keyList.type = 'button';
+  keyList.className = 'app-key-list';
+  keyList.setAttribute('aria-label', 'List every keyboard shortcut');
+  keyList.append(keyCap('?', { always: true }), ' List');
+  keyList.addEventListener('mousedown', (e) => e.preventDefault());
+  keyList.addEventListener('click', () => sheet.toggle());
   // The two modifiers every glide key shares, said once here instead of on each control.
   const keyLegend = document.createElement('div');
   keyLegend.className = 'app-key-legend';
@@ -636,8 +634,7 @@ export function createApp(root: HTMLElement): void {
   };
   keyLegend.append(legendRow('⇧', '×2 speed'), legendRow(IS_MAC ? '⌥' : 'Alt', 'Snap'));
   const renderHints = () => {
-    hintsButton.el.setAttribute('aria-pressed', String(hints.isOn()));
-    allKeys.hidden = !hints.isOn();
+    allKeys.setAttribute('aria-pressed', String(hints.isOn()));
     keyLegend.hidden = !hints.isOn();
   };
   hints.onChange(renderHints);
@@ -684,7 +681,7 @@ export function createApp(root: HTMLElement): void {
   coachSlot.append(coach.el, tutorial.bubble, coachCall.el);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
-  tools.append(tutorial.button, keyLegend, allKeys, hintsButton.el, sounds.el);
+  tools.append(tutorial.button, keyLegend, allKeys, keyList, sounds.el);
   header.append(brand, coachSlot, tools);
 
   const stage = document.createElement('div');
