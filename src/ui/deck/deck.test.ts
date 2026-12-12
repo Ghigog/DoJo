@@ -543,6 +543,34 @@ describe("deck shortcut actions", () => {
     expect(readout.textContent).toBe("-3.0%");
     expect(slower.classList.contains("is-pressed")).toBe(true);
   });
+
+  it("moves the tempo slider by the nudge and back on let-go, keeping the DJ's tempo", () => {
+    const { deck } = setup();
+    const input = deck.el.querySelector<HTMLInputElement>(".dojo-deck-tempo input")!;
+    deck.nudge(1);
+    expect(Number(input.value)).toBeCloseTo(3);
+    expect(deck.getTempoPercent()).toBe(0);
+    deck.nudge(-1);
+    expect(Number(input.value)).toBeCloseTo(-3);
+    deck.nudge(0);
+    expect(Number(input.value)).toBe(0);
+  });
+
+  it("nudges while a , or . cap is held down", () => {
+    const { deck, player } = setup();
+    const [slower, faster] = deck.el.querySelectorAll<HTMLButtonElement>(".dojo-deck-nudge");
+    expect(slower.getAttribute("aria-label")).toBe("Nudge deck A slower");
+    expect(slower.classList.contains("is-always")).toBe(true);
+    faster.dispatchEvent(new MouseEvent("pointerdown", { button: 0, bubbles: true }));
+    expect(player.setNudge).toHaveBeenLastCalledWith(3);
+    expect(faster.classList.contains("is-pressed")).toBe(true);
+    faster.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    expect(player.setNudge).toHaveBeenLastCalledWith(0);
+    slower.dispatchEvent(new MouseEvent("pointerdown", { button: 0, bubbles: true }));
+    expect(player.setNudge).toHaveBeenLastCalledWith(-3);
+    slower.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    expect(player.setNudge).toHaveBeenLastCalledWith(0);
+  });
 });
 
 describe("deck from cloud", () => {

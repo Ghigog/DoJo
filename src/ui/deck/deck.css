@@ -116,10 +116,22 @@
 .dojo-deck-title { position: relative; }
 .dojo-deck-title .dojo-key { position: absolute; right: 3px; bottom: 3px; }
 .dojo-deck-nudge-keys { display: inline-flex; gap: var(--space-1); }
-[data-key-hints='off'] .dojo-deck-nudge-keys { display: none; }
-/* The coach points at the nudge keys even with key hints off. */
-[data-key-hints='off'] .dojo-deck-nudge-keys.dojo-coach-mark { display: inline-flex; }
+/* The nudge caps are buttons: always shown on both decks (key hints off, touch screens too);
+   press and hold one to nudge. */
+.dojo-deck .dojo-deck-nudge-keys .dojo-deck-nudge {
+  display: inline-grid;
+  visibility: visible;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+/* While nudging the readout gives the tempo; the slider's bubble would cover the caps. */
+.dojo-deck-tempo.is-nudging .dojo-bubble { display: none; }
 .dojo-deck-nudge-keys .dojo-key.is-pressed { transform: translate(2px, 2px); box-shadow: none; }
+@media (hover: none) and (pointer: coarse) {
+  .dojo-deck .dojo-deck-nudge-keys .dojo-deck-nudge { min-width: 32px; height: 32px; font-size: 14px; }
+}
 .dojo-deck-play, .dojo-deck-cue, .dojo-deck-jump, .dojo-deck-sync .dojo-button { position: relative; }
 
 /* Empty, error and change-track zone */
@@ -567,10 +579,11 @@
   .dojo-deck-tempo .dojo-deck-sync .dojo-button { padding: 0 var(--space-2); }
   .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 3; grid-row: 1; min-width: 0; }
   /* Sync faces the mixer: deck A reads slider, %, Sync (deck B mirrors it, below). */
-  .dojo-deck-tempo { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .dojo-deck-tempo { grid-template-columns: minmax(0, 1fr) auto auto auto; }
   .dojo-deck-tempo .dojo-slider.is-horizontal { grid-column: 1; }
-  .dojo-deck-tempo-value { grid-column: 2; text-align: end; }
-  .dojo-deck-tempo .dojo-deck-sync { grid-column: 3; justify-self: end; }
+  .dojo-deck-tempo .dojo-deck-nudge-keys { grid-column: 2; grid-row: 1; }
+  .dojo-deck-tempo-value { grid-column: 3; text-align: end; }
+  .dojo-deck-tempo .dojo-deck-sync { grid-column: 4; justify-self: end; }
   /* After a failed read there is nothing to play: the message takes the transport row's room. */
   .dojo-deck[data-state='error'] .dojo-deck-play,
   .dojo-deck[data-state='error'] .dojo-deck-cue,
@@ -668,7 +681,7 @@
 /* Mirrored decks: wherever the decks stand either side of the mixer, deck B is deck A's mirror image,
    so Sync, the disc and the rest sit on the side facing the mixer on both. The rows flip through
    direction: rtl; what must still read or move left to right (text, sliders, the waveform and its
-   times, the FX pad's axes and its effect order) is set back to ltr, and so is the deck bar. Phones in portrait stack the
+   times, the FX pad's axes and its effect order, the nudge caps: slower left like the slider) is set back to ltr, and so is the deck bar. Phones in portrait stack the
    decks, so nothing flips there. */
 @media (min-width: 760px), (orientation: landscape) and (max-height: 500px) {
   .dojo-deck[data-deck='B'] { direction: rtl; }
@@ -679,6 +692,6 @@
     .dojo-deck-title, .dojo-deck-track, .dojo-deck-bpm-value, .dojo-deck-bpm, .dojo-deck-meta,
     .dojo-deck-message, .dojo-deck-sync-note, .dojo-deck-remote, .dojo-deck-time, .dojo-deck-stage,
     .dojo-deck-tempo-value, .dojo-deck-tempo-scale, .dojo-deck-jump-text, .dojo-slider, .dojo-button,
-    .dojo-fx-readout, .dojo-fx-pad, .dojo-fx-grid, canvas, input
+    .dojo-fx-readout, .dojo-fx-pad, .dojo-fx-grid, .dojo-deck-nudge-keys, canvas, input
   ) { direction: ltr; }
 }
