@@ -21,6 +21,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     passWithNoTests: true,
+    // e2e/ is the Playwright suite (`npm run e2e`), not Vitest's.
+    exclude: ['**/node_modules/**', 'e2e/**', 'test-results/**'],
     // The coach icon test reads tokens.css?raw; other CSS stays stubbed in tests.
     css: { include: [/tokens\.css/] },
   },

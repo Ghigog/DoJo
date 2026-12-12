@@ -63,16 +63,29 @@ class PlatterProcessor extends AudioWorkletProcessor {
       }
       case 'start': {
         const duration = (this.channels[0]?.length ?? 0) / sampleRate;
-        this.platter = createPlatter(turningPlatter(c.position, c.rate, duration, sampleRate), sampleRate);
+        // Pressed at context time `at`: the record has been turning since then.
+        const late = c.at === undefined ? 0 : Math.max(0, currentTime - c.at);
+        const from = Math.min(c.position + late * c.rate, duration);
+        this.platter = createPlatter(turningPlatter(from, c.rate, duration, sampleRate), sampleRate);
         this.envelope = 0;
         break;
       }
       case 'move':
         if (this.platter) moveHand(this.platter.state, c.target, c.spread);
         break;
-      case 'release':
-        if (this.platter) release(this.platter.state, c.rate);
+      case 'release': {
+        const p = this.platter;
+        if (!p) break;
+        const s = p.state;
+        // Held still (the DJ waits for the beat with the record parked): it starts as if let go at `at`, already
+        // at speed. A record let go mid-move just carries on from where it is.
+        const still = s.held && s.glide === 0 && Math.abs(s.target - s.position) < 0.002;
+        if (c.at !== undefined && c.rate > 0 && still) {
+          const late = Math.max(0, currentTime - c.at);
+          this.platter = createPlatter(turningPlatter(Math.min(s.position + late * c.rate, s.duration), c.rate, s.duration, sampleRate), sampleRate);
+        } else release(s, c.rate);
         break;
+      }
       case 'stop':
         this.platter = null;
         break;

@@ -3,3 +3,5 @@ dist/
 *.local
 .formic/
 .cache/
+test-results/
+playwright-report/

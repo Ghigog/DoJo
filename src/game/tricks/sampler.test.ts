@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DeckPlayer } from '../../audio/deck/deck';
 import type { MixerState } from '../../audio/mixer/mixer';
-import { snapshotOf, startSampler, tapPlayer, type SamplerSources } from './sampler';
+import { snapshotOf, startSampler, tapMixer, tapPlayer, type SamplerSources } from './sampler';
 
 function fakePlayer(): DeckPlayer {
   const p = {
@@ -98,5 +98,31 @@ describe('trick sampler', () => {
     expect(sample.mock.calls.length).toBeLessThanOrEqual(31);
     stop();
     expect(queued).toBeNull();
+  });
+
+  it('samples a jump of the mixer right before and right after it, at the moment it happens', () => {
+    let t = 10;
+    const sample = vi.fn();
+    const sampler = startSampler({ sample }, sources(), () => t, () => 1, () => {});
+    const state = mixState();
+    const vol = vi.fn((v: number) => (state.channels.A.volume = v));
+    const ch = { setVolume: vol, setEq: vi.fn(), setCue: vi.fn(), input: null as never };
+    const other = { setVolume: vi.fn(), setEq: vi.fn(), setCue: vi.fn(), input: null as never };
+    const mixer = {
+      getState: () => state,
+      setCrossfader: vi.fn((x: number) => (state.crossfader = x)),
+      channel: (id: string) => (id === 'A' ? ch : other),
+    };
+    tapMixer(mixer as never, sampler.around);
+    mixer.setCrossfader(1); // -0.5 → 1: a snap
+    expect(sample).toHaveBeenCalledTimes(2);
+    expect(sample.mock.calls[0][0].crossfader).toBe(-0.5);
+    expect(sample.mock.calls[1][0].t).toBeCloseTo(10.0005, 6);
+    t = 11;
+    mixer.setCrossfader(0.9); // a small step: left to the regular samples
+    expect(sample).toHaveBeenCalledTimes(2);
+    ch.setVolume(0);
+    expect(vol).toHaveBeenCalledWith(0);
+    expect(sample).toHaveBeenCalledTimes(4);
   });
 });

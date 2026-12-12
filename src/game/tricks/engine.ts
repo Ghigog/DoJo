@@ -6,7 +6,7 @@ import {
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 import { phaseWords, speedWords, unnudged } from './match-words';
-import { washSpan, washStart } from './signals';
+import { WASH_REST_SECONDS, washSpan, washStart } from './signals';
 import { altKey } from '../../ui/key-hints/modifier';
 
 export type TrickEvent =
@@ -477,9 +477,11 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const heard = both || (pre !== null && pre.t < Math.min(down, up) && audible(pre, L.out) && audible(pre, L.in) && audible(s, L.in));
       if (down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat && heard && !overlapped(L, band, beat)) {
         L.swopAt[band] = Math.max(down, up);
-        // Trippul Swop!: the three band swaps at least 4 beats apart.
+        // Trippul Swop!: the three band swaps at least 4 beats apart. Swaps on beats a bar apart can read a
+        // few ms under 4 beats (each is judged within ON_BEAT of its beat), so the gap gets that much slack.
         const times = BANDS.map((b) => L.swopAt[b]).filter((t): t is number => t !== undefined).sort((a, b) => a - b);
-        if (times.length === 3 && (times[1] - times[0] < 4 * beat || times[2] - times[1] < 4 * beat)) L.blocked.add('trippul');
+        const gap = (4 - ON_BEAT) * beat;
+        if (times.length === 3 && (times[1] - times[0] < gap || times[2] - times[1] < gap)) L.blocked.add('trippul');
         const swapAt = at(L.swopAt[band]!);
         const beats = swapAt ? beatAt(swapAt.decks[L.out]) : null;
         const stars: Stars = beats === null || offBeat(beats) > ON_BEAT ? 1 : offBar(beats) <= ON_BEAT ? 3 : 2;
@@ -492,9 +494,15 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const down = decks[L.out].downAt[band];
       if (down === null || down < L.start || line.awarded.has(`wosha:${band}`)) continue;
       const wash = washSpan(history.map((h) => ({ t: h.t, v: h.decks[L.out].eq[band] })), beat);
-      // One sample (1/30 s) of slack: the turn is only seen 30 times a second.
-      const took = wash ? wash.to - wash.from + 1 / 30 : 0;
+      // Two samples (1/15 s) of slack: the turn is only seen 30 times a second, and the knob's 0.01 steps show the
+      // bottom half a step early (one U / N tap glides Flat to the bottom in 8 s, exactly 4 bars at 120 BPM, and
+      // read 7.96 s).
+      const took = wash ? wash.to - wash.from + 2 / 30 : 0;
       if (!wash || wash.to < down || took < WASH_BEATS * beat) continue;
+      // Still turning past the kill point (a glide or a hand on its way to the bottom): judge the whole turn once
+      // it stops, at the knob's end or at rest.
+      const v = s.decks[L.out].eq[band];
+      if (v > -0.999 && s.t - wash.to <= WASH_REST_SECONDS) continue;
       const bars = took / (4 * beat);
       if (steady(L.out, band, wash.from, wash.to, beat)) {
         once(s, `wosha:${band}`, 'wosha', band, undefined, bars >= 8 ? 3 : bars >= 4 ? 2 : 1);
