@@ -408,6 +408,46 @@ describe('trick engine', () => {
     expect(r.names()).not.toContain('combo:trippul');
   });
 
+  /** B in with its highs down, then A's High turned down and B's up by hand, `gap` seconds between the two turns. */
+  function mouseSwap(gap: number) {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: -1 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    r.run(0.25, (p) => (r.state.A.eq.high = -p));
+    r.state.A.eq.high = -1;
+    r.run(gap);
+    r.run(0.25, (p) => (r.state.B.eq.high = -1 + p));
+    r.state.B.eq.high = 0;
+    r.run(1 / 30); // one sample with B's High back up
+    return { r };
+  }
+
+  it('scores a Swop! made one knob after the other, the way a mouse does it', () => {
+    // Over a beat from A's High down to B's back up; it counts at once, the moment B's High is up.
+    const { r } = mouseSwap(0.4);
+    expect(r.names()).toContain('swop:high');
+  });
+
+  it('gives no Swop! when the second knob turns over 2 beats after the first', () => {
+    const { r } = mouseSwap(1.2);
+    expect(r.names()).not.toContain('swop:high');
+  });
+
+  it('gives no Swop! for slow turns: that\'s a wash', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: -1 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    r.run(2.5, (p) => {
+      r.state.A.eq.high = -p;
+      r.state.B.eq.high = -1 + p;
+    });
+    expect(r.names()).not.toContain('swop:high');
+  });
+
   it('gives no Swop! when both bands sat up together for more than a beat first', () => {
     const r = rig();
     r.run(2);

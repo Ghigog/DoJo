@@ -61,6 +61,8 @@ const STEPS: Record<string, Spec> = {
   'in-low-down': [IN('low')],
   'do-swop:mid': [OUT('mid'), IN('mid')],
   'do-swop:high': [OUT('high'), IN('high')],
+  'do-wosha:mid': [OUT('mid')],
+  'do-wosha:low': [OUT('low'), IN('low')],
   'do-raida-fader': [OUT('fader')],
   // The lesson's trick itself.
   'do-raida': [[null, 'crossfader']],
@@ -135,6 +137,7 @@ const MET: Record<string, Record<string, Met>> = {
   'do-swop:mid': { 'out:mid': bandDown('out', 'mid'), 'in:mid': bandUp('in', 'mid') },
   'do-swop:high': { 'out:high': bandDown('out', 'high'), 'in:high': bandUp('in', 'high') },
   'out-low-down': { 'out:low': bandDown('out', 'low') },
+  'do-wosha:low': { 'in:low': bandUp('in', 'low') },
   // "Swap the Lows, then fade deck A out": each Low goes once it's where it should be.
   land: { 'in:low': bandUp('in', 'low'), 'out:low': bandDown('out', 'low') },
 };

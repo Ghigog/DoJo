@@ -6,7 +6,7 @@ import {
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 import { phaseWords, recordWords, speedWords, unnudged } from './match-words';
-import { AUDIBLE_GAIN, WASH_REST_SECONDS, washSpan, washStart } from './signals';
+import { AUDIBLE_GAIN, swapCounts, swapTurns, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
   /**
@@ -148,6 +148,10 @@ interface DeckTrack {
   downAt: BandTimes;
   upAt: BandTimes;
   lastUpAt: BandTimes;
+  lastDownAt: BandTimes;
+  /** Where the move that set `downAt` / `upAt` began: the band's last moment up (or down) before it crossed. */
+  downFrom: BandTimes;
+  upFrom: BandTimes;
   armedDown: Record<Band, boolean>;
   armedUp: Record<Band, boolean>;
   /** `ms`: how far off the nearest beat, signed (positive: late). */
@@ -176,6 +180,9 @@ const newTrack = (): DeckTrack => ({
   downAt: bandTimes(),
   upAt: bandTimes(),
   lastUpAt: bandTimes(),
+  lastDownAt: bandTimes(),
+  downFrom: bandTimes(),
+  upFrom: bandTimes(),
   armedDown: { low: true, mid: true, high: true },
   armedUp: { low: false, mid: false, high: false },
   kills: { low: [], mid: [], high: [] },
@@ -472,13 +479,20 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       for (const band of BANDS) {
         const v = d.eq[band];
         if (v >= UP) {
+          if (tr.armedUp[band]) {
+            tr.upAt[band] = s.t;
+            tr.upFrom[band] = tr.lastDownAt[band] ?? s.t;
+          }
           tr.lastUpAt[band] = s.t;
-          if (tr.armedUp[band]) tr.upAt[band] = s.t;
           tr.armedUp[band] = false;
           tr.armedDown[band] = true;
         }
         if (v <= DOWN) {
-          if (tr.armedDown[band]) tr.downAt[band] = s.t;
+          if (tr.armedDown[band]) {
+            tr.downAt[band] = s.t;
+            tr.downFrom[band] = tr.lastUpAt[band] ?? s.t;
+          }
+          tr.lastDownAt[band] = s.t;
           tr.armedDown[band] = false;
           tr.armedUp[band] = true;
         }
@@ -535,16 +549,18 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    // Swop!: out's band goes down and in's comes up within a beat of each other, both heard as it starts, and the
+    // Swop!: out's band goes down and in's comes up, each in one quick turn, the second starting within a beat of
+    // the first one ending (one hand on a mouse turns one knob, then the other), both heard as it starts, and the
     // two bands never both sat above −0.3 for more than a beat on the way.
     for (const band of BANDS) {
       const down = decks[L.out].downAt[band];
       const up = decks[L.in].upAt[band];
       if (down === null || up === null || L.awarded.has(`swop:${band}`)) continue;
+      const turns = swapTurns(decks[L.out].downFrom[band] ?? down, down, decks[L.in].upFrom[band] ?? up, up);
       // Both heard as the swap starts: swapping the last of out's lows and mids leaves out silent after it.
       const pre = at(Math.min(down, up) - 1e-3);
       const heard = both || (pre !== null && pre.t < Math.min(down, up) && audible(pre, L.out) && audible(pre, L.in) && audible(s, L.in));
-      if (down >= L.start - beat && up >= L.start - beat && Math.abs(down - up) <= beat && heard && !overlapped(L, band, beat)) {
+      if (down >= L.start - beat && up >= L.start - beat && swapCounts(turns, beat) && heard && !overlapped(L, band, beat)) {
         L.swopAt[band] = Math.max(down, up);
         // Trippul Swop!: the three band swaps at least 4 beats apart. Swaps on beats a bar apart can read a
         // few ms under 4 beats (each is judged within ON_BEAT of its beat), so the gap gets that much slack.

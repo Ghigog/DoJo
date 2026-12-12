@@ -23,7 +23,7 @@ test('Kickflip!: a crossfader ride with a Low swap in the middle', async ({ page
   await dojo.expectNoBail();
 });
 
-test('Trippul Swop! and Weeva!: a blend, then Lows, Highs and Mids swapped a bar apart', async ({ page }) => {
+test('Trippul Swop!: a blend, then Lows, Highs and Mids swapped a bar apart', async ({ page }) => {
   const dojo = await Dojo.open(page);
   await setupMix(dojo, { killB: ['low', 'high'] });
   // Deck B's Mid just above the bottom (a killed Low and Mid would leave it unheard).
@@ -36,6 +36,17 @@ test('Trippul Swop! and Weeva!: a blend, then Lows, Highs and Mids swapped a bar
   await dojo.waitBeats('A', 2);
   await swopOnBeat(dojo, 'mid', 4);
   await dojo.expectTrick('combo:trippul', 4, 8_000);
+  await dojo.expectNoBail();
+});
+
+test('Weeva!: deck A\'s Highs, Mids and Lows each washed out over 2 bars', async ({ page }) => {
+  const dojo = await Dojo.open(page);
+  await blend(dojo);
+  const beatMs = 500; // the test tracks' deck A plays at 120 BPM
+  for (const band of ['high', 'mid', 'low'] as const) {
+    await dojo.dragKnob(`A:${band}`, -1, { ms: 9 * beatMs * 1.1, steps: 80 });
+    await dojo.expectTrick(`wosha:${band}`, 1, 5_000);
+  }
   await dojo.expectTrick('combo:weeva', 4, 8_000);
   await dojo.expectNoBail();
 });

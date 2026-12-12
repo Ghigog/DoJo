@@ -196,3 +196,27 @@ export function phaseGap(a: DeckSnap, b: DeckSnap): number | null {
   if (x === null || y === null) return null;
   return offBeat(x - y);
 }
+
+/** Swop!: each knob's turn (out's band up to down, in's down to up) at most this many beats long... */
+export const SWAP_TURN_BEATS = 2;
+/** ...and the second turn starting at most this many beats after the first one ends: one hand on a mouse turns one
+ * knob, then reaches for the other. */
+export const SWAP_GAP_BEATS = 2;
+
+export interface SwapTurns {
+  /** Seconds each turn took. */
+  downTook: number;
+  upTook: number;
+  /** Seconds from the first turn's end to the second's start (0 when they overlap). */
+  gap: number;
+}
+
+/** The two turns of a swap: out's band from `downFrom` (last up) to `down` (down), in's from `upFrom` to `up`. */
+export function swapTurns(downFrom: number, down: number, upFrom: number, up: number): SwapTurns {
+  return { downTook: down - downFrom, upTook: up - upFrom, gap: Math.max(0, Math.max(downFrom, upFrom) - Math.min(down, up)) };
+}
+
+/** Whether two turns make a Swop!: both quick, the second straight after the first. */
+export function swapCounts(t: SwapTurns, beat: number): boolean {
+  return t.downTook <= SWAP_TURN_BEATS * beat && t.upTook <= SWAP_TURN_BEATS * beat && t.gap <= SWAP_GAP_BEATS * beat;
+}

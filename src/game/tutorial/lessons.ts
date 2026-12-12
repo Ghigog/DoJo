@@ -1,8 +1,8 @@
 import { altKey } from '../../ui/key-hints/modifier';
 import { BAND_LABEL, COMBOS, GROUPS, TRICKS, type Band, type ComboId, type Group, type TrickId } from '../tricks/catalog';
 import {
-  AUDIBLE_GAIN, KILLED, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
-  type Snapshot,
+  AUDIBLE_GAIN, KILLED, SWAP_GAP_BEATS, SWAP_TURN_BEATS, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, swapCounts, tempoGap, type DeckId, type DeckSnap,
+  type Snapshot, type SwapTurns,
 } from '../tricks/signals';
 import { LOCK_MS, phaseMs, phaseWords, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
@@ -35,6 +35,10 @@ export interface Ctx {
   first?: boolean;
   /** Seconds of track the incoming deck's record has been scratched through since this step began. */
   scratched?: number;
+  /** Each outgoing band's wash, like `wash` for every band (a Weeva! washes all three). */
+  washes?: Partial<Record<Band, Wash | null>>;
+  /** Each band's last swap in this try (out's knob down, in's up), once both knobs have turned. */
+  swaps?: Partial<Record<Band, SwapTurns>>;
   /** The incoming deck's record is under the hand right now. */
   holding?: boolean;
   /** The last let-go of the incoming deck's record that didn't make a Scratcha!, read two beats on. */
@@ -122,8 +126,8 @@ export interface Lesson {
 export interface Measure {
   /** Beats from both decks heard to the outgoing deck gone. */
   rideBeats: number | null;
-  /** Beats between the outgoing band going down and the incoming band coming up. */
-  bandGapBeats: number | null;
+  /** The lesson band's last swap: how long each knob's turn took and the gap between them. */
+  swap: SwapTurns | null;
   /** Seconds the crossfader's last trip from the outgoing end to the incoming end took. */
   cutSeconds: number | null;
   /** Beats off the beat when the incoming deck got louder on that trip (negative: early). */
@@ -427,6 +431,25 @@ const awaits = (key: string, say: (c: Ctx) => string, extra: Partial<Step> = {})
 
 const name = (id: TrickId) => TRICKS[id].name;
 
+/** Why a swap the DJ made didn't count, or null when it did (or none was made yet). */
+export function swapMiss(t: SwapTurns | null | undefined, beat: number): string | null {
+  if (!t || swapCounts(t, beat)) return null;
+  const slow = Math.max(t.downTook, t.upTook) / beat;
+  if (slow > SWAP_TURN_BEATS) return `Each turn took up to ${slow.toFixed(1)} beats: turn each knob in one quick move.`;
+  return `${(t.gap / beat).toFixed(1)} beats between the two knobs: turn the second within ${SWAP_GAP_BEATS} beats of the first.`;
+}
+
+/** The coach's read of a swap step: why the last one didn't count, or that the new knob isn't all the way up. */
+export const swapHint = (band: Band) => (c: Ctx): string | null => {
+  if (c.got.has(`swop:${band}`)) return null;
+  const knob = BAND_LABEL[band].replace(/s$/, '');
+  const miss = swapMiss(c.swaps?.[band], c.beat);
+  if (miss && c.o.eq[band] <= -0.7 && c.i.eq[band] >= -0.1) return `That didn't count. ${miss} Put the ${knob}s back and swap again.`;
+  if (miss) return miss;
+  if (c.o.eq[band] <= -0.7 && c.i.eq[band] > -0.7 && c.i.eq[band] < -0.1) return `Deck ${c.in}'s ${knob} all the way up.`;
+  return null;
+};
+
 /** Scratch the incoming deck in with its fader open and let go on the beat, read live by `scratchHint`. */
 const scratchIn = awaits('scratcha', (c) => `Deck ${c.in} fader up, scratching its record. Let go on the beat.`, {
   countdown: true,
@@ -436,7 +459,7 @@ const scratchIn = awaits('scratcha', (c) => `Deck ${c.in} fader up, scratching i
 
 /** The coach's read of a wash out as it happens, and what to fix when it missed. */
 export const washHint = (band: Band) => (c: Ctx): string | null => {
-  const w = c.wash;
+  const w = c.washes ? c.washes[band] : c.wash;
   if (!w || c.got.has(`wosha:${band}`)) return null;
   const again = `Turn deck ${c.out}'s ${BAND_LABEL[band].replace(/s$/, '')} back up, then down again`;
   if (w.drop > WASH_JUMP) return `That jumped. ${again}, smoothly.`;
@@ -489,12 +512,11 @@ export const LESSONS: readonly Lesson[] = [
       awaits('swop:low', (c) => `On the count, swap the Low from deck ${c.out} to deck ${c.in}.`, {
         countdown: true,
         praise: name('swop'),
+        hint: swapHint('low'),
       }),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: (m) => m.bandGapBeats !== null && m.bandGapBeats > 1
-      ? `${m.bandGapBeats.toFixed(1)} beats apart. Turn both within a beat.`
-      : 'Swap them together, both decks playing.',
+    miss: (m) => swapMiss(m.swap, m.beatSeconds) ?? 'Swap them together, both decks playing.',
   },
   {
     trick: 'drop',
@@ -665,7 +687,12 @@ const inLowUp: Step = {
 const swapBand = (band: Band, first: boolean) => awaits(`swop:${band}`, (c) => {
   const knob = BAND_LABEL[band].replace(/s$/, '');
   return `${first ? 'On a beat' : 'A bar later'}, swap the ${knob} from deck ${c.out} to deck ${c.in}.`;
-}, { countdown: true, praise: `${name('swop')} ${BAND_LABEL[band]}` });
+}, { countdown: true, praise: `${name('swop')} ${BAND_LABEL[band]}`, hint: swapHint(band) });
+
+const washBand = (band: Band, say: (c: Ctx) => string) => awaits(`wosha:${band}`, say, {
+  praise: `${name('wosha')} ${BAND_LABEL[band]}`,
+  hint: washHint(band),
+});
 
 /**
  * Combo lessons, after Dabbul Drop! in the gold lesson: each walks through its parts one at a time, and lands
@@ -701,18 +728,19 @@ export const COMBO_LESSONS: readonly Lesson[] = [
     miss: () => 'Each swap on a beat, a bar apart.',
   },
   {
-    trick: 'swop',
+    trick: 'wosha',
     combo: 'weeva',
     key: 'combo:weeva',
-    intro: 'Hold the blend, then swap all three EQs.',
+    intro: 'The slow Trippul Swop!: wash all three EQs out.',
     steps: [
-      faderDown, playIn, sync, align, killInAll, bringInUp,
-      awaits('blenda', () => 'Hold both together a bar.', { praise: name('blenda') }),
-      // The Mids last: once the old track's Low and Mid are both down it's no longer heard, and the mix lands.
-      swapBand('low', true), swapBand('high', false), swapBand('mid', false),
-      landIt((c) => `Fade deck ${c.out} out to land it.`),
+      faderDown, playIn, sync, align, killInLow, bringInUp,
+      washBand('high', (c) => `Slowly turn deck ${c.out}'s High down over 2 bars.`),
+      washBand('mid', (c) => `Now deck ${c.out}'s Mid, slowly over 2 bars.`),
+      // The Low last: once the old track's Low and Mid are both down it's no longer heard, and the mix lands.
+      washBand('low', (c) => `Last, deck ${c.out}'s Low over 2 bars, deck ${c.in}'s Low up as it goes.`),
+      landIt((c) => `Deck ${c.in}'s Low up.`),
     ],
-    miss: () => 'Hold a bar, then swap each EQ a bar apart.',
+    miss: () => 'Wash each EQ out slowly, over 2 bars or more.',
   },
   {
     trick: 'backwud',
