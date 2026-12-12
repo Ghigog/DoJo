@@ -72,11 +72,13 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-end;
+  /* Never squeezed: the track name gives way (it ellipsizes) so "BPM · 8B" stays on one line. */
+  flex: 0 0 auto;
   padding: var(--space-2) var(--space-4);
   border-left: var(--line-thin) solid var(--color-ink-soft);
 }
 .dojo-deck-bpm-value { font-size: var(--text-6); font-weight: 700; line-height: 1; }
-.dojo-deck-bpm-unit { display: block; font-size: 11px; color: var(--color-on-ink-soft); }
+.dojo-deck-bpm-unit { display: block; font-size: 11px; white-space: nowrap; color: var(--color-on-ink-soft); }
 
 /* Body */
 .dojo-deck-body {
