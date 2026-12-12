@@ -241,12 +241,19 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     moveTo((e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height);
   };
   let dragging: number | null = null;
+  /** The effect a press turned on because none was on: it goes off again on let-go. */
+  let pressEffect: EffectId | null = null;
   pad.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
     dragging = e.pointerId;
     pad.setPointerCapture?.(e.pointerId);
     pad.classList.add('is-dragging');
+    // Nothing on: the press plays the effect used last, or the first one (Filter), until let go.
+    if (!fx.getState().effect) {
+      pressEffect = lastEffect ?? EFFECTS[0].id;
+      select(pressEffect);
+    }
     fromPointer(e);
     throwOn();
   });
@@ -258,6 +265,11 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     dragging = null;
     pad.classList.remove('is-dragging');
     throwOff();
+    if (pressEffect) {
+      // Only if the DJ didn't pick another effect mid-press.
+      if (fx.getState().effect === pressEffect) select(null);
+      pressEffect = null;
+    }
   };
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
