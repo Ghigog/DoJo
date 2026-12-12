@@ -121,6 +121,8 @@ export function createApp(root: HTMLElement): void {
   /** The open step whose controls are marked (null while a card waits), and the latest snapshot to check them on. */
   let markView: { trick: TrickId | null; stepId: string | null; out: DeckId | null } | null = null;
   let lastSnap: Snapshot | null = null;
+  /** A lesson is running, so the engine only practises. */
+  let practising = false;
   const tutor = createTutor({
     onChange: (view) => {
       if (probe) probe.tutor = view;
@@ -171,7 +173,9 @@ export function createApp(root: HTMLElement): void {
       const s = probe.snap;
       probe.events.push({ ...e, at: clock(), beatA: s ? beatAt(s.decks.A) : null, beatB: s ? beatAt(s.decks.B) : null });
     }
-    tricks.handle(e);
+    // In a lesson nothing scores: the popup stays quiet and the coach's bubble shows the trick under way.
+    if (!tutor.isOn()) tricks.handle(e);
+    else if (e.type === 'progress') tutorial.setProgress(e.items);
     tutor.trick(e);
     caller.trick(e);
   });
@@ -361,6 +365,13 @@ export function createApp(root: HTMLElement): void {
     {
       sample: (snap) => {
         if (probe) probe.snap = snap;
+        // A lesson is practice: tricks still earn its stars, but the set score and heat stay put.
+        if (tutor.isOn() !== practising) {
+          practising = tutor.isOn();
+          engine.setPractice(practising);
+          if (practising) tricks.clear();
+          else tutorial.setProgress([]);
+        }
         engine.sample(snap);
         tutor.sample(snap);
         lastSnap = snap;

@@ -107,6 +107,11 @@
 }
 .dojo-tutorial-hint[hidden] { display: none; }
 
+/* The lesson's trick under way: its bar, filling in the group colour, with a star at each mark. */
+.dojo-tutorial-progress { display: grid; gap: 2px; min-width: 0; }
+.dojo-tutorial-progress:empty { display: none; }
+.dojo-tutorial-progress .dojo-progress { grid-template-columns: auto minmax(80px, 160px) auto; padding-top: 10px; }
+
 .dojo-tutorial-timing { display: flex; align-items: center; gap: var(--space-2); }
 .dojo-tutorial-timing[hidden] { display: none; }
 .dojo-tutorial-beats { display: flex; align-items: center; gap: 6px; }
@@ -200,7 +205,8 @@
 [data-room='wide'] .dojo-tutorial-head > .dojo-tutorial-action:not(.is-close) { margin-right: calc(28px + var(--space-2)); }
 [data-room='wide'] .dojo-tutorial-text,
 [data-room='wide'] .dojo-tutorial-timing,
-[data-room='wide'] .dojo-tutorial-hint { grid-column: 3; }
+[data-room='wide'] .dojo-tutorial-hint,
+[data-room='wide'] .dojo-tutorial-progress { grid-column: 3; }
 [data-room='wide'] .dojo-tutorial-text { grid-row: 1; font-size: var(--text-2); }
 [data-room='wide'] .dojo-tutorial-hint { font-size: var(--text-1); }
 [data-room='wide'] .dojo-tutorial-countdown { white-space: nowrap; }
@@ -248,7 +254,8 @@
    intro, its result, a failed try), with an OK. Never a modal over the decks. */
 .dojo-tutorial[data-card] > .dojo-tutorial-text,
 .dojo-tutorial[data-card] > .dojo-tutorial-timing,
-.dojo-tutorial[data-card] > .dojo-tutorial-hint { display: none; }
+.dojo-tutorial[data-card] > .dojo-tutorial-hint,
+.dojo-tutorial[data-card] > .dojo-tutorial-progress { display: none; }
 .dojo-tutorial-card-box {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
