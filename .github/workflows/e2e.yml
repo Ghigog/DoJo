@@ -1,6 +1,7 @@
 # End-to-end tests: the real app in Chromium (Playwright), every trick, combo, coach call and Teach me
 # lesson played through with the mouse and keys on generated test tracks (e2e/). They run in real time, so the
-# spec files run as parallel jobs. Not a required check, like CI.
+# spec files run as parallel jobs, and the lessons (one test each) as six jobs, `[part N]` in their names.
+# Not a required check, like CI.
 name: E2E
 
 on:
@@ -19,7 +20,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +31,12 @@ jobs:
           - combos
           - calls
           - conditions
-          - lessons
+          - lessons-0
+          - lessons-1
+          - lessons-2
+          - lessons-3
+          - lessons-4
+          - lessons-5
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +52,13 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: E2E (${{ matrix.spec }})
-        run: npx playwright test e2e/${{ matrix.spec }}.spec.ts
+        env:
+          SPEC: ${{ matrix.spec }}
+        run: |
+          case "$SPEC" in
+            lessons-*) npx playwright test e2e/lessons.spec.ts -g "\[part ${SPEC#lessons-}\]" ;;
+            *) npx playwright test "e2e/$SPEC.spec.ts" ;;
+          esac
 
       - name: Upload results on failure
         if: failure()
