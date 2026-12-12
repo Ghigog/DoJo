@@ -55,10 +55,13 @@ describe('tutorial card', () => {
     expect(t.card.hidden).toBe(true);
   });
 
-  it('shows the lesson\'s own sticker on an intro, without the restart note', () => {
+  it('shows an intro as just its line under the bubble head, without the restart note', () => {
     const { t } = setup();
     t.render(view({ card: { kind: 'intro', title: 'Swop! (Lows)', term: 'Lesson 1 of 2', text: 'The bass swap.' } }));
-    expect(t.card.querySelector('img[data-icon="swop-low"]')).not.toBeNull();
+    // One title only: the bubble's head names the lesson, the card just says its line.
+    expect(t.card.querySelector('img')).toBeNull();
+    expect((t.card.querySelector('.dojo-tutorial-card-title') as HTMLElement).hidden).toBe(true);
+    expect((t.card.querySelector('.dojo-tutorial-card-term') as HTMLElement).hidden).toBe(true);
     expect(t.card.textContent).toContain('The bass swap.');
     expect((t.card.querySelector('.dojo-tutorial-card-note') as HTMLElement).hidden).toBe(true);
   });

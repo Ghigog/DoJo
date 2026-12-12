@@ -227,7 +227,11 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     const own = f.trick ?? trick;
     const band = TUTORIAL.find((l) => l.trick === own)?.band;
     const sticker = f.kind === 'fail' ? f.nasty ?? 'naff' : f.combo ?? own;
-    cardIcon.innerHTML = sticker ? trickIcon(sticker, band).join('') : '';
+    // An intro is just the lesson's line: the bubble's head already shows its sticker and name.
+    const intro = f.kind === 'intro';
+    cardIcon.innerHTML = sticker && !intro ? trickIcon(sticker, band).join('') : '';
+    cardTitle.hidden = intro;
+    cardTerm.hidden = intro;
     cardBox.dataset.kind = f.kind;
     cardNote.hidden = f.kind !== 'fail';
     cardText.hidden = !f.text;
