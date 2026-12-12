@@ -121,4 +121,30 @@ describe('FX throws', () => {
     pad.release();
     expect(state.bypass).toBe(true);
   });
+
+  it('pressing the pad with no effect on plays Filter, then the one used last, until let go', () => {
+    const { fx, state } = fakeFx();
+    const pad = createFxPad({ deck: 'A', fx });
+    const square = pad.el.querySelector<HTMLElement>('.dojo-fx-pad')!;
+    const press = () => square.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }));
+    const letGo = () => square.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }));
+    press();
+    expect(state.effect).toBe('filter');
+    expect(state.bypass).toBe(false);
+    letGo();
+    expect(state.effect).toBeNull();
+    expect(state.bypass).toBe(false);
+    const flanger = pad.el.querySelector<HTMLButtonElement>('[data-effect=flanger]')!;
+    flanger.click();
+    flanger.click(); // off again
+    press();
+    expect(state.effect).toBe('flanger');
+    letGo();
+    expect(state.effect).toBeNull();
+    // An effect already on stays on after a press.
+    pad.select('echo');
+    press();
+    letGo();
+    expect(state.effect).toBe('echo');
+  });
 });
