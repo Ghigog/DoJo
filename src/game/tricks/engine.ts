@@ -10,7 +10,8 @@ import { WASH_REST_SECONDS, washSpan, washStart } from './signals';
 import { altKey } from '../../ui/key-hints/modifier';
 
 export type TrickEvent =
-  | { type: 'open' }
+  /** A line opened: `out` is playing out, `in` coming in. It banks once `out` has been quiet a bar. */
+  | { type: 'open'; out?: DeckId; in?: DeckId }
   /**
    * Tricks landed (with any combos they complete). `upgrade`: a trick already in the line earned another star;
    * `replaced`: line keys the new entries took the place of (a ★★★ Drop! that became a Dabbul Drop!).
@@ -19,8 +20,11 @@ export type TrickEvent =
   | { type: 'land'; line: LineEntry[]; total: number; heatGain: number; heat: number; tier: Tier; score: number }
   /** `detail`: what exactly went wrong, in plain words, when the engine can say (Minging!: speed or beats, by how much). */
   | { type: 'bail'; id: BailId; lost: number; heat: number; tier: Tier; detail?: string }
-  /** The line ended with no trick: `empty` when the old track left (it landed bare), else the new one went away again. */
-  | { type: 'cancel'; empty?: boolean }
+  /**
+   * The line ended unbanked: `empty` when the old track left with no trick (it landed bare), else the new one, `back`,
+   * went away again before the old one left (its tricks are dropped, no heat lost).
+   */
+  | { type: 'cancel'; empty?: boolean; back?: DeckId }
   | { type: 'heat'; heat: number; tier: Tier }
   /** Long tricks under way, for the progress bars: empty when none is. */
   | { type: 'progress'; items: Progress[] };
@@ -259,7 +263,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       blendBeats: 0, bassBeats: 0, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
       pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
     };
-    onEvent({ type: 'open' });
+    onEvent({ type: 'open', out, in: incoming });
     freeProgressKey = '';
     const held = matched(s.decks[incoming], s.decks[out]) ? decks[incoming].byEarHeld : 0;
     if (byEar(s, incoming) || held) {
@@ -937,8 +941,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         onOutGone(s);
         if (s.t - L.outSilentSince >= 4 * beat) land(s);
       } else if (L.inSilentSince !== null && heard[L.out] && s.t - L.inSilentSince >= 4 * beat) {
+        const back = L.in;
         close(); // backed out: the new track went away again
-        onEvent({ type: 'cancel' });
+        onEvent({ type: 'cancel', back });
       }
     }
 

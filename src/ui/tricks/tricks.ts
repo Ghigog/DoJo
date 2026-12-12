@@ -206,16 +206,35 @@ export function createTricks(options: TricksOptions = {}) {
     meters.replaceChildren();
     pops.querySelector(':scope > .dojo-sparkles')?.remove();
     pops.dataset.state = 'idle';
+    ending = false;
   }
+  /** A line's end (landed, bailed, dropped) is showing: helpers wait until it fades. */
+  let ending = false;
+  /** The helpers last sent with no line open, shown once nothing else is. */
+  let freeItems: readonly Progress[] = [];
   clearPops();
 
   const fadeAfter = (ms: number) => {
     stopFade();
+    ending = true;
     fadeTimer = later(() => {
       pops.dataset.fading = 'true';
-      fadeTimer = later(clearPops, 300);
+      fadeTimer = later(() => {
+        clearPops();
+        showFree();
+      }, 300);
     }, ms);
   };
+
+  /** With no line open: a hold building in the headphones (Marsta!) and the helpers show on their own. */
+  function showFree() {
+    if (lineOpen || ending) return;
+    if (freeItems.length) {
+      stopFade();
+      pops.dataset.state = 'line';
+      renderProgress(freeItems);
+    } else if (pops.dataset.state === 'line') clearPops();
+  }
 
   function pop(e: LineEntry) {
     const card = el('div', 'dojo-trick-pop');
@@ -261,7 +280,10 @@ export function createTricks(options: TricksOptions = {}) {
     while (stack.children.length > MAX_POPS) stack.firstElementChild?.remove();
   }
 
-  /** The ink strip: "sum × combo COMBO × heat HEAT", and NOT BANKED YET while the line is open. */
+  /**
+   * The ink strip: "sum × combo COMBO × heat HEAT", and NOT BANKED YET while the line is open, with how to bank it
+   * (the old deck out: the line banks once it has been quiet a bar).
+   */
   function showTotal(line: readonly LineEntry[], open: boolean) {
     const strip = el('div', 'dojo-tricks-strip');
     strip.append(
@@ -274,10 +296,16 @@ export function createTricks(options: TricksOptions = {}) {
       el('span', 'dojo-tricks-unit', 'Heat'),
     );
     total.replaceChildren(strip);
-    if (open) total.append(el('span', 'dojo-tricks-unbanked', 'Not banked yet'));
+    if (open) {
+      const label = el('span', 'dojo-tricks-unbanked', 'Not banked yet');
+      if (outDeck) label.append(el('span', 'dojo-tricks-bank', `Take deck ${outDeck} out`));
+      total.append(label);
+    }
   }
 
   let shown: LineEntry[] = [];
+  /** The open line's outgoing deck: taking it out banks the line. */
+  let outDeck: string | null = null;
   /** A line is open in the engine (between 'open' and its land, bail or cancel). */
   let lineOpen = false;
 
@@ -293,6 +321,8 @@ export function createTricks(options: TricksOptions = {}) {
         lineOpen = true;
         clearPops();
         shown = [];
+        outDeck = e.out ?? null;
+        freeItems = [];
         pops.dataset.state = 'line';
         break;
       case 'trick':
@@ -350,22 +380,27 @@ export function createTricks(options: TricksOptions = {}) {
         mood('hmm');
         break;
       }
-      case 'cancel':
+      case 'cancel': {
         lineOpen = false;
-        fadeAfter(0);
+        meters.replaceChildren();
+        // Tricks were in it: say why they didn't bank before the card goes.
+        const label = total.querySelector('.dojo-tricks-unbanked');
+        if (!e.empty && e.back && shown.length && label) {
+          label.replaceChildren('Not banked', el('span', 'dojo-tricks-bank', `Deck ${e.back} went out first`));
+          fadeAfter(BAIL_MS);
+        } else fadeAfter(0);
         break;
+      }
       case 'heat':
         renderHeat(e.heat, e.tier);
         break;
       case 'progress':
         if (lineOpen) {
           if (pops.dataset.state === 'line') renderProgress(e.items);
-        } else if (e.items.length && (pops.dataset.state === 'idle' || pops.dataset.state === 'line')) {
-          // No line yet: a hold building in the headphones (Marsta!) shows on its own.
-          stopFade();
-          pops.dataset.state = 'line';
-          renderProgress(e.items);
-        } else if (!e.items.length && pops.dataset.state === 'line') clearPops();
+        } else {
+          freeItems = e.items;
+          showFree();
+        }
         break;
     }
   }

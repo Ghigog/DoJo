@@ -653,6 +653,18 @@ describe('trick engine', () => {
     });
   });
 
+  it('drops a line whose new deck goes out again before the old one leaves, naming that deck', () => {
+    const r = rig();
+    r.run(2);
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(1);
+    expect(r.events.find((e) => e.type === 'open')).toEqual({ type: 'open', out: 'A', in: 'B' });
+    r.state.crossfader = -1; // B out again
+    r.run(3);
+    expect(r.events.find((e) => e.type === 'cancel')).toEqual({ type: 'cancel', back: 'B' });
+  });
+
   describe('helpers', () => {
     const hintsOf = (r: ReturnType<typeof rig>, id: string) =>
       r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === id).map((p) => p.hint) : []));

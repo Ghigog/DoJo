@@ -143,7 +143,9 @@
 .dojo-tricks-board { position: relative; }
 .dojo-tricks-pops {
   position: absolute;
-  top: 50%;
+  /* Hung from the board's top edge, so a tall card (a trick, its total and two helpers) grows down, never off the
+     top of the screen. */
+  top: calc(-1 * var(--space-1));
   left: calc(-1 * var(--space-1));
   z-index: 20;
   /* Two rows: the newest card (or the stamp) with NOT BANKED YET at its end, the total under it. */
@@ -163,7 +165,6 @@
   border: var(--line) solid var(--color-ink);
   box-shadow: var(--shadow-md);
   color: var(--color-ink);
-  transform: translateY(-50%);
   pointer-events: none;
   transition: opacity 300ms var(--ease-out);
   animation: dojo-tricks-in var(--motion-base) var(--ease-bounce) both;
@@ -373,7 +374,9 @@
   text-transform: uppercase;
 }
 .dojo-tricks-unit { color: var(--color-on-ink-soft); }
-.dojo-tricks-unbanked { color: var(--color-ink-soft); white-space: nowrap; }
+.dojo-tricks-unbanked { color: var(--color-ink-soft); white-space: nowrap; text-align: right; }
+/* How to bank it (or why it didn't), under NOT BANKED YET. */
+.dojo-tricks-bank { display: block; color: var(--color-ink); text-transform: none; letter-spacing: 0; }
 
 /* LANDED stamp (on the green card) and the bail card: one line of title and points, then a note. */
 .dojo-tricks-stamp {
@@ -420,8 +423,8 @@
 .dojo-tricks-stamp-cost { font-family: var(--font-mono); font-size: var(--text-1); color: var(--color-ink-soft); }
 
 @keyframes dojo-tricks-in {
-  from { opacity: 0; transform: translateY(-50%) scale(0.85); }
-  to { opacity: 1; transform: translateY(-50%) scale(1); }
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
 }
 @keyframes dojo-trick-in {
   from { opacity: 0; transform: rotate(var(--tilt, 0deg)) scale(0.6); }
