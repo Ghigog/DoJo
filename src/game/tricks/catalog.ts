@@ -85,7 +85,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   marsta: {
     name: 'Marsta!', term: 'Beatmatch by ear', points: 600, group: 'deck',
-    how: 'Match tempo and kicks by ear, no Sync, and hold a bar. Fader can be down.',
+    how: 'Match tempo and kicks by ear, no Sync, and hold a bar. Fader can be down: it scores right away.',
     stars: ['Matched by hand, held a bar', 'Speeds within 0.25%, kicks within 1/16 beat', 'Within 0.1%, held 4 bars with no nudge'],
     next: ['Match tighter for ★★.', 'Hold 4 bars, no nudge, for ★★★.'],
   },
