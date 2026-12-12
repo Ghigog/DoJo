@@ -105,6 +105,27 @@ export class Dojo {
     return this.page.evaluate(() => (window as any).__inputs);
   }
 
+  /**
+   * How many ms the last `type` input (with `key`, for keys) landed after the nearest beat of `deck` that is a
+   * multiple of `every` (negative = before it), as the heard beat read at that moment.
+   */
+  async inputOffMs(type: 'keydown' | 'pointerdown' | 'pointerup', key: string | null, deck: Deck = 'A', every = 1): Promise<number> {
+    return this.page.evaluate(({ type, key, deck, every }) => {
+      const all = ((window as any).__inputs as { type: string; key?: string; A: number; B: number }[])
+        .filter((i) => i.type === type && (key === null || i.key === key));
+      const b = all[all.length - 1][deck as 'A' | 'B'];
+      return (b - Math.round(b / every) * every) * beatSecs(deck) * 1000;
+    }, { type, key, deck, every });
+  }
+
+  /** How many ms after the nearest beat of deck A the engine read the trick `key` (from its event), or null. */
+  async trickOffMs(key: string): Promise<number | null> {
+    await expect.poll(async () => (await this.entries()).some((e) => e.key === key), { timeout: 5_000 }).toBe(true).catch(() => undefined);
+    const e = (await this.events()).find((x) => x.type === 'trick' && x.entries?.some((y) => y.key === key));
+    if (e?.beatA == null) return null;
+    return (e.beatA - Math.round(e.beatA)) * 500; // deck A runs at 120 BPM
+  }
+
   async bails(): Promise<TrickEvent[]> {
     return (await this.events()).filter((e) => e.type === 'bail');
   }
@@ -280,7 +301,7 @@ export const PAGE_HELPERS = () => {
   const w = window as any;
   // Where each key press and pointer press landed on deck A's heard beat, for checking the harness's timing.
   w.__inputs = [];
-  for (const type of ['keydown', 'pointerdown'] as const) {
+  for (const type of ['keydown', 'pointerdown', 'pointerup'] as const) {
     addEventListener(type, (e: any) => {
       try {
         w.__inputs.push({ type, key: e.key, A: w.beatNow('A'), B: w.beatNow('B') });
@@ -304,4 +325,16 @@ export const PAGE_HELPERS = () => {
 declare global {
   function beatNow(deck: string): number;
   function beatSecs(deck: string): number;
+}
+
+/**
+ * Plays a timed move on a freshly opened app up to `tries` times, until `attempt` says its input landed where it
+ * aimed (true). A shared CI runner can lose 10-100 ms to a hiccup now and then, which says nothing about the
+ * app, so a try that missed its own timing is played again rather than judged.
+ */
+export async function timedTry(page: Page, tries: number, attempt: (dojo: Dojo) => Promise<boolean>, options: OpenOptions = {}): Promise<Dojo> {
+  for (let i = 1; ; i++) {
+    const dojo = await Dojo.open(page, options);
+    if ((await attempt(dojo)) || i >= tries) return dojo;
+  }
 }

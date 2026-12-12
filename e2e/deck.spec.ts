@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { Dojo } from './dojo';
+import { Dojo, timedTry } from './dojo';
 import {
   grabRecord, matchTempoByHand, nudgeIntoLine, phase, parkOnBeat, setupMix, snapFader, untilBeatNo,
 } from './moves';
@@ -70,22 +70,24 @@ test.describe('Scratcha!', () => {
   // parks the record on one of B's beats (the blue playhead) and lets go on deck A's beat.
   for (const [stars, lateMs] of [[1, 42], [2, 23], [3, 0]] as const) {
     test(`${'★'.repeat(stars)}: let go ${lateMs} ms after A's beat`, async ({ page }) => {
-      const dojo = await Dojo.open(page);
-      await setupMix(dojo, { killB: ['low'], offsetMs: 250 });
-      await dojo.select('B');
-      const hand = await grabRecord(dojo, 'B');
-      for (let i = 0; i < 3; i++) {
-        await hand.turn(-40, 120, 4);
-        await hand.turn(40, 120, 4);
-      }
-      await page.keyboard.press('Alt+ArrowUp');
-      await hand.turn(-30, 100, 3);
-      // Park on one of B's beats, where its playhead shows blue.
-      await parkOnBeat(dojo, 'B', hand);
-      const lag = await dojo.inputLag();
-      const target = Math.ceil((await dojo.beat('A')) + 0.6);
-      await untilBeatNo(dojo, 'A', target, lag - lateMs);
-      await hand.release();
+      const dojo = await timedTry(page, 3, async (dojo) => {
+        await setupMix(dojo, { killB: ['low'], offsetMs: 250 });
+        await dojo.select('B');
+        const hand = await grabRecord(dojo, 'B');
+        for (let i = 0; i < 3; i++) {
+          await hand.turn(-40, 120, 4);
+          await hand.turn(40, 120, 4);
+        }
+        await page.keyboard.press('Alt+ArrowUp');
+        await hand.turn(-30, 100, 3);
+        // Park on one of B's beats, where its playhead shows blue.
+        await parkOnBeat(dojo, 'B', hand);
+        const lag = await dojo.inputLag();
+        const target = Math.ceil((await dojo.beat('A')) + 0.6);
+        await untilBeatNo(dojo, 'A', target, lag - lateMs);
+        await hand.release();
+        return Math.abs((await dojo.inputOffMs('pointerup', null)) - lateMs) <= (lateMs ? 5 : 10);
+      });
       await dojo.expectStars('scratcha', stars, 6_000);
     });
   }

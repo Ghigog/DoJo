@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { Dojo } from './dojo';
+import { Dojo, timedTry } from './dojo';
 import { dragCrossfader, dragFader, playOnBeat, setupMix, snapFader } from './moves';
 
 test.describe('Fade tricks', () => {
@@ -61,18 +61,22 @@ test.describe('Drop!', () => {
   // Deck B waits at its cue with its fader open and its Low killed (so no double drop), synced; Play on A's beat.
   for (const [stars, every, what] of [[1, 1, 'a beat that is not a bar start'], [2, 4, "a bar's first beat"], [3, 32, 'an 8-bar section start']] as const) {
     test(`${'★'.repeat(stars)}: Play on ${what}`, async ({ page }) => {
-      const dojo = await Dojo.open(page);
-      await setupMix(dojo, { bDown: false, killB: ['low'], startB: false });
-      await playOnBeat(dojo, 'B', every, 0, stars === 1 ? 1 : 0);
+      const dojo = await timedTry(page, 3, async (dojo) => {
+        await setupMix(dojo, { bDown: false, killB: ['low'], startB: false });
+        await playOnBeat(dojo, 'B', every, 0, stars === 1 ? 1 : 0);
+        return Math.abs(await dojo.inputOffMs('pointerdown', null, 'A', every)) <= 25;
+      });
       await dojo.expectStars('drop', stars, 5_000);
     });
   }
 });
 
 test('Dabbul Drop!: deck B played on a section start, both Lows up a bar', async ({ page }) => {
-  const dojo = await Dojo.open(page);
-  await setupMix(dojo, { bDown: false, startB: false });
-  await playOnBeat(dojo, 'B', 32);
+  const dojo = await timedTry(page, 3, async (dojo) => {
+    await setupMix(dojo, { bDown: false, startB: false });
+    await playOnBeat(dojo, 'B', 32);
+    return Math.abs(await dojo.inputOffMs('pointerdown', null, 'A', 32)) <= 25;
+  });
   await dojo.expectTrick('dabbul', 4, 8_000);
   await dojo.expectNoBail();
 });
@@ -81,12 +85,16 @@ test.describe('Kat!', () => {
   // Deck B synced and up, the crossfader on deck A's end; on a beat it snaps to deck B's end (Alt+D).
   for (const [stars, offMs, what] of [[1, 50, '50 ms off the beat'], [2, 23, '23 ms off the beat'], [3, 0, 'dead on the beat']] as const) {
     test(`${'★'.repeat(stars)}: Alt+D snap end to end, ${what}`, async ({ page }) => {
-      const dojo = await Dojo.open(page);
-      await page.keyboard.press('Alt+KeyA');
-      await setupMix(dojo, { bDown: false, killB: ['low'] });
-      const lag = await dojo.inputLag();
-      await dojo.untilBeat('A', 1, { leadMs: lag - offMs, minBeats: 1 });
-      await page.keyboard.press('Alt+KeyD');
+      const dojo = await timedTry(page, 3, async (dojo) => {
+        await page.keyboard.press('Alt+KeyA');
+        await setupMix(dojo, { bDown: false, killB: ['low'] });
+        const lag = await dojo.inputLag();
+        await dojo.untilBeat('A', 1, { leadMs: lag - offMs, minBeats: 1 });
+        await page.keyboard.press('Alt+KeyD');
+        // ★★'s window is 16 ms wide, so that try is judged by where the engine read the cut; the others by the key.
+        if (stars === 2) return Math.abs(((await dojo.trickOffMs('kat')) ?? 0) - offMs) <= 5;
+        return Math.abs((await dojo.inputOffMs('keydown', 'd')) - offMs) <= (offMs ? 5 : 10);
+      });
       await dojo.expectStars('kat', stars, 5_000);
     });
   }

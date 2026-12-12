@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { Dojo } from './dojo';
+import { Dojo, timedTry } from './dojo';
 import {
   chopOnBeats, dragCrossfader, grabRecord, matchTempoByHand, nudgeIntoLine, playOnBeat, parkOnBeat, setupMix,
   snapEq, snapFader, swopOnBeat, untilBeatNo,
@@ -83,9 +83,11 @@ test('Proper Old Skool!: matched by hand (no Sync), then blended a bar', async (
 });
 
 test('Dabbul Trabbul!: a double drop, then the Lows swapped', async ({ page }) => {
-  const dojo = await Dojo.open(page);
-  await setupMix(dojo, { bDown: false, startB: false });
-  await playOnBeat(dojo, 'B', 32);
+  const dojo = await timedTry(page, 3, async (dojo) => {
+    await setupMix(dojo, { bDown: false, startB: false });
+    await playOnBeat(dojo, 'B', 32);
+    return Math.abs(await dojo.inputOffMs('pointerdown', null, 'A', 32)) <= 25;
+  });
   await dojo.expectTrick('dabbul', 4, 8_000);
   // Deck B's Low out for a beat, then the swap: deck A's Low down as deck B's comes back, on a bar.
   await snapEq(dojo, 'B', 'low', 'down');
