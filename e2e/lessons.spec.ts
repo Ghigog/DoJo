@@ -219,7 +219,10 @@ async function playGroup(dojo: Dojo, group: string, lessons: number) {
   while (Date.now() < deadline) {
     const v = await viewOf(page);
     if (!v || !v.on) break;
-    seen.add(v.lesson);
+    // The group's own lessons only: once it ends, the bubble can show where the next group would start.
+    if (v.group !== group) {
+      if (seen.size) break;
+    } else seen.add(v.lesson);
     if (v.card) {
       const c = v.card;
       if (c.kind === 'result') results.push(`${c.title} ${c.term}`);

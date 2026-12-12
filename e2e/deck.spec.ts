@@ -68,7 +68,7 @@ test.describe('Backwud!', () => {
 test.describe('Scratcha!', () => {
   // Deck B rolls synced but half a beat off, fader down. The DJ grabs its record, rocks it, brings the fader up,
   // parks the record on one of B's beats (the blue playhead) and lets go on deck A's beat.
-  for (const [stars, lateMs] of [[1, 42], [2, 20], [3, 0]] as const) {
+  for (const [stars, lateMs] of [[1, 42], [2, 23], [3, 0]] as const) {
     test(`${'★'.repeat(stars)}: let go ${lateMs} ms after A's beat`, async ({ page }) => {
       const dojo = await Dojo.open(page);
       await setupMix(dojo, { killB: ['low'], offsetMs: 250 });

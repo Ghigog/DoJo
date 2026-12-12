@@ -79,7 +79,7 @@ test('Dabbul Drop!: deck B played on a section start, both Lows up a bar', async
 
 test.describe('Kat!', () => {
   // Deck B synced and up, the crossfader on deck A's end; on a beat it snaps to deck B's end (Alt+D).
-  for (const [stars, offMs, what] of [[1, 50, '50 ms off the beat'], [2, 22, '22 ms off the beat'], [3, 0, 'dead on the beat']] as const) {
+  for (const [stars, offMs, what] of [[1, 50, '50 ms off the beat'], [2, 23, '23 ms off the beat'], [3, 0, 'dead on the beat']] as const) {
     test(`${'★'.repeat(stars)}: Alt+D snap end to end, ${what}`, async ({ page }) => {
       const dojo = await Dojo.open(page);
       await page.keyboard.press('Alt+KeyA');
