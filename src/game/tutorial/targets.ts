@@ -37,6 +37,8 @@ const STEPS: Record<string, Spec> = {
   'fader-key-up': [IN('fader')],
   'eq-drag': [IN('low'), IN('mid'), IN('high')],
   'eq-scroll': [IN('low')],
+  'scratch-drag': [IN('disc')],
+  'scratch-scroll': [IN('disc')],
   'play-in': [IN('play')],
   sync: [IN('sync')],
   // Hold , or . : the nudge keys sit on the tempo row.

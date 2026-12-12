@@ -33,6 +33,8 @@ export interface Ctx {
   wash: Wash | null;
   /** The lesson's first try, with the novice basics (`Step.basic`) still to show. */
   first?: boolean;
+  /** Seconds of track the incoming deck's record has been scratched through since this step began. */
+  scratched?: number;
 }
 
 /** A band being washed out: beats since it left "up", its biggest fall within one beat, and whether it got down. */
@@ -313,6 +315,18 @@ const eqScroll = basic({
   done: (c) => c.i.eq.low >= UP,
 });
 
+const scratchDrag = basic({
+  id: 'scratch-drag',
+  say: () => 'This is the other deck\'s record. Drag it round to scratch.',
+  done: (c) => (c.scratched ?? 0) >= 0.5,
+});
+
+const scratchScroll = basic({
+  id: 'scratch-scroll',
+  say: () => 'Or scroll on it.',
+  done: (c) => (c.scratched ?? 0) >= 0.3,
+});
+
 const xfadeOut: Step = {
   id: 'xfade-out',
   say: (c) => (c.first ? `This is the crossfader. Drag it to deck ${c.out}.` : `Crossfader to deck ${c.out}.`),
@@ -517,7 +531,7 @@ export const LESSONS: readonly Lesson[] = [
     key: 'scratcha',
     intro: 'Scratch the new track in.',
     steps: [
-      faderDown, playIn, sync, align, killInLow,
+      faderDown, playIn, scratchDrag, scratchScroll, sync, align, killInLow,
       awaits('scratcha', () => 'Fade in the other deck, scratching its record. Let go on the beat.', {
         praise: name('scratcha'),
       }),

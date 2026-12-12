@@ -111,6 +111,8 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'fader-key-up': i.volume = 1; break;
       case 'eq-drag': i.eq.low = -0.5; break;
       case 'eq-scroll': i.eq.low = 0; break;
+      case 'scratch-drag': note({ deck: 'B', type: 'scratch', delta: 0.6 }); break;
+      case 'scratch-scroll': note({ deck: 'B', type: 'scratch', delta: -0.45 }); break;
       case 'play-in': i.playing = true; i.position = o.position; break;
       case 'sync': i.tempo = o.tempo; note({ deck: 'B', type: 'sync' }); break;
       case 'align': i.position = o.position; break;
@@ -329,6 +331,11 @@ describe('the novice basics', () => {
     expect(playThrough('raida').tone).toBe('done');
     // Deck B's fader starts up here, so "push it up" is met already and passes.
     expect(visited.slice(0, 6)).toEqual(['meet-deck', 'pick-in', 'pick-out', 'xfade-out', 'fader-key-down', 'fader-key-up']);
+  });
+
+  it('the first Scratcha! drags then scrolls the record before the mix', () => {
+    expect(playThrough('scratcha').tone).toBe('done');
+    expect(visited.join(' ')).toContain('play-in scratch-drag scratch-scroll');
   });
 
   it('the first Blenda! drags, scrolls and keys the Low', () => {
