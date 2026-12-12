@@ -18,7 +18,7 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type'] }) => void; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type']; delta?: number }) => void; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
 
 /** Trick keys the engine awarded in the last play-through. */
 const landedKeys: string[] = [];
@@ -134,7 +134,6 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'kill-in-all': i.eq.low = -1; i.eq.mid = -0.8; i.eq.high = -1; break;
       case 'in-low-down': i.eq.low = -1; break;
       case 'do-raida-fader': run(5, (p) => (o.volume = 1 - p)); o.volume = 0; break;
-      case 'do-kat-fader': waitBeat(); o.volume = 0; break;
       case 'do-drop': waitBeat(); i.playing = true; tick(); note({ deck: 'B', type: 'play' }); break;
       case 'do-kat': waitBeat(); st.crossfader = 1; break;
       case 'do-wosha:high': run(9, (p) => (o.eq.high = -p)); break;
@@ -354,5 +353,68 @@ describe('the novice basics', () => {
     const storage = { getItem: () => saved, setItem: () => {} };
     expect(playThrough('raida', {}, storage).tone).toBe('done');
     expect(visited.filter((id) => BASICS.includes(id))).toEqual([]);
+  });
+});
+
+describe('Kat Froat! says what went wrong', () => {
+  /** Scratches deck B in and lets go with it `ahead` seconds off deck A, then reads the coach's hint a bit later. */
+  const letGoOff = (ahead: number, read = 1.2) => {
+    let hint: string | null = null;
+    const v = playThrough('combo:kat-froat', {
+      'do-scratcha': ({ st, o, note, tick, run, hint: h }) => {
+        st.B.volume = 1;
+        for (let k = 0; k < 6; k++) {
+          note({ deck: 'B', type: 'scratch', delta: k % 2 ? 0.1 : -0.1 });
+          tick();
+        }
+        st.B.position = o.position + ahead;
+        note({ deck: 'B', type: 'scratch-end' });
+        run(read);
+        hint = h();
+      },
+    });
+    return { v, hint: hint as string | null };
+  };
+
+  it('a let-go a little off the beat: the hint says by how much, and the step waits for another go', () => {
+    const { hint } = letGoOff(0.1);
+    expect(hint).toMatch(/^Deck B landed 100 ms ahead of the beat\. Scratch again/);
+  });
+
+  it('a let-go far off the beat: the fail card says the let-go, not just the clash', () => {
+    const { v } = letGoOff(-0.15, 4);
+    expect(v.card?.term).toBe('Let go off the beat');
+    expect(v.text).toMatch(/Deck B landed 150 ms behind the beat/);
+  });
+
+  it('a let-go with the fader down says so', () => {
+    let hint: string | null = null;
+    playThrough('combo:kat-froat', {
+      'do-scratcha': ({ st, o, note, tick, run, hint: h }) => {
+        st.B.volume = 0;
+        for (let k = 0; k < 6; k++) {
+          note({ deck: 'B', type: 'scratch', delta: k % 2 ? 0.1 : -0.1 });
+          tick();
+        }
+        st.B.position = o.position;
+        note({ deck: 'B', type: 'scratch-end' });
+        run(1.2);
+        hint = h();
+      },
+    });
+    expect(hint).toMatch(/fader was down when you let go/);
+  });
+
+  it('the cut is a crossfader snap, and a slow one says how long it took', () => {
+    const lesson = TUTORIAL.find((l) => l.key === 'combo:kat-froat')!;
+    expect(lesson.steps.map((x) => x.id)).toContain('do-kat');
+    const v = playThrough('combo:kat-froat', {
+      'do-kat': ({ st, run }) => {
+        run(0.4, (p) => { st.crossfader = p; });
+        st.crossfader = 1;
+      },
+    });
+    expect(v.card?.term).toBe('No Kat Froat!');
+    expect(v.text).toMatch(/Took 0\.4 s.*press Alt\+A/);
   });
 });

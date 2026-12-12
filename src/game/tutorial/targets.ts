@@ -60,7 +60,6 @@ const STEPS: Record<string, Spec> = {
   'do-swop:mid': [OUT('mid'), IN('mid')],
   'do-swop:high': [OUT('high'), IN('high')],
   'do-raida-fader': [OUT('fader')],
-  'do-kat-fader': [OUT('fader')],
   // The lesson's trick itself.
   'do-raida': [[null, 'crossfader']],
   'do-blenda': [],
