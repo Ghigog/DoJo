@@ -97,6 +97,17 @@ describe('trick HUD', () => {
     expect(t.pops.dataset.state).toBe('idle');
   });
 
+  it('shows a helper with no bar as the trick name and its line', () => {
+    const { t } = rig();
+    const drop: Progress = { key: 'drop:tip', id: 'drop', value: 0, max: 1, unit: 'tip', marks: [], hint: 'Press Play on a beat.' };
+    t.handle({ type: 'progress', items: [drop] });
+    const row = t.pops.querySelector<HTMLElement>('.dojo-progress')!;
+    expect(row.dataset.tip).toBe('true');
+    expect(row.querySelector('[role=progressbar]')).toBeNull();
+    expect(row.querySelector('.dojo-progress-name')!.textContent).toBe('Drop!');
+    expect(row.querySelector('.dojo-progress-hint')!.textContent).toBe('Press Play on a beat.');
+  });
+
   it('lays the popups over the board, not over the stage', () => {
     const { t } = rig();
     expect(t.pops.parentElement).toBe(t.board);

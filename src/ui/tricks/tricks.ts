@@ -37,6 +37,7 @@ export function nextStarTip(e: Pick<LineEntry, 'kind' | 'id' | 'stars'>): string
 
 /** "1 / 2 bars", "3 / 8 cuts". */
 export function progressText(p: Pick<Progress, 'value' | 'max' | 'unit'>): string {
+  if (p.unit === 'tip') return '';
   if (p.unit === 'cuts') return `${Math.floor(p.value)} / ${p.max} cuts`;
   const bars = (n: number) => Math.floor(n / 4);
   const max = bars(p.max);
@@ -49,6 +50,12 @@ export function progressRow(p: Progress): HTMLElement {
   row.dataset.key = p.key;
   row.style.setProperty('--stripe', groupColor(TRICKS[p.id].group));
   const name = p.band ? `${TRICKS[p.id].name} ${BAND_LABEL[p.band]}` : TRICKS[p.id].name;
+  // A helper with no bar: the trick's name and what to do now.
+  if (p.unit === 'tip') {
+    row.dataset.tip = 'true';
+    row.append(el('span', 'dojo-progress-name', name), el('span', 'dojo-progress-hint', p.hint ?? ''));
+    return row;
+  }
   const track = el('div', 'dojo-progress-track');
   track.setAttribute('role', 'progressbar');
   track.setAttribute('aria-label', name);
@@ -72,7 +79,7 @@ export function progressRow(p: Progress): HTMLElement {
     track.append(mark);
   }
   row.append(el('span', 'dojo-progress-name', name), track, el('span', 'dojo-progress-count', progressText(p)));
-  // Close but not there yet: which way to go, live.
+  // What to do next, live.
   if (p.hint) {
     row.dataset.near = 'true';
     row.append(el('span', 'dojo-progress-hint', p.hint));
