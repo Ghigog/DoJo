@@ -602,6 +602,8 @@
   padding: var(--space-1) var(--space-2);
   border: var(--line-thin) solid var(--color-ink);
   background: var(--color-card);
+  /* Ink on the card: it sits in the deck bar, whose light-on-ink text would vanish on white. */
+  color: var(--color-ink);
   box-shadow: var(--shadow-sm);
   font-size: var(--text-2);
 }
