@@ -609,14 +609,17 @@ export function createTutor({
         if (b !== null) pulse = ((Math.floor(b + 0.05) % 4) + 4) % 4;
       }
     }
+    // While a result waits for OK the next lesson is already up, but the bubble is still about the one just landed.
+    const at = phase === 'between' && index > 0 ? index - 1 : index;
+    const shown = lessons[at] ?? null;
     return {
       on: phase !== 'off',
-      lesson: index,
+      lesson: at,
       total: lessons.length,
-      title: l && phase !== 'done' ? lessonTitle(l) : 'All done',
-      trick: l && phase !== 'done' ? l.trick : null,
-      combo: l && phase !== 'done' ? l.combo ?? null : null,
-      group: group ?? (l ? lessonGroup(l) : null),
+      title: shown && phase !== 'done' ? lessonTitle(shown) : 'All done',
+      trick: shown && phase !== 'done' ? shown.trick : null,
+      combo: shown && phase !== 'done' ? shown.combo ?? null : null,
+      group: group ?? (shown ? lessonGroup(shown) : null),
       text,
       hint,
       tone,
