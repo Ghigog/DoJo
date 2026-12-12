@@ -318,6 +318,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (!hint) return null;
     return { key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint };
   }
+  /**
+   * A Marsta! hold made with no line open scores when the deck comes into the mix: say so on the full bar. With
+   * both decks already heard (after a bail), one has to go quiet before a new mix starts.
+   */
+  function inWords(s: Snapshot, id: DeckId): string {
+    return audible(s, id) ? `Bring deck ${other(id)} down, then deck ${id} back in.` : `Bring deck ${id} in to score.`;
+  }
   /** The deck to line up with no line open: the one the room doesn't hear while the other plays out. */
   function cueing(s: Snapshot): DeckId | null {
     const a = audible(s, 'A');
@@ -558,10 +565,21 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const since = decks[id].byEarSince;
       if (since === null || items.length) continue;
       const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
-      items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }] });
+      const full = value >= MARSTA_BEATS;
+      items.push({
+        key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }],
+        ...(full ? { hint: inWords(s, id) } : {}),
+      });
     }
     // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
     const id = cueing(s);
+    // A hold already made (the beats may have drifted since): it's kept, and scores once the deck comes in.
+    if (!items.length && id && decks[id].byEarHeld) {
+      items.push({
+        key: 'marsta', id: 'marsta', value: MARSTA_BEATS, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }],
+        hint: inWords(s, id),
+      });
+    }
     if (!items.length && id && !decks[id].byEarHeld) {
       const near = marstaNear(s, id);
       if (near) items.push(near);
