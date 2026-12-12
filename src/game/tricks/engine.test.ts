@@ -467,6 +467,25 @@ describe('trick engine', () => {
     expect(r.names()).toEqual(['marsta', 'marsta']);
   });
 
+  it('gives ★★★ Marsta! only with the bars lined up too, and says how far apart they are', () => {
+    const best = (offset: number) => {
+      const r = rig();
+      r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+      r.run(1);
+      r.state.B = deck({ playing: true, position: r.state.A.position + offset, volume: 0 });
+      r.run(20);
+      let stars = 0;
+      for (const e of r.events) if (e.type === 'trick') for (const x of e.entries) if (x.key === 'marsta') stars = Math.max(stars, x.stars);
+      const hints = r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === 'marsta' && p.hint).map((p) => p.hint) : []));
+      return { stars, hints };
+    };
+    expect(best(8).stars).toBe(3); // 16 beats on: bar on bar
+    const off = best(8.5); // a beat on: kick on kick, bar against bar
+    expect(off.stars).toBeGreaterThan(0);
+    expect(off.stars).toBeLessThan(3);
+    expect(off.hints).toContain('Bars 1 beat apart: ★★★ needs them in line.');
+  });
+
   it('gives no Marsta! when the speeds match but the beats sit a quarter beat apart', () => {
     const r = rig();
     r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
