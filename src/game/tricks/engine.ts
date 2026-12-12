@@ -222,6 +222,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let needSolo = false;
   let heat = 0;
   let score = 0;
+  /** A lesson is running: tricks are still read (the coach scores the lesson on them), but nothing banks. */
+  let practice = false;
   let lines = 0;
   let recent: string[][] = [];
   let lastLineEnd: number | null = null;
@@ -428,10 +430,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     }
     const entries = line.entries;
     const result = landLine(entries, heat, recent);
-    heat = result.heat;
-    score += result.total;
-    lines += 1;
-    recent = [[...new Set(entries.map((e) => e.key))], ...recent].slice(0, 3);
+    if (!practice) {
+      heat = result.heat;
+      score += result.total;
+      lines += 1;
+      recent = [[...new Set(entries.map((e) => e.key))], ...recent].slice(0, 3);
+    }
     close();
     lastLineEnd = s.t;
     onEvent({ type: 'land', line: entries, total: result.total, heatGain: result.heatGain, heat, tier: tierFor(heat), score });
@@ -440,7 +444,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   function bail(s: Snapshot, id: BailId, detail?: string) {
     if (!line) return;
     const lost = lineTotal(line.entries, heat);
-    heat = bailHeat(heat);
+    if (!practice) heat = bailHeat(heat);
     close();
     lastLineEnd = s.t;
     onEvent({ type: 'bail', id, lost, heat, tier: tierFor(heat), ...(detail ? { detail } : {}) });
@@ -1070,6 +1074,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     /** The coach called a trick (or the call ended: null). */
     setCall: (c: { id: TrickId; band?: Band } | null) => {
       call = c;
+    },
+    /** Practice (a lesson): tricks and lines are still read and sent, but score, heat and history stay as they were. */
+    setPractice: (on: boolean) => {
+      practice = on;
     },
     getState: (): TrickState => ({ heat, tier: tierFor(heat), score, lines, line: line ? [...line.entries] : [] }),
   };

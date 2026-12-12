@@ -132,4 +132,19 @@ describe('lesson picker', () => {
     t.picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(t.isPickerOpen()).toBe(false);
   });
+
+  it('shows the trick under way as a bar in the bubble, only the lesson\'s own, with no helper line (the coach says what to do)', () => {
+    const { t } = setup();
+    t.render(view({ trick: 'raida', hint: 'Keep fading.' }));
+    t.setProgress([
+      { key: 'marsta', id: 'marsta', value: 0, max: 4, unit: 'beats', marks: [], hint: 'Locked.' },
+      { key: 'raida', id: 'raida', value: 8, max: 16, unit: 'beats', marks: [{ at: 16, stars: 1 }], hint: 'Keep fading.' },
+    ]);
+    const rows = t.bubble.querySelectorAll('.dojo-tutorial-progress .dojo-progress');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('2 / 4 bars');
+    expect(rows[0].querySelector('.dojo-progress-hint')).toBeNull();
+    t.setProgress([]);
+    expect(t.bubble.querySelector('.dojo-tutorial-progress')!.children).toHaveLength(0);
+  });
 });
