@@ -56,6 +56,24 @@ describe('trick engine', () => {
     expect(r.names()).toContain('blenda');
   });
 
+  it('in practice (a lesson) still lands the line, but score and heat stay put', () => {
+    const r = rig();
+    r.engine.setPractice(true);
+    r.run(4);
+    r.state.B = deck({ playing: true, position: 0, eq: { low: -1, mid: 0, high: -1 } });
+    r.state.crossfader = -0.6;
+    r.run(8, (p) => (r.state.crossfader = -0.6 + 0.8 * p));
+    r.state.A.eq.high = -1;
+    r.state.B.eq.high = 0;
+    r.state.A.eq.low = -1;
+    r.state.B.eq.low = 0;
+    r.run(8, (p) => (r.state.crossfader = 0.2 + 0.8 * p));
+    r.run(4);
+    expect(r.names()).toContain('raida');
+    expect(r.events.some((e) => e.type === 'land')).toBe(true);
+    expect(r.engine.getState()).toMatchObject({ score: 0, heat: 0, lines: 0 });
+  });
+
   it('scores Kickflip!: Raida! plus a Swop!, and lands the line', () => {
     const r = rig();
     r.run(4);

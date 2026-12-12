@@ -1,9 +1,10 @@
 import type { TutorView } from '../../game/tutorial/tutor';
 import { trickIcon } from '../tricks/icons';
 import { createButton } from '../controls';
-import { groupColor, sparkles } from '../tricks/tricks';
+import { groupColor, progressRow, sparkles } from '../tricks/tricks';
+import type { Progress } from '../../game/tricks/engine';
 import { lessonGroup, lessonTitle, TUTORIAL } from '../../game/tutorial/lessons';
-import { GROUP_LABEL, GROUPS, type Group, type Stars } from '../../game/tricks/catalog';
+import { comboParts, GROUP_LABEL, GROUPS, type Group, type Stars } from '../../game/tricks/catalog';
 import './tutorial.css';
 
 /** What the picker shows for one lesson. */
@@ -189,7 +190,9 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   const footActions = el('div', 'dojo-tutorial-foot-actions');
   footActions.append(reset, again);
   foot.append(stars, footActions);
-  bubble.append(head, text, timing, hint, foot);
+  // The lesson's trick under way, live: its bar and star marks (the same rows the score popup shows in free play).
+  const meters = el('div', 'dojo-tutorial-progress');
+  bubble.append(head, text, timing, hint, meters, foot);
 
   // Anything the coach needs read while nothing is mixing (a lesson's intro, its result, why a try failed) shows
   // in the bubble itself, in place of the step, with an OK: a sticker (the nasty on a fail, else the trick), the
@@ -241,6 +244,24 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   }
 
   let lastIcon = '';
+  let progressItems: readonly Progress[] = [];
+  /** The lesson's own tricks (a combo's parts): only their bars show, never a guide for something else. */
+  let ownTricks: { trick: string | null; keys: Set<string> } = { trick: null, keys: new Set() };
+
+  /** The lesson's tricks under way as bars, two at most: the coach's own hint line says what to do, so the rows don't. */
+  function renderProgress() {
+    const rows = progressItems
+      .filter((p) => p.unit !== 'tip' && (p.id === ownTricks.trick || ownTricks.keys.has(p.key) || ownTricks.keys.has(p.id)))
+      .slice(0, 2)
+      .map((p) => progressRow({ ...p, hint: undefined }));
+    meters.replaceChildren(...rows);
+  }
+
+  /** The engine's progress for tricks under way (empty when none is). */
+  function setProgress(items: readonly Progress[]) {
+    progressItems = items;
+    renderProgress();
+  }
 
   function render(v: TutorView) {
     on = v.on;
@@ -280,6 +301,8 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     beats.hidden = pulse === null;
     beatSquares.forEach((b, i) => b.toggleAttribute('data-on', i === pulse));
     timing.hidden = countdown.hidden && beats.hidden;
+    ownTricks = { trick: v.trick, keys: new Set(v.combo ? comboParts(v.combo) : []) };
+    renderProgress();
     stars.replaceChildren(
       ...inGroup.map((i) => {
         const s = v.stars[i];
@@ -304,7 +327,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     );
   }
 
-  return { button, bubble, card: cardBox, picker, render, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
+  return { button, bubble, card: cardBox, picker, render, setProgress, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
 }
 
 export type Tutorial = ReturnType<typeof createTutorial>;

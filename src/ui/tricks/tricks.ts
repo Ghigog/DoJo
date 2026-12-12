@@ -407,7 +407,16 @@ export function createTricks(options: TricksOptions = {}) {
     }
   }
 
-  return { board, pops, handle };
+  /** Empty the popup and forget the open line: a lesson took over (the coach shows its own progress). */
+  function clear() {
+    lineOpen = false;
+    outDeck = null;
+    shown = [];
+    freeItems = [];
+    clearPops();
+  }
+
+  return { board, pops, handle, clear };
 }
 
 export type Tricks = ReturnType<typeof createTricks>;
