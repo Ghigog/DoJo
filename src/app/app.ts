@@ -416,6 +416,11 @@ export function createApp(root: HTMLElement): void {
     const entry = crateFor(shelf);
     return entry ? [{ kind: 'remove', label: entry.crate.name, onPress: () => registry.remove(entry.crate.id) }] : [];
   };
+  /** The Stream crate's name, as plain text: a new link replaces it, so it needs no Remove. */
+  const currentName = (shelf: Shelf): CrateMenuItem[] => {
+    const entry = crateFor(shelf);
+    return entry ? [{ kind: 'current', label: entry.crate.name }] : [];
+  };
   const refreshCrates = () => {
     crates.A.refresh();
     crates.B.refresh();
@@ -535,7 +540,7 @@ export function createApp(root: HTMLElement): void {
             saveButtonChoice(storage, choice);
             refreshCrates();
           }),
-          ...currentRow('stream'),
+          ...currentName('stream'),
           {
             kind: 'field',
             label: `${nameOf(streams, choice.stream)} link`,
