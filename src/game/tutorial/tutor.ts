@@ -1,13 +1,16 @@
-import { BAILS, GROUP_LABEL, MODS, TRICKS, type BailId, type ComboId, type Group, type ModId, type Stars, type TrickId } from '../tricks/catalog';
+import { BAILS, BANDS, GROUP_LABEL, MODS, TRICKS, type BailId, type Band, type ComboId, type Group, type ModId, type Stars, type TrickId } from '../tricks/catalog';
 import type { TrickEvent } from '../tricks/engine';
 import {
-  audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, WASH_UP, washSpan, washStart,
-  type ControlEvent, type DeckId,
+  audible, beatAt, beatSeconds, biggestDrop, faderGain, katWindowBeats, matched, other, phaseGap, swapTurns, WASH_UP, washSpan, washStart,
+  type ControlEvent, type DeckId, type SwapTurns,
   type Snapshot,
 } from '../tricks/signals';
 import {
   beatsToPhrase, lessonGroup, lessonTitle, TUTORIAL, type Ctx, type Lesson, type Measure, type Step, type StepAct, type Wash,
 } from './lessons';
+
+const freshSwaps = () => Object.fromEntries(BANDS.map((b) => [b, { lastUp: null, lastDown: null, down: null, up: null }])) as
+  Record<Band, { lastUp: number | null; lastDown: number | null; down: [number, number] | null; up: [number, number] | null }>;
 
 /**
  * The tutorial's coach: walks the DJ through every trick, one lesson at a time, without ever touching
@@ -170,8 +173,12 @@ export function createTutor({
   let mods: ModId[] = [];
   let lineStart: number | null = null;
   let outGoneAt: number | null = null;
-  let bandDown: number | null = null;
-  let bandUp: number | null = null;
+  /**
+   * Each band's swap in this try: the outgoing band's last turn from up to down and the incoming band's from down to
+   * up (each `from` its last moment up / down, `at` where it crossed), and the two read as a swap once both are in.
+   */
+  let swapRead: Record<Band, { lastUp: number | null; lastDown: number | null; down: [number, number] | null; up: [number, number] | null }> =
+    freshSwaps();
   /** The outgoing band since it was last up (its first sample), and whether it has reached the bottom. */
   let washSamples: { t: number; v: number }[] = [];
   /** Last time the crossfader sat at the outgoing deck's end, while it's on its way over. */
@@ -216,8 +223,18 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(), scratched,
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s), first: firstTime(), scratched, swaps: swaps(),
     };
+  }
+
+  /** The bands whose two turns have both happened in this try, read as a swap. */
+  function swaps(): Partial<Record<Band, SwapTurns>> {
+    const read: Partial<Record<Band, SwapTurns>> = {};
+    for (const band of BANDS) {
+      const { down, up } = swapRead[band];
+      if (down && up) read[band] = swapTurns(down[0], down[1], up[0], up[1]);
+    }
+    return read;
   }
 
   /** The novice basics show once: on a lesson's first try, never once it has been landed, failed out or skipped. */
@@ -277,8 +294,7 @@ export function createTutor({
     best = 0;
     lineStart = null;
     outGoneAt = null;
-    bandDown = null;
-    bandUp = null;
+    swapRead = freshSwaps();
     washSamples = [];
     xfFrom = null;
     xfSwapBeats = null;
@@ -347,9 +363,10 @@ export function createTutor({
 
   function measure(s: Snapshot): Measure {
     const beat = beatNow(s);
+    const band = lesson()?.band;
     return {
       rideBeats: lineStart !== null && outGoneAt !== null ? (outGoneAt - lineStart) / beat : null,
-      bandGapBeats: bandDown !== null && bandUp !== null ? Math.abs(bandDown - bandUp) / beat : null,
+      swap: band !== undefined ? (swaps()[band] ?? null) : null,
       cutSeconds: cut?.seconds ?? null,
       cutBeats: cut?.beats ?? null,
       beatSeconds: beat,
@@ -503,10 +520,18 @@ export function createTutor({
         xfFrom = null;
       }
     }
+    // Every band's swap, like the engine reads it: the latest turn of each knob, from its last moment at rest.
+    for (const b of BANDS) {
+      const r = swapRead[b];
+      const ov = c.o.eq[b];
+      const iv = c.i.eq[b];
+      if (prev && prev.decks[out].eq[b] > -0.7 && ov <= -0.7) r.down = [r.lastUp ?? s.t, s.t];
+      if (prev && prev.decks[c.in].eq[b] < -0.1 && iv >= -0.1) r.up = [r.lastDown ?? s.t, s.t];
+      if (ov >= -0.1) r.lastUp = s.t;
+      if (iv <= -0.7) r.lastDown = s.t;
+    }
     const band = lesson()?.band;
     if (band) {
-      if (bandDown === null && prev && prev.decks[out].eq[band] > -0.7 && c.o.eq[band] <= -0.7) bandDown = s.t;
-      if (bandUp === null && prev && prev.decks[c.in].eq[band] < -0.1 && c.i.eq[band] >= -0.1) bandUp = s.t;
       // The outgoing band's last stretch, for the wash out's read: measured over the whole turn, like the engine.
       washSamples.push({ t: s.t, v: c.o.eq[band] });
       while (washSamples.length && s.t - washSamples[0].t > WASH_KEEP_SECONDS) washSamples.shift();

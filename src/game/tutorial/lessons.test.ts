@@ -356,3 +356,59 @@ describe('the novice basics', () => {
     expect(visited.filter((id) => BASICS.includes(id))).toEqual([]);
   });
 });
+
+describe('a swap made one knob after the other', () => {
+  /** The way a mouse swaps a band: out's knob down, a moment to reach the other, in's knob up. */
+  const byMouse = (band: 'low' | 'mid' | 'high', reach: number) => (k: Kit) => {
+    if (band !== 'low') k.run(4 * BEAT);
+    k.waitBeat();
+    k.run(0.25, (p) => (k.o.eq[band] = -p));
+    k.o.eq[band] = -1;
+    k.run(reach);
+    const from = k.st.B.eq[band];
+    k.run(0.25, (p) => (k.st.B.eq[band] = from + (0 - from) * p));
+    k.st.B.eq[band] = 0;
+  };
+
+  it('counts in the Trippul Swop! lesson, every band', () => {
+    const v = playThrough('combo:trippul', {
+      'do-swop:low': byMouse('low', 0.4),
+      'do-swop:high': byMouse('high', 0.4),
+      'do-swop:mid': byMouse('mid', 0.4),
+    });
+    expect(v.tone, v.text).toBe('done');
+    expect(landedKeys).toEqual(expect.arrayContaining(['swop:low', 'swop:high', 'swop:mid', 'combo:trippul']));
+  });
+
+  it('counts in the Tea! lesson the moment the new Low is up', () => {
+    let got = false;
+    const v = playThrough('combo:tea', {
+      'do-swop:low': (k) => {
+        byMouse('low', 0.4)(k);
+        k.tick();
+        got = landedKeys.includes('swop:low');
+      },
+    });
+    expect(got).toBe(true);
+    expect(v.tone, v.text).toBe('done');
+  });
+
+  it('says why a swap with too long a reach didn\'t count, then takes the next one', () => {
+    let hint: string | null = null;
+    const v = playThrough('combo:trippul', {
+      'do-swop:high': (k) => {
+        byMouse('high', 1.5)(k);
+        k.tick();
+        hint = k.hint();
+        k.o.eq.high = 0;
+        k.st.B.eq.high = -1;
+        k.run(4 * BEAT);
+        k.waitBeat();
+        k.o.eq.high = -1;
+        k.st.B.eq.high = 0;
+      },
+    });
+    expect(hint).toMatch(/^That didn't count\. 3\.\d beats between the two knobs: turn the second within 2 beats of the first\. Put the Highs back/);
+    expect(v.tone, v.text).toBe('done');
+  });
+});
