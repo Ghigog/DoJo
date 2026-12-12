@@ -75,15 +75,27 @@ describe('trick engine', () => {
     if (land?.type === 'land') expect(land.total).toBeGreaterThan(0);
   });
 
-  it('bails with Minging! when the beats sit a quarter beat apart', () => {
+  it('bails with Minging! when the kicks sit over a quarter beat apart for a bar', () => {
     const r = rig();
     r.run(2);
-    // B comes in a quarter beat (0.125 s at 120 BPM) off A's grid, basses swapped so Rank! stays out of it.
-    r.state.B = deck({ playing: true, position: 0.125, eq: { low: -1, mid: 0, high: 0 } });
+    // B comes in 0.3 beat (0.15 s at 120 BPM) off A's grid, basses swapped so Rank! stays out of it.
+    r.state.B = deck({ playing: true, position: 0.15, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
     r.run(9);
     const bail = r.events.find((e) => e.type === 'bail');
-    expect(bail).toMatchObject({ id: 'minging', detail: "Deck B's kicks landed 125 ms ahead of deck A's. Nudge it back in line." });
+    expect(bail).toMatchObject({ id: 'minging', detail: "Deck B's kicks landed 150 ms ahead of deck A's. Nudge it back in line." });
+  });
+
+  it('only warns while the kicks flam under a quarter beat apart, saying which nudge key closes it', () => {
+    const r = rig();
+    r.run(2);
+    // 0.2 beat (100 ms at 120 BPM): a flam, not a trainwreck.
+    r.state.B = deck({ playing: true, position: 0.1, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(12);
+    expect(r.events.some((e) => e.type === 'bail')).toBe(false);
+    const last = r.events.filter((e) => e.type === 'progress').at(-1);
+    expect(last?.type === 'progress' && last.items.find((p) => p.id === 'marsta')?.hint).toBe('Deck B 100 ms ahead: hold ,');
   });
 
   it('says when a small speed gap (a by-ear match) is what pulled the kicks apart, or when the speeds are apart', () => {
@@ -544,15 +556,33 @@ describe('trick engine', () => {
       expect(hints(r).at(-1)).toBe('Deck B 100 ms behind: hold .');
     });
 
-    it('stays quiet when the speeds are far apart, after a Sync, and once the match holds', () => {
-      expect(hints(cue({ tempo: 5 }))).toEqual([]);
-      const synced = cue({ tempo: 0.4 });
-      synced.engine.note({ t: synced.now(), deck: 'B', type: 'sync' });
-      synced.run(4);
-      expect(hints(synced)).toEqual([]);
+    it('stays quiet when the speeds are far apart and once the match holds', () => {
+      const far = cue({ tempo: 5 });
+      far.run(4);
+      expect(hints(far)).toEqual([]);
       const held = cue({});
       held.run(8);
       expect(hints(held)).toEqual([]);
+    });
+
+    it('still guides the kicks after a Sync', () => {
+      const r = cue({});
+      r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
+      r.state.B.position += 0.1;
+      r.run(8);
+      expect(hints(r).at(-1)).toBe('Deck B 100 ms ahead: hold ,');
+    });
+
+    it('guides with both decks heard and no line open (after a bail)', () => {
+      const r = rig();
+      r.run(2);
+      // B comes in 0.3 beat off: Minging! after a bar, then both stay up.
+      r.state.B = deck({ playing: true, position: 0.15, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(9);
+      expect(r.events.some((e) => e.type === 'bail')).toBe(true);
+      r.run(1);
+      expect(hints(r).at(-1)).toBe('Deck B 150 ms ahead: hold ,');
     });
   });
 
