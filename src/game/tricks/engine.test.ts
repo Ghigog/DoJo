@@ -749,6 +749,7 @@ describe('trick engine', () => {
 
     it('says the kicks drifted on a kept Marsta! hold, and holds back the Kat! snap until they line up', () => {
       const r = rig();
+      r.engine.setCall({ id: 'kat' });
       r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
       r.run(1);
       // B matched and on A's beat in the headphones (crossfader on A), held a bar: the hold is kept.
@@ -777,8 +778,9 @@ describe('trick engine', () => {
       expect(hintsOf(r, 'raida')).toContain('Keep fading for ★★★.');
     });
 
-    it('says Press Play on a beat with a cued deck stopped and its fader open', () => {
+    it('says Press Play on a beat with a cued deck stopped and its fader open, when the coach called Drop!', () => {
       const r = rig();
+      r.engine.setCall({ id: 'drop' });
       r.run(2);
       r.state.B = deck({ playing: false, position: 0, cue: 0 });
       r.state.crossfader = 0;
@@ -786,16 +788,24 @@ describe('trick engine', () => {
       expect(hintsOf(r, 'drop')).toContain('Press Play on a beat.');
     });
 
-    it('says to snap with the new deck matched behind the crossfader', () => {
+    it('says to snap with the new deck matched behind the crossfader, only when the coach called Kat!', () => {
       const r = rig();
+      r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
       r.run(2);
       r.state.B = deck({ playing: true, position: r.state.A.position });
+      r.run(10);
+      expect(hintsOf(r, 'kat')).toEqual([]);
+      expect(hintsOf(r, 'drop')).toEqual([]);
+      // The full hold is the cued deck's (B), so it says to bring B in, not "deck B down, then A back in".
+      expect(hintsOf(r, 'marsta').at(-1)).toBe('Bring deck B in to score.');
+      r.engine.setCall({ id: 'kat' });
       r.run(0.5);
-      expect(hintsOf(r, 'kat')[0]).toMatch(/^Snap to B on a beat \((Alt|Option)\+D\)\.$/);
+      expect(hintsOf(r, 'kat').at(-1)).toMatch(/^Snap to B on a beat \((Alt|Option)\+D\)\.$/);
     });
 
-    it('says which band to swap with it down on the new deck', () => {
+    it('says which band to swap with it down on the new deck, when the coach called that Swop!', () => {
       const r = rig();
+      r.engine.setCall({ id: 'swop', band: 'low' });
       r.run(2);
       r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
       r.state.crossfader = 0;

@@ -369,19 +369,20 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
 
   /**
-   * Helpers for the deck being lined up while the other plays out (no line open): Drop! once it sits on its cue,
-   * stopped, with its fader open; Kat! once it plays at the other's speed with the crossfader on the other side.
+   * Helpers for the deck being lined up while the other plays out (no line open), only for the trick the coach has
+   * called (nothing the DJ hasn't started or been asked for): Drop! once it sits on its cue, stopped, with its fader
+   * open; Kat! once it plays at the other's speed with the crossfader on the other side.
    */
   function cueTips(s: Snapshot, id: DeckId): Progress[] {
     const d = s.decks[id];
     const o = s.decks[other(id)];
     if (!o.playing) return [];
-    if (!d.playing && (d.bpm !== null || decks[id].lastLoad > -Infinity) && Math.abs(d.position - d.cue) < 0.08 && faderGain(s, id) > 0.06) {
+    if (call?.id === 'drop' && !d.playing && (d.bpm !== null || decks[id].lastLoad > -Infinity) && Math.abs(d.position - d.cue) < 0.08 && faderGain(s, id) > 0.06) {
       return [tip('drop', 'Press Play on a beat.')];
     }
     const toward = id === 'B' ? 1 : -1;
     // Only with the kicks in line: snapped in off the beat it would bail (Minging!).
-    if (d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5 && !drifted(s, id)) {
+    if (call?.id === 'kat' && d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5 && !drifted(s, id)) {
       return [tip('kat', `Snap to ${id} on a beat (${altKey(id === 'B' ? 'D' : 'A')}).`)];
     }
     return [];
@@ -646,7 +647,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
    */
   function freeProgress(s: Snapshot) {
     const items: Progress[] = [];
-    for (const id of ['A', 'B'] as const) {
+    // The deck being cued first: its hold is the one that scores when it comes in (the playing-out deck's own
+    // "hold" is the same match seen from the other side).
+    const cued = cueing(s);
+    for (const id of cued ? [cued] : (['A', 'B'] as const)) {
       const since = decks[id].byEarSince;
       if (since === null || items.length) continue;
       const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
@@ -767,7 +771,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       if (hint) items.push(tip('blenda', hint));
     }
     // Swop!: a band down on the new deck and up on the old one, both heard.
-    const swop = both ? BANDS.find((b) => !L.awarded.has(`swop:${b}`) && s.decks[L.in].eq[b] <= DOWN && s.decks[L.out].eq[b] >= UP) : undefined;
+    // Only when the coach called it: a band down on the new deck is also just a blend's setup.
+    const called = call?.id === 'swop' ? call : null;
+    const swop = both && called ? BANDS.find((b) => (!called.band || called.band === b) && !L.awarded.has(`swop:${b}`) && s.decks[L.in].eq[b] <= DOWN && s.decks[L.out].eq[b] >= UP) : undefined;
     if (swop) items.push(tip('swop', `On a beat, swap the ${BAND_LABEL[swop]}.`, swop));
     // Backwud!: the old deck was just spun back: it has to go quiet within 2 beats.
     if (!L.awarded.has('backwud') && audible(s, L.out) && s.t - decks[L.out].lastRewind <= 2 * beat) {
