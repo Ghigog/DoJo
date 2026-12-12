@@ -330,19 +330,19 @@ describe('trick engine', () => {
     expect(r.names()).toContain('wosha:high');
   });
 
-  it('counts Chop! only on the outgoing deck', () => {
+  it('counts Chop! on either deck, the incoming one too', () => {
     const r = rig();
     r.run(2);
     r.state.B = deck({ playing: true, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
     r.run(0.6);
-    // Chop the incoming deck's highs on four beats in a row: not Chop!.
+    // Chop the incoming deck's highs on four beats in a row: a Chop! too (Nico: any deck).
     for (let i = 0; i < 4; i++) {
       r.run(0.4, () => (r.state.B.eq.high = 0));
       r.run(0.1, () => (r.state.B.eq.high = -1));
     }
     r.run(0.2);
-    expect(r.names().filter((n) => n.startsWith('chop'))).toEqual([]);
+    expect(r.names().filter((n) => n.startsWith('chop'))).toEqual(['chop:high']);
   });
 
   /** Brings B in with its mids low but heard, then swaps highs, lows and mids `gap` seconds apart. */

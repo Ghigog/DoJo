@@ -10,7 +10,7 @@ describe('coach call bubble', () => {
     call.render({ call: { id: 'swop', band: 'low', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: null });
     expect(call.el.hidden).toBe(false);
     expect(call.el.textContent).toContain('Swap the bass');
-    expect(call.el.textContent).toContain('swap the Low from deck A to deck B');
+    expect(call.el.textContent).toContain('swap the Low from one deck to the other');
     expect(call.el.textContent).toContain('Swop!');
     expect(call.el.textContent).toContain('12 bars left');
     expect(call.el.textContent).toContain('×1.5');
@@ -24,14 +24,14 @@ describe('coach call bubble', () => {
     expect(call.el.hidden).toBe(true);
   });
 
-  it('words every call with a goal and a step that names the decks, without slang', () => {
+  it('words every call with a goal and a step that names no deck, without slang', () => {
     for (const id of Object.keys(TRICKS) as TrickId[]) {
       const w = callWords({ id, band: TRICKS[id].banded ? 'mid' : undefined, out: 'B', in: 'A' });
       expect(w.head.length).toBeLessThanOrEqual(36);
-      expect(`${w.head} ${w.how}`).toMatch(/deck [AB]|both decks/i);
+      expect(`${w.head} ${w.how}`).not.toMatch(/deck [AB]\b/);
       expect(w.how).not.toMatch(/phrase/i);
     }
-    expect(callWords({ id: 'wosha', band: 'high', out: 'A', in: 'B' }).head).toBe("Fade out deck A's highs");
+    expect(callWords({ id: 'wosha', band: 'high', out: 'A', in: 'B' }).head).toBe('Fade out the highs');
     expect(barsText(1)).toBe('1 bar left');
     expect(sectionText(11)).toBe('New section in 3 bars');
     expect(sectionText(3)).toBe('Go in 3');

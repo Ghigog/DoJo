@@ -79,7 +79,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   chop: {
     name: 'Chop!', term: 'Chop', points: 400, group: 'eq', banded: true, timed: true,
-    how: 'Kill one EQ of the old track on the beat, 4 times in 2 bars.',
+    how: 'Kill one EQ of either track on the beat, 4 times in 2 bars.',
     stars: ['4 cuts in 2 bars', 'All 4 within 1/16 beat', '8 cuts in 4 bars, all within 1/16 beat'],
     next: ['Chop tighter on the beat for ★★.', '8 tight chops in 4 bars for ★★★.'],
   },

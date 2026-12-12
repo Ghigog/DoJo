@@ -9,7 +9,7 @@ import './coach-call.css';
 interface CallWords {
   /** The goal, in a few words: the bubble's title. */
   head: string;
-  /** What to do, with which control on which deck. */
+  /** What to do, with which control (never which deck). */
   how: string;
 }
 
@@ -17,36 +17,35 @@ const KNOB: Record<Band, string> = { low: 'Low', mid: 'Mid', high: 'High' };
 const SOUND: Record<Band, string> = { low: 'bass', mid: 'mids', high: 'highs' };
 
 /**
- * What the coach says for each call: a headline (the goal) and one line on what to do, naming the decks and the
- * controls. No DJ slang: a phrase is "a new section" (every 8 bars), and the double drop counts it down.
+ * What the coach says for each call: a headline (the goal) and one line on what to do, naming the controls but
+ * never a deck (Nico): a call counts on whichever deck the DJ does it. No DJ slang: a phrase is "a new section"
+ * (every 8 bars), and the double drop counts it down.
  */
 export function callWords(c: CalledTrick): CallWords {
-  const o = `deck ${c.out ?? 'A'}`;
-  const i = `deck ${c.in ?? 'B'}`;
   const band = c.band ?? 'low';
   switch (c.id) {
     case 'raida':
-      return { head: `Fade over to ${i}`, how: `Slide the crossfader to ${i} over 2 bars.` };
+      return { head: 'Fade to the other deck', how: 'Slide the crossfader across over 2 bars.' };
     case 'blenda':
-      return { head: 'Play both decks at once', how: `Hold ${o} and ${i} together, one Low down.` };
+      return { head: 'Play both decks at once', how: 'Both decks together, one Low down.' };
     case 'swop':
-      return { head: `Swap the ${SOUND[band]}`, how: `Play and sync both decks, faders up. On a beat, swap the ${KNOB[band]} from ${o} to ${i}.` };
+      return { head: `Swap the ${SOUND[band]}`, how: `Both decks playing. On a beat, swap the ${KNOB[band]} from one deck to the other.` };
     case 'drop':
-      return { head: `Start ${i} on the beat`, how: `Play ${i} from its cue on a beat.` };
+      return { head: 'Start a deck on the beat', how: 'Play the other deck from its cue on a beat.' };
     case 'kat':
-      return { head: `Cut to ${i}`, how: `Snap the crossfader to ${i} on a beat.` };
+      return { head: 'Cut to the other deck', how: 'Snap the crossfader across on a beat.' };
     case 'wosha':
-      return { head: `Fade out ${o}'s ${SOUND[band]}`, how: `Slowly turn ${o}'s ${KNOB[band]} down over 2 bars.` };
+      return { head: `Fade out the ${SOUND[band]}`, how: `Slowly turn a deck's ${KNOB[band]} down over 2 bars.` };
     case 'marsta':
-      return { head: 'Beatmatch by ear', how: `Match ${i} to ${o} by ear. No Sync.` };
+      return { head: 'Beatmatch by ear', how: 'Match the decks by ear. No Sync.' };
     case 'backwud':
-      return { head: `Rewind ${o} out`, how: `Spin ${o} back, then its fader down.` };
+      return { head: 'Rewind a deck out', how: 'Spin the playing deck back, then its fader down.' };
     case 'chop':
-      return { head: `Chop ${o}'s ${SOUND[band]}`, how: `Kill ${o}'s ${KNOB[band]} on the beat, 4 times in 2 bars.` };
+      return { head: `Chop the ${SOUND[band]}`, how: `Kill a deck's ${KNOB[band]} on the beat, 4 times in 2 bars.` };
     case 'scratcha':
-      return { head: `Scratch ${i} in`, how: `Bring ${i}'s fader up. Hold its record, move it a little, let go when its playhead turns blue.` };
+      return { head: 'Scratch the other deck in', how: 'Bring its fader up. Hold its record, move it a little, let go when its playhead turns blue.' };
     case 'dabbul':
-      return { head: 'Drop both basses together', how: `Play ${i} on the count, both Lows up.` };
+      return { head: 'Drop both basses together', how: 'Play the other deck on the count, both Lows up.' };
   }
 }
 
