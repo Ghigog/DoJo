@@ -40,7 +40,13 @@ const xfGain = (x: number, d: Deck) => {
 /** Brings `deck` in: its fader to 80% (Alt+↑) and, if the crossfader leans away from it, the crossfader centred (C). */
 async function bringIn(dojo: Dojo, deck: Deck) {
   const s = await mixOf(dojo);
-  if (s.decks[deck].volume < 0.75) await snapFader(dojo, deck, 'up');
+  // A quick key glide (four taps of ↑: about 2 s), not a slam, which scores as a Kat! cut on its own, and not a
+  // mouse drag, which would let go of a record the mouse is holding.
+  if (s.decks[deck].volume < 0.75) {
+    await dojo.select(deck);
+    for (let i = 0; i < 4; i++) await dojo.press('ArrowUp');
+    await expect.poll(async () => (await mixOf(dojo)).decks[deck].volume, { timeout: 5_000 }).toBeGreaterThan(0.75);
+  }
   if (xfGain(s.crossfader, deck) < 0.6) await dojo.press('KeyC');
 }
 
@@ -231,7 +237,7 @@ async function playGroup(dojo: Dojo, group: string, first: number, lessons: numb
       await page.locator('.dojo-tutorial-card-ok').click();
       await page.waitForTimeout(300);
       done = '';
-      if (c.kind === 'result' && v.lesson === v.total - 1) break;
+      if (c.kind === 'result' && v.lesson >= first + lessons) break; // the result card shows the next index
       continue;
     }
     if (v.tone === 'fix' && v.text !== lastFix) {
