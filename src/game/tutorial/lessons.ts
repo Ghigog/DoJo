@@ -4,7 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, tempoGap, type DeckId, type DeckSnap,
   type Snapshot,
 } from '../tricks/signals';
-import { phaseWords, signedPhase, speedWords } from '../tricks/match-words';
+import { LOCK_MS, phaseMs, phaseWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -132,7 +132,6 @@ export function katMiss(m: Measure): string {
 
 const UP = -0.1;
 const DOWN = -0.7;
-const LOCKED = 1 / 16;
 
 export { signedPhase };
 
@@ -153,13 +152,14 @@ export function matchHint(c: Ctx): string | null {
 /** How far deck in's kicks sit from out's, live in ms, and which nudge key closes the gap. */
 export function phaseHint(c: Ctx): string | null {
   if (!c.i.playing || signedPhase(c.o, c.i) === null) return null;
-  return phaseWords(c.o, c.i, c.in, c.beat, LOCKED) ?? 'Locked.';
+  return phaseWords(c.o, c.i, c.in, c.beat) ?? 'Locked.';
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;
+// Locked = the kicks within LOCK_MS (10 ms), where the live ms readout stops: the step waits as long as the hint helps.
 const locked = (c: Ctx) => {
-  const g = phaseGap(c.o, c.i);
-  return c.i.playing && matched(c.o, c.i) && g !== null && g <= LOCKED;
+  const ms = phaseMs(c.o, c.i, c.beat);
+  return c.i.playing && matched(c.o, c.i) && ms !== null && ms <= LOCK_MS;
 };
 const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08;
 

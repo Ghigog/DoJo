@@ -30,10 +30,20 @@ export function speedWords(o: DeckSnap, i: DeckSnap, inId: DeckId): string | nul
   return `Deck ${inId} ${pct(gap)} too ${faster ? 'fast: tempo slider left' : 'slow: tempo slider right'}.`;
 }
 
-/** "Deck B 45 ms ahead: hold ,", or null within `locked` beats (or without both grids). */
-export function phaseWords(o: DeckSnap, i: DeckSnap, inId: DeckId, beat: number, locked: number): string | null {
+/** Kicks this close (ms) read as locked: the ms readout goes on until then, so the DJ can get as tight as ★★★ needs. */
+export const LOCK_MS = 10;
+
+/** How far apart two decks' kicks are, in ms (unsigned), or null without both grids. */
+export function phaseMs(o: DeckSnap, i: DeckSnap, beat: number): number | null {
   const p = signedPhase(o, i);
-  if (p === null || Math.abs(p) <= locked) return null;
+  return p === null ? null : Math.abs(p) * beat * 1000;
+}
+
+/** "Deck B 45 ms ahead: hold ,", or null within `LOCK_MS` (or without both grids). */
+export function phaseWords(o: DeckSnap, i: DeckSnap, inId: DeckId, beat: number): string | null {
+  const p = signedPhase(o, i);
+  if (p === null) return null;
   const ms = Math.round(Math.abs(p) * beat * 1000);
+  if (ms <= LOCK_MS) return null;
   return p > 0 ? `Deck ${inId} ${ms} ms ahead: hold ,` : `Deck ${inId} ${ms} ms behind: hold .`;
 }
