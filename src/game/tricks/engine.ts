@@ -140,11 +140,6 @@ interface DeckTrack {
   byEarSince: number | null;
   /** Tempo range while matched by ear (a nudge moves it), for Marsta! ★★★. */
   byEarTempo: { min: number; max: number } | null;
-  /**
-   * Marsta! stars already earned by a by-ear match held before any line opened (lined up in the headphones, or
-   * with both decks up after a bail), kept until a Sync, a reload or a hand tempo move off the match. 0: none.
-   */
-  byEarHeld: number;
 }
 
 const newTrack = (): DeckTrack => ({
@@ -169,7 +164,6 @@ const newTrack = (): DeckTrack => ({
   settleUntil: -Infinity,
   byEarSince: null,
   byEarTempo: null,
-  byEarHeld: 0,
 });
 
 interface Line {
@@ -219,6 +213,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let call: { id: TrickId; band?: Band } | null = null;
   /** Last progress sent while no line is open (Marsta!'s hold), so it's sent on a change only. */
   let freeProgressKey = '[]';
+  /** Marsta! stars already banked for the decks' current match (0: none); cleared once they come apart. */
+  let marstaBanked = 0;
 
   const beatOf = (s: Snapshot, id: DeckId) => beatSeconds(s.decks[id]) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
 
@@ -265,19 +261,22 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     onEvent({ type: 'trick', entries: [line.entries[i]], line: [...line.entries], pending: lineTotal(line.entries, heat), upgrade: true });
   }
 
+  const newLine = (s: Snapshot, out: DeckId, incoming: DeckId): Line => ({
+    out, in: incoming, start: s.t, entries: [], awarded: new Set(),
+    outSilentSince: null, inSilentSince: null, noneSince: null,
+    blendBeats: 0, bassBeats: 0, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
+    pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
+  });
+
   function open(s: Snapshot, out: DeckId, incoming: DeckId) {
-    line = {
-      out, in: incoming, start: s.t, entries: [], awarded: new Set(),
-      outSilentSince: null, inSilentSince: null, noneSince: null,
-      blendBeats: 0, bassBeats: 0, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
-      pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
-    };
+    line = newLine(s, out, incoming);
     onEvent({ type: 'open', out, in: incoming });
     freeProgressKey = '';
-    const held = matched(s.decks[incoming], s.decks[out]) ? decks[incoming].byEarHeld : 0;
-    if (byEar(s, incoming) || held) {
-      const now = byEar(s, incoming) ? marstaStars(s, incoming) : 1;
-      once(s, 'marsta', 'marsta', undefined, undefined, Math.max(now, held) as Stars);
+    // A match held when the deck comes in, not banked on its own yet (it lands at its bar, so rarely).
+    if (byEar(s, incoming) && !marstaBanked) {
+      const stars = marstaStars(s, incoming);
+      once(s, 'marsta', 'marsta', undefined, undefined, stars);
+      marstaBanked = stars;
     }
     const drop = decks[incoming].pendingDrop;
     if (drop && s.t - drop.t <= 0.5) once(s, 'drop', 'drop', undefined, drop.mods, drop.stars);
@@ -304,10 +303,42 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       tr.byEarTempo = ok
         ? { min: Math.min(tr.byEarTempo?.min ?? d.tempo, d.tempo), max: Math.max(tr.byEarTempo?.max ?? d.tempo, d.tempo) }
         : null;
-      const clean = since > -Infinity && decks.A.lastSync < since && decks.B.lastSync < since;
-      if (!clean) tr.byEarHeld = 0;
-      else if (!line && byEar(s, id)) tr.byEarHeld = Math.max(tr.byEarHeld, marstaStars(s, id));
     }
+    // A banked match counts again only once the decks come apart: speeds off the match (the slider, not a held
+    // nudge), the kicks over a quarter beat apart, a deck stopped or reloaded.
+    const a = s.decks.A;
+    const b = s.decks.B;
+    const settled = s.t >= decks.A.settleUntil && s.t >= decks.B.settleUntil;
+    const gap = settled ? phaseGap(a, b) : null;
+    if (!a.playing || !b.playing || !matched(unnudged(a), unnudged(b)) || (gap !== null && gap > MINGING_BEATS)) marstaBanked = 0;
+  }
+
+  /**
+   * Marsta! lands on its own once the match has held its bar, with no line open (in the headphones, or both decks
+   * up): it's about getting the match right, not the transition. Stars still to come (★★★: 4 bars, no nudge) land
+   * as an upgrade worth the difference.
+   */
+  function soloMarsta(s: Snapshot) {
+    if (line) return;
+    const cued = cueing(s);
+    const id = cued && byEar(s, cued) ? cued : (['A', 'B'] as const).find((x) => byEar(s, x));
+    if (!id) return;
+    const stars = marstaStars(s, id);
+    if (stars <= marstaBanked) return;
+    const before = marstaBanked;
+    const out = other(id);
+    line = newLine(s, out, id);
+    onEvent({ type: 'open', out, in: id });
+    const called = call !== null && call.id === 'marsta';
+    if (called) call = null;
+    const [entry] = addTrick([], 'marsta', undefined, modsFor(s, 'marsta', out), new Set(), called, stars);
+    if (before) entry.points -= restar(entry, before as Stars).points;
+    line.entries.push(entry);
+    line.awarded.add('marsta');
+    onEvent({ type: 'trick', entries: [entry], line: [entry], pending: lineTotal(line.entries, heat), ...(before ? { upgrade: true } : {}) });
+    marstaBanked = stars;
+    land(s);
+    freeProgressKey = '';
   }
   /** Marsta! stars now: ★★ speeds within 0.25% and kicks within 1/16; ★★★ within 0.1%, held 4 bars, no nudge. */
   function marstaStars(s: Snapshot, id: DeckId): Stars {
@@ -338,13 +369,6 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const hint = speedWords(o, d, id) ?? (settled ? phaseWords(o, d, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), ON_BEAT) : null);
     if (!hint) return null;
     return { key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint };
-  }
-  /**
-   * A Marsta! hold made with no line open scores when the deck comes into the mix: say so on the full bar. With
-   * both decks already heard (after a bail), one has to go quiet before a new mix starts.
-   */
-  function inWords(s: Snapshot, id: DeckId): string {
-    return audible(s, id) ? `Bring deck ${other(id)} down, then deck ${id} back in.` : `Bring deck ${id} in to score.`;
   }
   /** The deck to line up with no line open: the one the room doesn't hear while the other plays out. */
   function cueing(s: Snapshot): DeckId | null {
@@ -487,8 +511,15 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // Marsta!: lined up by hand during the line (once its clock settled after the drop-in).
     if (byEar(s, L.in)) {
       const stars = marstaStars(s, L.in);
-      if (!L.awarded.has('marsta')) once(s, 'marsta', 'marsta', undefined, undefined, stars);
-      else upgrade('marsta', stars);
+      if (!L.awarded.has('marsta')) {
+        if (!marstaBanked) {
+          once(s, 'marsta', 'marsta', undefined, undefined, stars);
+          marstaBanked = stars;
+        }
+      } else {
+        upgrade('marsta', stars);
+        marstaBanked = Math.max(marstaBanked, stars);
+      }
     }
 
     // Swop!: out's band goes down and in's comes up within a beat of each other, both heard as it starts, and the
@@ -652,27 +683,16 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const cued = cueing(s);
     for (const id of cued ? [cued] : (['A', 'B'] as const)) {
       const since = decks[id].byEarSince;
-      if (since === null || items.length) continue;
+      // Building toward its bar (it lands there and goes); once banked, nothing until the decks come apart.
+      if (since === null || items.length || marstaBanked) continue;
       const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
-      const full = value >= MARSTA_BEATS;
-      items.push({
-        key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }],
-        ...(full ? { hint: inWords(s, id) } : {}),
-      });
+      items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }] });
     }
     // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
     const id = cueing(s);
-    // A hold already made: it's kept, and scores once the deck comes in. If the kicks have drifted apart since,
-    // bringing it in now would bail (Minging!), so the line says how far off they are and which nudge key fixes it.
-    if (!items.length && id && decks[id].byEarHeld) {
-      items.push({
-        key: 'marsta', id: 'marsta', value: MARSTA_BEATS, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }],
-        hint: drifted(s, id) ?? inWords(s, id),
-      });
-    }
     // The matching guide: for the deck being cued, or with both heard (after a bail) the one loaded last.
     const guide = id ?? (audible(s, 'A') && audible(s, 'B') ? (decks.A.lastLoad > decks.B.lastLoad ? 'A' : 'B') : null);
-    if (!items.length && guide && !decks[guide].byEarHeld) {
+    if (!items.length && guide) {
       const near = marstaNear(s, guide);
       if (near) items.push(near);
     }
@@ -938,10 +958,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       // Either deck's slider leaving the decks unmatched starts a fresh by-ear match for both (a Sync before
       // that no longer counts against it), and drops a held one.
       if (!matched(s.decks.A, s.decks.B) && tempoGap(s.decks.A, s.decks.B) !== null) {
-        for (const x of [decks.A, decks.B]) {
-          x.lastOffMatch = s.t;
-          x.byEarHeld = 0;
-        }
+        for (const x of [decks.A, decks.B]) x.lastOffMatch = s.t;
       }
     }
     for (const tr of Object.values(decks)) {
@@ -963,6 +980,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
+    if (!line) soloMarsta(s);
     if (line) {
       detect(s);
       bails(s);
@@ -1002,7 +1020,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     switch (e.type) {
       case 'load':
         tr.lastLoad = e.t;
-        tr.byEarHeld = 0;
+        marstaBanked = 0;
         break;
       case 'sync':
         tr.lastSync = e.t;

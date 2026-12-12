@@ -439,7 +439,7 @@ describe('trick engine', () => {
     expect(r.names()).toContain('marsta');
   });
 
-  it('scores Marsta! for speed and beats lined up by hand with the fader down, as the new track comes in', () => {
+  it('lands Marsta! on its own once the match holds a bar in the headphones, then clears it until the decks come apart', () => {
     const r = rig();
     r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
     r.run(1);
@@ -447,13 +447,24 @@ describe('trick engine', () => {
     r.state.B = deck({ playing: true, position: r.state.A.position + 8, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
     r.run(10);
-    expect(r.names()).not.toContain('marsta'); // no line yet: nothing heard from B
-    // The full bar says what's left to do.
-    const last = r.events.filter((e) => e.type === 'progress').at(-1);
-    expect(last?.type === 'progress' && last.items[0]?.hint).toBe('Bring deck B in to score.');
+    // Banked at once: no transition needed.
+    expect(r.names()).toEqual(['marsta']);
+    expect(r.events.filter((e) => e.type === 'land')).toHaveLength(1);
+    const marstaBars = () => r.events.filter((e) => e.type === 'progress').at(-1);
+    const bar = marstaBars();
+    expect(bar?.type === 'progress' && bar.items.some((p) => p.id === 'marsta')).toBe(false);
+    // Bringing B in on the same match doesn't score it again.
     r.state.B.volume = 1;
-    r.run(0.5);
-    expect(r.names()).toContain('marsta');
+    r.run(1);
+    expect(r.names()).toEqual(['marsta']);
+    // The kicks come apart (a third of a beat), then line up again: a new match, scored again.
+    r.state.B.volume = 0;
+    r.run(3);
+    r.state.B.position += 0.17;
+    r.run(1);
+    r.state.B.position -= 0.17;
+    r.run(4);
+    expect(r.names()).toEqual(['marsta', 'marsta']);
   });
 
   it('gives no Marsta! when the speeds match but the beats sit a quarter beat apart', () => {
@@ -747,7 +758,7 @@ describe('trick engine', () => {
     const hintsOf = (r: ReturnType<typeof rig>, id: string) =>
       r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === id).map((p) => p.hint) : []));
 
-    it('says the kicks drifted on a kept Marsta! hold, and holds back the Kat! snap until they line up', () => {
+    it('holds back the called Kat! snap while the kicks are apart', () => {
       const r = rig();
       r.engine.setCall({ id: 'kat' });
       r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
@@ -759,12 +770,10 @@ describe('trick engine', () => {
         const e = r.events.filter((x) => x.type === 'progress').at(-1);
         return e?.type === 'progress' ? e.items : [];
       };
-      expect(last().find((p) => p.id === 'marsta')?.hint).toBe('Bring deck B in to score.');
       expect(last().some((p) => p.id === 'kat')).toBe(true);
       // The kicks drift 100 ms apart (B ahead): bringing B in now would bail.
       r.state.B.position += 0.1;
       r.run(0.2);
-      expect(last().find((p) => p.id === 'marsta')?.hint).toBe('Deck B 100 ms ahead: hold ,');
       expect(last().some((p) => p.id === 'kat')).toBe(false);
     });
 
@@ -796,8 +805,6 @@ describe('trick engine', () => {
       r.run(10);
       expect(hintsOf(r, 'kat')).toEqual([]);
       expect(hintsOf(r, 'drop')).toEqual([]);
-      // The full hold is the cued deck's (B), so it says to bring B in, not "deck B down, then A back in".
-      expect(hintsOf(r, 'marsta').at(-1)).toBe('Bring deck B in to score.');
       r.engine.setCall({ id: 'kat' });
       r.run(0.5);
       expect(hintsOf(r, 'kat').at(-1)).toMatch(/^Snap to B on a beat \((Alt|Option)\+D\)\.$/);
