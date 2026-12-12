@@ -1,14 +1,13 @@
 /* The coach's call: the lesson bubble's look and place (it inherits .dojo-tutorial), smaller and yellow-edged
    so it reads as an aside, not a lesson. */
 .dojo-coach-call {
-  width: min(320px, calc(50vw - 420px));
   box-shadow: 5px 5px 0 var(--color-tool-volume);
 }
 .dojo-coach-call[data-status='landed'] { box-shadow: 5px 5px 0 var(--color-good); }
 .dojo-coach-call .dojo-tutorial-text { font-size: var(--text-2); }
 /* The goal may take two lines rather than be cut off. */
 .dojo-coach-call .dojo-tutorial-title { white-space: normal; text-overflow: clip; }
-.dojo-coach-call-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dojo-coach-call-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .dojo-coach-call-bars,
 .dojo-coach-call-section,
 .dojo-coach-call-boost {
@@ -44,9 +43,9 @@
 .dojo-coach-call-step[data-done='true'] { background: var(--color-group-special); }
 .dojo-coach-call-step[data-done='true']::before { content: '✓ '; font-weight: 900; }
 
-@media (max-width: 1279px) {
-  .dojo-coach-call { width: min(320px, 36vw); }
-}
+/* The wide strip (see tutorial.css): the combo's parts, the bars left and the boost, under the line. */
+[data-room='wide'] .dojo-coach-call-foot { grid-column: 3; }
+
 @media (max-width: 759px) {
   .dojo-coach-call { width: min(360px, 94vw); }
 }

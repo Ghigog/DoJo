@@ -45,6 +45,11 @@ import { createCoachMarks } from '../ui/tutorial/coach-marks';
 import { PICK_STEPS, targetsFor } from '../game/tutorial/targets';
 import { trackFocusSource } from '../ui/focus-source';
 
+/** Room beside the coach (px) from which its bubble is laid out in columns, one short strip. */
+const COACH_ROOM_WIDE = 520;
+/** Gap between the coach and its bubble, and the widest the bubble gets when it hangs over deck B. */
+const COACH_GAP = 16;
+const COACH_NARROW_MAX = 380;
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 const SOUND_OFF_ICON =
@@ -709,6 +714,25 @@ export function createApp(root: HTMLElement): void {
   tools.className = 'app-tools';
   tools.append(tutorial.button, keyLegend, allKeys, keyList, sounds.el);
   header.append(brand, coachSlot, tools);
+  // The coach's bubble grows sideways rather than down over the mixer. Where the header has room beside the coach
+  // it is one short strip from the coach to the header's right edge; where it hasn't, it hangs under the header
+  // over deck B only, never wider than that deck. The coach isn't always on the centre line, so it's measured.
+  const placeCoachBubble = () => {
+    const slot = coachSlot.getBoundingClientRect();
+    const head = header.getBoundingClientRect();
+    const right = deckB.el.getBoundingClientRect();
+    const room = Math.round(head.right - slot.right - COACH_GAP);
+    const wide = room >= COACH_ROOM_WIDE;
+    const left = wide ? slot.width + COACH_GAP : right.left - slot.left;
+    const width = wide ? room : Math.min(COACH_NARROW_MAX, head.right - right.left);
+    coachSlot.dataset.room = wide ? 'wide' : 'narrow';
+    coachSlot.style.setProperty('--bubble-left', `${Math.round(left)}px`);
+    coachSlot.style.setProperty('--bubble-width', `${Math.max(0, Math.round(width))}px`);
+    coachSlot.style.setProperty('--bubble-top', wide ? '0px' : `${Math.round(head.bottom - slot.top + COACH_GAP / 2)}px`);
+  };
+  // Measured again whenever a bubble shows (it goes from no size to some), and when the window or header resizes.
+  const roomObserver = new ResizeObserver(placeCoachBubble);
+  for (const box of [header, deckB.el, tutorial.bubble, coachCall.el]) roomObserver.observe(box);
 
   const stage = document.createElement('div');
   stage.className = 'app-stage';

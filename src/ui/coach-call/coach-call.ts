@@ -94,8 +94,9 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
   const bars = el('span', 'dojo-coach-call-bars');
   const section = el('span', 'dojo-coach-call-section');
   const boost = el('span', 'dojo-coach-call-boost');
-  foot.append(section, bars, boost);
-  box.append(head, text, checklist, foot);
+  // The parts and the chips share one wrapping row, so the bubble stays short.
+  foot.append(checklist, section, bars, boost);
+  box.append(head, text, foot);
 
   let iconKey = '';
 

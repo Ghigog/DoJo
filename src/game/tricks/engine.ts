@@ -1,5 +1,5 @@
 import { harmonicMatch } from '../../audio/key/key';
-import { BAILS, BANDS, type Band, type BailId, type ComboId, type ModId, type Stars, type TrickId } from './catalog';
+import { BAILS, BAND_LABEL, BANDS, type Band, type BailId, type ComboId, type ModId, type Stars, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, restar, tierFor, type LineEntry, type Tier } from './scoring';
 import {
   audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
@@ -7,6 +7,7 @@ import {
 } from './signals';
 import { phaseWords, speedWords, unnudged } from './match-words';
 import { WASH_REST_SECONDS, washSpan, washStart } from './signals';
+import { altKey } from '../../ui/key-hints/modifier';
 
 export type TrickEvent =
   | { type: 'open' }
@@ -30,15 +31,21 @@ export interface Progress {
   key: string;
   id: TrickId;
   band?: Band;
-  /** How far, in `unit`s: beats (shown as bars) or chop cuts. */
+  /** How far, in `unit`s: beats (shown as bars) or chop cuts; `tip`: no bar, just the trick's name and its hint. */
   value: number;
   max: number;
-  unit: 'beats' | 'cuts';
+  unit: 'beats' | 'cuts' | 'tip';
   /** Where each star is earned along the bar. */
   marks: { at: number; stars: Stars }[];
-  /** Marsta! close but not there yet: which way to go ("Deck B 0.4% too slow: tempo slider right."). */
+  /**
+   * The coach's live helper line, what to do next ("Keep fading.", "Drop one Low.", "Deck B 0.4% too slow: tempo
+   * slider right.", "60 ms late.").
+   */
   hint?: string;
 }
+
+/** One band, for the Chop! helper ("Low down on the beat."). */
+const BAND_ONE: Record<Band, string> = { low: 'Low', mid: 'Mid', high: 'High' };
 
 /** Speeds within 2%: close enough for the Marsta! hint. */
 export const MARSTA_NEAR = 0.02;
@@ -106,7 +113,8 @@ interface DeckTrack {
   lastUpAt: BandTimes;
   armedDown: Record<Band, boolean>;
   armedUp: Record<Band, boolean>;
-  kills: Record<Band, { t: number; onBeat: boolean; off: number }[]>;
+  /** `ms`: how far off the nearest beat, signed (positive: late). */
+  kills: Record<Band, { t: number; onBeat: boolean; off: number; ms: number }[]>;
   scratches: { t: number; delta: number }[];
   lastRewind: number;
   lastScratch: number;
@@ -333,6 +341,28 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return a === b ? null : a ? 'B' : 'A';
   }
 
+  /** A helper with no bar: the trick's name and what to do now. */
+  const tip = (id: TrickId, hint: string, band?: Band): Progress =>
+    ({ key: band ? `${id}:${band}:tip` : `${id}:tip`, id, ...(band ? { band } : {}), value: 0, max: 1, unit: 'tip', marks: [], hint });
+
+  /**
+   * Helpers for the deck being lined up while the other plays out (no line open): Drop! once it sits on its cue,
+   * stopped, with its fader open; Kat! once it plays at the other's speed with the crossfader on the other side.
+   */
+  function cueTips(s: Snapshot, id: DeckId): Progress[] {
+    const d = s.decks[id];
+    const o = s.decks[other(id)];
+    if (!o.playing) return [];
+    if (!d.playing && (d.bpm !== null || decks[id].lastLoad > -Infinity) && Math.abs(d.position - d.cue) < 0.08 && faderGain(s, id) > 0.06) {
+      return [tip('drop', 'Press Play on a beat.')];
+    }
+    const toward = id === 'B' ? 1 : -1;
+    if (d.playing && matched(d, o) && s.crossfader * toward <= -0.6 && d.volume >= 0.5) {
+      return [tip('kat', `Snap to ${id} on a beat (${altKey(id === 'B' ? 'D' : 'A')}).`)];
+    }
+    return [];
+  }
+
   function byEar(s: Snapshot, id: DeckId): boolean {
     const since = decks[id].byEarSince;
     return since !== null && s.t - since >= MARSTA_BEATS * beatOf(s, id);
@@ -403,8 +433,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
           const sampled = beatAt(d) ?? beatAt(s.decks[other(id)]);
           const beats = sampled === null ? null : sampled - (d.playing ? back / secs : 0);
           const off = beats === null ? 1 : offBeat(beats);
+          const ms = beats === null ? 0 : Math.round((beats - Math.round(beats)) * secs * 1000);
           // On a heard beat: Kat!'s window, ±80 ms (1/8 beat on slow tracks); 1/8 beat alone is ±45 ms at 168 BPM.
-          tr.kills[band].push({ t: s.t, onBeat: off <= katWindowBeats(secs), off });
+          tr.kills[band].push({ t: s.t, onBeat: off <= katWindowBeats(secs), off, ms });
         }
         tr.kills[band] = tr.kills[band].filter((k) => s.t - k.t < 16);
       }
@@ -605,6 +636,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const near = marstaNear(s, id);
       if (near) items.push(near);
     }
+    if (id) items.push(...cueTips(s, id));
     const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.hint]));
     if (key === freeProgressKey) return;
     freeProgressKey = key;
@@ -628,36 +660,56 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const outMax = Math.max(...span.map((h) => faderGain(h, L.out)));
       const inMin = Math.min(...span.map((h) => faderGain(h, L.in)));
       if (outMax - faderGain(s, L.out) >= 0.05 || faderGain(s, L.in) - inMin >= 0.05) {
+        const value = (s.t - L.start) / beat;
+        const hint = value < RAIDA_BEATS ? 'Keep fading.' : L.fadeDrift ? 'Keep fading. Match speeds for ★★.' : 'Keep fading for ★★★.';
         items.push({
-          key: 'raida', id: 'raida', value: (s.t - L.start) / beat, max: RAIDA_FULL_BEATS, unit: 'beats',
-          marks: [{ at: RAIDA_BEATS, stars: L.fadeDrift ? 1 : 2 }, { at: RAIDA_FULL_BEATS, stars: 3 }],
+          key: 'raida', id: 'raida', value, max: RAIDA_FULL_BEATS, unit: 'beats',
+          marks: [{ at: RAIDA_BEATS, stars: L.fadeDrift ? 1 : 2 }, { at: RAIDA_FULL_BEATS, stars: 3 }], hint,
         });
       }
     }
     // Blenda!: a bar together, then a bass down for 1 and 3 bars, on one bar.
+    const both = audible(s, L.out) && audible(s, L.in);
+    const settled = s.t >= decks[L.out].settleUntil && s.t >= decks[L.in].settleUntil;
+    const kicks = () => settled ? phaseWords(s.decks[L.out], s.decks[L.in], L.in, beat, TIGHT) : null;
     if (L.blendBeats > 0 && starsOf('blenda') < 3) {
+      const hint = L.blendBeats < 4 ? (kicks() ?? 'Hold it together.') : L.bassBeats > 0 ? 'Keep one Low down.' : 'Drop one Low.';
       items.push({
         key: 'blenda', id: 'blenda', value: Math.min(4, L.blendBeats) + L.bassBeats, max: 4 + BLEND_BASS_BEATS, unit: 'beats',
-        marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 4 + BLEND_BASS_BEATS, stars: 3 }],
+        marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 4 + BLEND_BASS_BEATS, stars: 3 }], hint,
       });
     }
     for (const band of BANDS) {
       // Wosha!: out's band on its way down, steadily, from where it was last up.
       const v = s.decks[L.out].eq[band];
       const from = washStart(history.map((h) => ({ t: h.t, v: h.decks[L.out].eq[band] })));
-      if (v < UP - 0.05 && v > KILLED && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`) &&
-        steady(L.out, band, from, s.t, beat)) {
-        items.push({
-          key: `wosha:${band}`, id: 'wosha', band, value: (s.t - from) / beat, max: 32, unit: 'beats',
-          marks: [{ at: WASH_BEATS, stars: 1 }, { at: 16, stars: 2 }, { at: 32, stars: 3 }],
-        });
+      if (v < UP - 0.05 && v > KILLED && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`)) {
+        const value = (s.t - from) / beat;
+        const smooth = steady(L.out, band, from, s.t, beat);
+        // Too fast: said only mid-turn while it still moves (a quick Swop! down, left there, isn't a wash).
+        const ago = at(s.t - beat);
+        const moving = ago !== null && ago.decks[L.out].eq[band] - v > 0.02;
+        const hint = !smooth
+          ? 'Too fast: turn it back up.'
+          : value < WASH_BEATS ? 'Slowly, all the way down.' : 'Bottom now for ★, or slower for more.';
+        if (smooth || (moving && v > DOWN)) {
+          items.push({
+            key: `wosha:${band}`, id: 'wosha', band, value, max: 32, unit: 'beats',
+            marks: [{ at: WASH_BEATS, stars: 1 }, { at: 16, stars: 2 }, { at: 32, stars: 3 }], hint,
+          });
+        }
       }
-      // Chop!: cuts on the beat so far.
-      const kills = decks[L.out].kills[band].filter((k) => k.onBeat && k.t >= L.start - 16 * beat && s.t - k.t <= 4 * beat);
-      if (kills.length && starsOf(`chop:${band}`) < 3) {
+      // Chop!: cuts on the beat so far, and how far off the last one was when it missed.
+      const recent = decks[L.out].kills[band].filter((k) => k.t >= L.start - 16 * beat && s.t - k.t <= 4 * beat);
+      const kills = recent.filter((k) => k.onBeat);
+      const lastKill = recent.at(-1);
+      if (lastKill && (kills.length || recent.length >= 2) && starsOf(`chop:${band}`) < 3) {
+        const hint = !lastKill.onBeat
+          ? `${Math.abs(lastKill.ms)} ms ${lastKill.ms > 0 ? 'late' : 'early'}.`
+          : kills.length < 4 ? `${BAND_ONE[band]} down on the beat.` : 'Keep cutting for ★★★.';
         items.push({
           key: `chop:${band}`, id: 'chop', band, value: Math.min(8, kills.length), max: 8, unit: 'cuts',
-          marks: [{ at: 4, stars: 1 }, { at: 8, stars: 3 }],
+          marks: [{ at: 4, stars: 1 }, { at: 8, stars: 3 }], hint,
         });
       }
     }
@@ -671,6 +723,24 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     } else if (!starsOf('marsta')) {
       const near = marstaNear(s, L.in);
       if (near) items.push(near);
+    }
+    // Blenda! not under way yet: both heard at one speed, the kicks apart (Marsta!'s hint says it when no Sync).
+    if (both && !L.blendBeats && !starsOf('blenda') && !items.some((p) => p.id === 'marsta' && p.hint) &&
+      matched(s.decks[L.out], s.decks[L.in])) {
+      const hint = settled ? phaseWords(s.decks[L.out], s.decks[L.in], L.in, beat, ON_BEAT) : null;
+      if (hint) items.push(tip('blenda', hint));
+    }
+    // Swop!: a band down on the new deck and up on the old one, both heard.
+    const swop = both ? BANDS.find((b) => !L.awarded.has(`swop:${b}`) && s.decks[L.in].eq[b] <= DOWN && s.decks[L.out].eq[b] >= UP) : undefined;
+    if (swop) items.push(tip('swop', `On a beat, swap the ${BAND_LABEL[swop]}.`, swop));
+    // Backwud!: the old deck was just spun back: it has to go quiet within 2 beats.
+    if (!L.awarded.has('backwud') && audible(s, L.out) && s.t - decks[L.out].lastRewind <= 2 * beat) {
+      items.push(tip('backwud', `Cut deck ${L.out} within 2 beats.`));
+    }
+    // Scratcha!: the new deck under the hand with its fader open.
+    if (!L.awarded.has('scratcha') && s.t - decks[L.in].lastScratch <= 0.3 && decks[L.in].lastRewind < decks[L.in].lastScratch - 1 &&
+      faderGain(s, L.in) > 0.06) {
+      items.push(tip('scratcha', 'Let go on the beat (blue).'));
     }
     // Send on a change of a quarter beat (or a cut, or the hint's words), not every sample.
     const key = JSON.stringify(items.map((p) => [p.key, Math.floor(p.value * 4), p.marks.map((m) => m.stars), p.hint]));
