@@ -18,7 +18,15 @@ export interface Target {
   /** The deck the control belongs to (or, for a crossfader end, the deck it snaps to); null for the crossfader. */
   deck: DeckId | null;
   control: Control;
+  /**
+   * Which way the step wants it moved, where that is plain: a fader or knob 'up' or 'down' (a knob's up is back to
+   * flat), the crossfader toward a deck. The coach's mark shows it as a dot travelling that way.
+   */
+  way?: Way;
 }
+
+/** 'up' / 'down' for a fader or knob; a deck for the crossfader (toward that deck's end). */
+export type Way = 'up' | 'down' | DeckId;
 
 type Role = 'in' | 'out';
 type Spec = readonly (readonly [Role | null, Control])[];
@@ -99,6 +107,43 @@ const LAND: Record<TrickId, Spec> = {
 /** Steps that teach picking a deck: the coach must not pick it for the DJ. */
 export const PICK_STEPS: ReadonlySet<string> = new Set(['pick-in', 'pick-out']);
 
+/** Which way each control should go, by step id and "role:control" ('in' for the crossfader: toward the new deck). */
+const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out'>> = {
+  'fader-down': { 'in:fader': 'down' },
+  'fader-key-down': { 'in:fader': 'down' },
+  'fader-key-up': { 'in:fader': 'up' },
+  'eq-drag': { 'in:low': 'down' },
+  'eq-scroll': { 'in:low': 'up' },
+  'kill-in-low': { 'in:low': 'down' },
+  'in-low-down': { 'in:low': 'down' },
+  'kill-in-all': { 'in:low': 'down', 'in:mid': 'down', 'in:high': 'down' },
+  'bring-in-up': { 'in:fader': 'up', 'null:crossfader': 'in' },
+  'open-paused': { 'in:fader': 'up', 'null:crossfader': 'in' },
+  'xfade-out': { 'null:crossfader': 'in' },
+  'in-volume-up': { 'in:fader': 'up' },
+  'in-low-up': { 'in:low': 'up' },
+  'do-raida': { 'null:crossfader': 'in' },
+  'do-raida-fader': { 'out:fader': 'down' },
+  'do-swop:low': { 'out:low': 'down', 'in:low': 'up' },
+  'do-swop:mid': { 'out:mid': 'down', 'in:mid': 'up' },
+  'do-swop:high': { 'out:high': 'down', 'in:high': 'up' },
+  'do-wosha:high': { 'out:high': 'down' },
+  'do-wosha:mid': { 'out:mid': 'down' },
+  'do-wosha:low': { 'out:low': 'down', 'in:low': 'up' },
+  'do-marsta': { 'in:fader': 'up' },
+  'do-scratcha': { 'in:fader': 'up' },
+  'out-low-down': { 'out:low': 'down' },
+};
+
+/** The landing step's ways, by trick (the landing's controls are LAND's). */
+const BLEND_OUT_WAYS = { 'in:low': 'up', 'out:low': 'down', 'out:fader': 'down' } as const;
+const LAND_WAYS: Partial<Record<TrickId, Record<string, 'up' | 'down'>>> = {
+  raida: { 'in:low': 'up' },
+  swop: { 'out:fader': 'down' },
+  dabbul: { 'out:fader': 'down' },
+  blenda: BLEND_OUT_WAYS, drop: BLEND_OUT_WAYS, wosha: BLEND_OUT_WAYS, marsta: BLEND_OUT_WAYS, chop: BLEND_OUT_WAYS, scratcha: BLEND_OUT_WAYS,
+};
+
 /** The spec for a step, or undefined when no entry exists (a test keeps every lesson step covered). */
 export function targetSpec(trick: TrickId, stepId: string): Spec | undefined {
   return stepId === 'land' ? LAND[trick] : STEPS[stepId];
@@ -109,7 +154,13 @@ export function targetsFor(trick: TrickId | null, stepId: string | null, out: De
   if (!trick || !stepId || !out) return [];
   const spec = targetSpec(trick, stepId) ?? [];
   const inn: DeckId = out === 'A' ? 'B' : 'A';
-  return spec.map(([role, control]) => ({ deck: role === 'in' ? inn : role === 'out' ? out : null, control }));
+  const ways: Record<string, string> = (stepId === 'land' ? LAND_WAYS[trick] : WAYS[stepId]) ?? {};
+  return spec.map(([role, control]) => {
+    const deck = role === 'in' ? inn : role === 'out' ? out : null;
+    const w = ways[`${role}:${control}`];
+    const way = (w === 'in' ? inn : w === 'out' ? out : w) as Way | undefined;
+    return way ? { deck, control, way } : { deck, control };
+  });
 }
 
 const UP = -0.1;

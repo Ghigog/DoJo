@@ -476,3 +476,22 @@ describe('Kat Froat! says what went wrong', () => {
     expect(v.text).toMatch(/Took 0\.4 s.*press Alt\+A/);
   });
 });
+
+/** The longest a step's line may be: the lesson strip's bubble shows it big, beside the coach, without scrolling. */
+const SAY_MAX = 66;
+
+describe('every step is short enough for the coach\'s bubble', () => {
+  it(`says each step in ${SAY_MAX} characters or less, both decks either way round, first try or not`, () => {
+    const d: DeckSnap = { playing: true, position: 0, cue: 0, bpm: 120, beatOffset: 0, tempo: 0, key: null, volume: 1, eq: { low: 0, mid: 0, high: 0 } };
+    const long: string[] = [];
+    for (const out of ['A', 'B'] as const) for (const first of [true, false]) for (const l of TUTORIAL) for (const step of l.steps) {
+      const c: Ctx = {
+        s: { t: 0, decks: { A: d, B: d }, crossfader: 0, level: 0 }, out, in: out === 'A' ? 'B' : 'A', o: d, i: d, beat: 0.5,
+        line: false, got: new Set(), synced: false, blendBeats: 0, wash: null, first, washes: {}, swaps: {}, letGo: null,
+      };
+      const said = step.say(c);
+      if (said.length > SAY_MAX) long.push(`${l.key} ${step.id}: ${said}`);
+    }
+    expect(long).toEqual([]);
+  });
+});

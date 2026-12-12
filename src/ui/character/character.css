@@ -19,6 +19,30 @@
 .dojo-character .coach-svg {
   display: block;
   overflow: visible;
+  transform-origin: 50% 92%;
+}
+
+/* A reaction on top of the bob: a happy hop with a squash on landing when the DJ gets something right, a
+   side-to-side head shake when it goes wrong (character.ts sets data-react with the mood). */
+.dojo-character[data-react='bounce'] .coach-svg { animation: coach-bounce 700ms var(--ease-out) both; }
+.dojo-character[data-react='shake'] .coach-svg { animation: coach-shake 650ms var(--ease-out) both; }
+@keyframes coach-bounce {
+  0% { transform: translateY(0) scale(1, 1); }
+  15% { transform: translateY(2%) scale(1.06, 0.94); }
+  40% { transform: translateY(-16%) scale(0.96, 1.05); }
+  62% { transform: translateY(0) scale(1.05, 0.95); }
+  78% { transform: translateY(-5%) scale(1, 1); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes coach-shake {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(-11deg); }
+  35% { transform: rotate(9deg); }
+  55% { transform: rotate(-7deg); }
+  75% { transform: rotate(4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-character[data-react] .coach-svg { animation: none; }
 }
 
 /* Reduced motion swaps faces with a short fade (character.ts toggles .is-entering). */

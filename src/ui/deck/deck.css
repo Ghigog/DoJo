@@ -87,9 +87,37 @@
   flex: 1 1 auto;
   min-height: 0;
   gap: clamp(var(--space-2), 1.6dvh, var(--space-4));
-  padding: clamp(var(--space-3), 2dvh, var(--space-5));
+  /* Kept as variables so the lesson strip can run out to the deck's edges. */
+  --deck-pad-y: clamp(var(--space-3), 2dvh, var(--space-5));
+  --deck-pad-x: var(--deck-pad-y);
+  padding: var(--deck-pad-y) var(--deck-pad-x);
 }
 .dojo-deck [hidden] { display: none !important; }
+
+/* The lesson strip: while a lesson runs (data-lesson-strip on the app root, only where the decks show the FX pad)
+   the pad goes and the space under the tempo row turns black like the deck bar, edge to edge, holding the coach
+   and his bubble on deck A and the lesson's progress and plan on deck B. */
+.dojo-deck-lesson { display: none; }
+[data-lesson-strip] .dojo-deck .dojo-fx { display: none; }
+[data-lesson-strip] .dojo-deck-lesson {
+  display: flex;
+  flex: 1 1 0;
+  align-items: stretch;
+  gap: var(--space-3);
+  min-height: clamp(104px, 18dvh, 210px);
+  margin: 0 calc(-1 * var(--deck-pad-x)) calc(-1 * var(--deck-pad-y));
+  padding: var(--space-3) var(--deck-pad-x) var(--deck-pad-y);
+  background: var(--color-ink);
+  direction: ltr;
+  /* Last in the deck, after the loaded deck's empty drop zone (order 1), so it reaches the bottom edge. */
+  order: 2;
+}
+[data-lesson-strip] .dojo-deck-lesson > .dojo-character {
+  flex: none;
+  align-self: center;
+  height: min(100%, 150px);
+  max-width: 30%;
+}
 .dojo-deck-platter { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .dojo-deck-platter .dojo-deck-stage { flex: 1 1 auto; min-width: 0; }
 .dojo-deck { --deck-disc: clamp(72px, 14dvh, 120px); }
@@ -107,10 +135,30 @@
 .dojo-deck-time {
   display: flex;
   justify-content: space-between;
+  align-items: flex-end;
   margin-top: calc(-1 * var(--space-2));
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 700;
+  line-height: 1;
+}
+/* Time left reads at a glance: big and bold, and a red block for the last 30 seconds. */
+.dojo-deck-remaining {
+  padding: 2px 4px;
+  font-size: clamp(22px, 3.6dvh, 32px);
+  letter-spacing: -0.02em;
+}
+.dojo-deck-remaining[data-ending] {
+  background: var(--color-bad);
+  color: var(--color-card);
+  box-shadow: var(--shadow-sm);
+  animation: dojo-deck-ending 1s steps(1, end) infinite;
+}
+@keyframes dojo-deck-ending {
+  50% { background: var(--color-ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-deck-remaining[data-ending] { animation: none; }
 }
 /* Key hints (see key-hints.css) */
 .dojo-deck-title { position: relative; }
@@ -308,7 +356,7 @@
 /* Shortish windows (an iPad in landscape): the -8 / 0 / +8 numbers are the first thing to go. */
 @media (max-height: 860px) {
   .dojo-deck-tempo-scale { display: none; }
-  .dojo-deck-body { gap: var(--space-2); padding: var(--space-3); }
+  .dojo-deck-body { gap: var(--space-2); --deck-pad-y: var(--space-3); }
 }
 /* Short windows: step the deck down so it always fits the stage. */
 @media (max-height: 760px) {
@@ -323,7 +371,7 @@
   .dojo-deck-header { min-height: 40px; }
   .dojo-deck-track { font-size: var(--text-3); }
   .dojo-deck-bpm { padding: 0 var(--space-3); }
-  .dojo-deck-body { padding: var(--space-2) var(--space-3); gap: var(--space-1); }
+  .dojo-deck-body { --deck-pad-y: var(--space-2); --deck-pad-x: var(--space-3); gap: var(--space-1); }
   .dojo-deck-play { width: 56px; height: 56px; }
   .dojo-deck-transport { --cue-size: 56px; gap: var(--space-3); }
   .dojo-deck-tempo-scale,

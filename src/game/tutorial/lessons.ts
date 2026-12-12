@@ -262,7 +262,7 @@ const align: Step = {
 const alignByHand: Step = {
   ...align,
   id: 'align-hand',
-  say: (c) => `Line deck ${c.in}'s kicks up on its record: hold it back or push it on. No nudge.`,
+  say: (c) => `Line deck ${c.in}'s kicks up on its record. No nudge.`,
   hint: recordHint,
 };
 

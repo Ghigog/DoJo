@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TutorView } from '../../game/tutorial/tutor';
-import { createTutorial } from './tutorial';
+import { createTutorial, planWindow } from './tutorial';
 
 const view = (v: Partial<TutorView> = {}): TutorView => ({
   on: true, lesson: 0, total: 2, title: 'Swop! (Lows)', trick: 'swop', combo: null, group: null, text: '', hint: null, tone: 'say',
@@ -146,5 +146,40 @@ describe('lesson picker', () => {
     expect(rows[0].querySelector('.dojo-progress-hint')).toBeNull();
     t.setProgress([]);
     expect(t.bubble.querySelector('.dojo-tutorial-progress')!.children).toHaveLength(0);
+  });
+});
+
+describe('lesson strip', () => {
+  it('splits the bubble over the strip: what to do beside the coach, progress and the plan on the other card', () => {
+    const { t } = setup();
+    document.body.append(t.side);
+    t.setPlace('deck');
+    t.render(view({
+      text: 'Kill deck B\'s Low.', hint: 'Turn it all the way down.',
+      plan: [{ text: 'Play deck B.', state: 'done' }, { text: 'Kill deck B\'s Low.', state: 'now' }, { text: 'Bring deck B in.', state: 'next' }],
+    }));
+    expect(t.bubble.dataset.place).toBe('deck');
+    expect(t.bubble.textContent).toContain('Kill deck B\'s Low.');
+    // The live read, the lesson squares and the buttons are on the side card, not in the bubble.
+    expect(t.bubble.querySelector('.dojo-tutorial-hint')).toBeNull();
+    expect(t.side.hidden).toBe(false);
+    expect(t.side.querySelector('.dojo-tutorial-hint')!.textContent).toBe('Turn it all the way down.');
+    expect(t.side.querySelector('.dojo-tutorial-stars')).not.toBeNull();
+    expect([...t.side.querySelectorAll('.dojo-tutorial-action')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['Skip', 'Reset', '×']));
+    const steps = [...t.side.querySelectorAll<HTMLElement>('.dojo-lesson-plan-step')];
+    expect(steps.map((s) => s.dataset.state)).toEqual(['done', 'now', 'next']);
+    expect(steps[1].getAttribute('aria-current')).toBe('step');
+    // Back in the header, the bubble holds it all again and the side card goes.
+    t.setPlace('header');
+    expect(t.bubble.querySelector('.dojo-tutorial-hint')).not.toBeNull();
+    expect(t.side.hidden).toBe(true);
+  });
+
+  it('shows the plan from the step before the open one', () => {
+    const plan = ['a', 'b', 'c', 'd', 'e'].map((text, i) => ({ text, state: (i < 2 ? 'done' : i === 2 ? 'now' : 'next') as 'done' | 'now' | 'next' }));
+    expect(planWindow(plan).map((p) => p.text)).toEqual(['b', 'c', 'd']);
+    expect(planWindow(plan.map((p) => ({ ...p, state: 'next' as const }))).map((p) => p.text)).toEqual(['a', 'b', 'c']);
+    // At the end: the last few, not an empty window.
+    expect(planWindow(plan.map((p) => ({ ...p, state: 'done' as const }))).map((p) => p.text)).toEqual(['c', 'd', 'e']);
   });
 });
