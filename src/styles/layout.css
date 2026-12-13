@@ -20,6 +20,8 @@ body::before {
 
 #app {
   display: grid;
+  /* minmax(0, …): a wide header can never stretch the column, so the decks always fit the screen. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-4);
   height: 100%;
@@ -101,6 +103,11 @@ body::before {
 /* No keyboard on touch screens: no hint switch either. */
 @media (hover: none) and (pointer: coarse) {
   .app-all-keys, .app-key-list, .app-key-legend { display: none; }
+}
+/* Phone-width windows with a mouse (a desktop window squeezed narrow): no room beside the brand
+   for the Keys switch and List link. H and ? still work. */
+@media (max-width: 479px) {
+  .app-all-keys, .app-key-list { display: none; }
 }
 /* Below desktop width the header has no room for it; the All keys sheet still lists both. */
 @media (max-width: 1099px) {
