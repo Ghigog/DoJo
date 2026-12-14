@@ -2,7 +2,7 @@ import { harmonicMatch } from '../../audio/key/key';
 import { BAILS, BANDS, type Band, type BailId, type ComboId, type ModId, type Stars, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, restar, tierFor, type LineEntry, type Tier } from './scoring';
 import {
-  audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
+  atEnd, audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
 import { phaseWords, recordWords, speedWords, unnudged } from './match-words';
@@ -94,6 +94,10 @@ const BLEND_BASS_BEATS = 12;
 const RAIDA_BEATS = 4;
 const RAIDA_FULL_BEATS = 8;
 const NAFF_LEVEL = 0.02;
+/** A stopped deck this close to its track's end (seconds) played out rather than being stopped. */
+const END_SLACK = 0.25;
+/** Naff!'s words when the room went quiet because the music ran out, with no line open. */
+export const RAN_OUT_DETAIL = 'The track ran out. Bring the next one in before it ends.';
 /**
  * After a deck starts or jumps, its playhead clock runs up to ~0.2 s off what is heard for a few
  * seconds while it eases onto the time-stretcher (measured in Chromium): its beats aren't judged
@@ -241,6 +245,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let lines = 0;
   let recent: string[][] = [];
   let lastLineEnd: number | null = null;
+  /** A heard deck played to its end with no line open and nothing heard since: the room may be going quiet. */
+  let ranOutAt: number | null = null;
+  let deadSince: number | null = null;
   let cooledBars = 0;
   let last: Snapshot | null = null;
   /** The trick the coach has called (see `caller.ts`): the first one landed while it's set earns the boost. */
@@ -467,6 +474,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     if (!line) return;
     const lost = lineTotal(line.entries, heat);
     if (!practice) heat = bailHeat(heat);
+    ranOutAt = null;
     close();
     lastLineEnd = s.t;
     onEvent({ type: 'bail', id, lost, heat, tier: tierFor(heat), ...(detail ? { detail } : {}) });
@@ -1042,6 +1050,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
+    ranOut(s, prev, heard);
+
     // Heat holds for 64 bars after a line, then cools a point a bar.
     if (!line && lastLineEnd !== null && heat > 0) {
       const bar = 4 * beatOf(s, heard.B && !heard.A ? 'B' : 'A');
@@ -1055,12 +1065,42 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     last = s;
   }
 
+  /**
+   * Naff! with no line open: a deck the room heard played to its end (not stopped by the DJ), nothing else is
+   * heard, and the room stays quiet over a second. A line open when the music runs out has its own Naff!.
+   */
+  function ranOut(s: Snapshot, prev: Snapshot | null, heard: Record<DeckId, boolean>) {
+    if (practice) {
+      ranOutAt = deadSince = null;
+      return;
+    }
+    if (prev) {
+      for (const id of ['A', 'B'] as const) {
+        const d = s.decks[id];
+        if (!d.playing && prev.decks[id].playing && audible(prev, id) && atEnd(d, END_SLACK)) ranOutAt = s.t;
+      }
+    }
+    if (heard.A || heard.B || line || ranOutAt === null) {
+      if (heard.A || heard.B) ranOutAt = null;
+      deadSince = null;
+      return;
+    }
+    deadSince = s.level < NAFF_LEVEL ? (deadSince ?? s.t) : null;
+    if (deadSince === null || s.t - deadSince < 1) return;
+    ranOutAt = deadSince = null;
+    heat = bailHeat(heat);
+    lastLineEnd = s.t;
+    cooledBars = 0;
+    onEvent({ type: 'bail', id: 'naff', lost: 0, heat, tier: tierFor(heat), detail: RAN_OUT_DETAIL });
+  }
+
   function note(e: ControlEvent) {
     const tr = decks[e.deck];
     const s = last;
     switch (e.type) {
       case 'load':
         tr.lastLoad = e.t;
+        ranOutAt = null;
         marstaBanked = 0;
         break;
       case 'sync':

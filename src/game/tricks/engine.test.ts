@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTrickEngine, mingingDetail, type TrickEvent } from './engine';
+import { createTrickEngine, mingingDetail, RAN_OUT_DETAIL, type TrickEvent } from './engine';
 import type { DeckSnap, Snapshot } from './signals';
 
 const BPM = 120; // a beat every 0.5 s
@@ -469,6 +469,48 @@ describe('trick engine', () => {
     r.state.level = 0.01;
     r.run(1.2);
     expect(r.events.some((e) => e.type === 'bail' && e.id === 'naff')).toBe(true);
+  });
+
+  it('gives Naff! when the last track heard plays out and the room goes quiet, with no line open', () => {
+    const r = rig();
+    r.state.A = deck({ playing: true, duration: 3 });
+    r.run(3);
+    r.state.A.playing = false; // played to its end
+    r.state.level = 0;
+    r.run(1.2);
+    const naff = r.events.find((e) => e.type === 'bail' && e.id === 'naff');
+    expect(naff).toMatchObject({ lost: 0, detail: RAN_OUT_DETAIL });
+    r.run(3);
+    expect(r.events.filter((e) => e.type === 'bail').length).toBe(1); // once, not every second
+  });
+
+  it('gives no Naff! when the DJ stops the music, or another deck is still heard', () => {
+    const r = rig();
+    r.state.A = deck({ playing: true, duration: 30 });
+    r.run(3);
+    r.state.A.playing = false; // stopped mid-track
+    r.state.level = 0;
+    r.run(2);
+    // B plays on while A runs out.
+    r.state.B = deck({ playing: true, duration: 60 });
+    r.state.crossfader = 0;
+    r.state.level = 0.3;
+    r.state.A = deck({ playing: true, position: 29, duration: 30 });
+    r.run(1.1);
+    r.state.A.playing = false;
+    r.run(2);
+    expect(r.events.some((e) => e.type === 'bail')).toBe(false);
+  });
+
+  it('gives no Naff! for music running out during a lesson', () => {
+    const r = rig();
+    r.engine.setPractice(true);
+    r.state.A = deck({ playing: true, duration: 3 });
+    r.run(3);
+    r.state.A.playing = false;
+    r.state.level = 0;
+    r.run(2);
+    expect(r.events.some((e) => e.type === 'bail')).toBe(false);
   });
 
   it('cools heat only after the 64-bar hold', () => {

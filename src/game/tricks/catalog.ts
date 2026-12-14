@@ -142,7 +142,7 @@ export const MODS: Record<ModId, { name: string; term: string; bonus: number; ho
 export const BAILS: Record<BailId, { name: string; term: string; tip: string; cause: string }> = {
   minging: { name: 'Minging!', term: 'Trainwreck', cause: 'Both tracks heard with tempos over 1% apart for two beats, or kicks over a quarter of a beat apart for a bar. Closer than that, Marsta! warns you which way to nudge.', tip: 'Beats drifted apart. Try Sync or nudge.' },
   rank: { name: 'Rank!', term: 'Mud', cause: 'Both bass lines up and heard together for more than two bars.', tip: 'Two bass lines at once. Swop them.' },
-  naff: { name: 'Naff!', term: 'Dead air', cause: 'The room goes quiet for over a second mid-mix.', tip: 'The room went quiet. Keep one deck up.' },
+  naff: { name: 'Naff!', term: 'Dead air', cause: 'The room goes quiet for over a second mid-mix, or the last track playing runs out.', tip: 'The room went quiet. Keep one deck up.' },
   narsty: { name: 'Narsty!', term: 'Redline', cause: 'The master stays too loud for a whole bar.', tip: 'Too loud. Ease a fader down.' },
 };
 

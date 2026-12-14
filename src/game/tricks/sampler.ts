@@ -12,7 +12,7 @@ export interface SampledDeck {
 }
 
 /** What the sampler reads from a player, plus the nudge it was last given. */
-export type SampledPlayer = Pick<DeckPlayer, 'state' | 'getPosition' | 'getCuePoint'> & {
+export type SampledPlayer = Pick<DeckPlayer, 'state' | 'getPosition' | 'getCuePoint'> & Partial<Pick<DeckPlayer, 'getDuration'>> & {
   getNudge(): number;
   /** A hand is on the record: what it plays is heard at once (no latency behind), as the deck draws it. */
   isScratching?(): boolean;
@@ -44,6 +44,7 @@ export function snapshotOf(src: SamplerSources, t: number): Snapshot {
     return {
       playing,
       position: Math.max(0, p.getPosition() - behind),
+      duration: p.getDuration?.() ?? 0,
       cue: p.getCuePoint(),
       bpm: d.getBpm(),
       beatOffset: d.getBeatOffset(),
@@ -97,6 +98,7 @@ export function tapPlayer(player: DeckPlayer, id: DeckId, note: TrickEngine['not
     },
     getPosition: () => player.getPosition(),
     getCuePoint: () => player.getCuePoint(),
+    getDuration: () => player.getDuration(),
     getNudge: () => nudge,
     isScratching: () => scratching,
   };

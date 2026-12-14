@@ -37,7 +37,7 @@ const mixState = (): MixerState => ({
 
 function sources(): SamplerSources {
   const deck = (bpm: number | null) => ({ getBpm: () => bpm, getBeatOffset: () => 0.25, getTempoPercent: () => 2, getKey: () => '8A' });
-  const player = (nudge: number) => ({ state: 'playing' as const, getPosition: () => 30, getCuePoint: () => 1, getNudge: () => nudge });
+  const player = (nudge: number) => ({ state: 'playing' as const, getPosition: () => 30, getCuePoint: () => 1, getDuration: () => 200, getNudge: () => nudge });
   return {
     players: { A: player(3), B: { ...player(0), state: 'ready' } },
     decks: { A: deck(124), B: deck(null) },
@@ -50,7 +50,7 @@ describe('trick sampler', () => {
     const s = snapshotOf(sources(), 7);
     expect(s).toMatchObject({ t: 7, crossfader: -0.5, level: 0.4 });
     expect(s.decks.A).toEqual({
-      playing: true, position: 30, cue: 1, bpm: 124, beatOffset: 0.25, tempo: 5, nudge: 3, key: '8A',
+      playing: true, position: 30, duration: 200, cue: 1, bpm: 124, beatOffset: 0.25, tempo: 5, nudge: 3, key: '8A',
       volume: 0.8, eq: { low: -1, mid: 0, high: 0.2 },
     });
     expect(s.decks.B).toMatchObject({ playing: false, bpm: null, tempo: 2, volume: 1 });
