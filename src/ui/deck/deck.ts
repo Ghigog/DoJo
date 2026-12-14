@@ -284,10 +284,10 @@ export function createDeck({
       sync();
       if (!frame) frame = requestAnimationFrame(tick);
     },
-    onScratchEnd() {
+    onScratchEnd(ago) {
       clearTimeout(unzoom);
       unzoom = setTimeout(() => waveform.setZoomed(false), ZOOM_LINGER_MS);
-      player.endScratch();
+      player.endScratch(ago);
       sync();
     },
   });

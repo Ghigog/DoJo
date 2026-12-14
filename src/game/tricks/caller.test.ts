@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candidates, createTrickCaller, GAP_BARS, WARMUP_BARS, WINDOW_BARS, type CallView } from './caller';
+import { candidates, createTrickCaller, GAP_BARS, TRANSITIONS, WARMUP_BARS, WINDOW_BARS, type CallView } from './caller';
 import { createTrickEngine, type TrickEvent } from './engine';
 import { addTrick, CALL_HEAT, CALL_MULT, landLine, STAR_MULT } from './scoring';
 import type { DeckSnap, Snapshot } from './signals';
@@ -210,6 +210,38 @@ describe('calls the DJ asks for', () => {
     ).map((c) => c.id)).toContain(v.call?.id);
   });
 
+  it('a tap always calls a transition, never Marsta!, whatever the dice', () => {
+    for (const roll of [0, 0.2, 0.4, 0.6, 0.8, 0.99]) {
+      for (const B of [deck({ playing: false }), deck({ playing: true, volume: 0 }), deck({ tempo: 4 }), deck({ playing: false, tempo: 4 })]) {
+        const r = rig(() => roll);
+        r.state.B = B;
+        r.run(1);
+        r.caller.request();
+        expect(TRANSITIONS.has(r.view().call!.id)).toBe(true);
+      }
+      // Nothing loaded or heard yet: still a transition.
+      const r = rig(() => roll);
+      r.caller.request();
+      expect(TRANSITIONS.has(r.view().call!.id)).toBe(true);
+    }
+  });
+
+  it('with the tempos apart, a tap\'s call says to match them first until they do', () => {
+    const r = rig();
+    r.state.B = deck({ playing: false, tempo: 4 });
+    r.run(1);
+    r.caller.request();
+    expect(r.view().call?.id).not.toBe('marsta');
+    expect(r.view().matchFirst).toBe(true);
+    r.state.B.tempo = 0;
+    r.run(0.2);
+    expect(r.view().matchFirst).toBeUndefined();
+    // A Marsta! call is the match itself: no "match first" on it.
+    r.state.B.tempo = 4;
+    r.caller.request({ id: 'marsta' });
+    expect(r.view().matchFirst).toBeUndefined();
+  });
+
   it('stays quiet while a lesson runs', () => {
     const r = rig();
     r.caller.setPaused(true);
@@ -233,6 +265,15 @@ describe('candidates', () => {
     const list = candidates(snap({}, { eq: { low: -1, mid: 0, high: 0 } }), { out: 'A', in: 'B', both: true }, new Set(['swop:low', 'blenda']));
     expect(list.some((c) => c.id === 'swop')).toBe(false);
     expect(list.some((c) => c.id === 'blenda')).toBe(false);
+  });
+
+  it('with the tempos apart offers only Marsta!, unless asked for what fits once they match', () => {
+    const apart = snap({}, { playing: false, tempo: 4 });
+    const sides = { out: 'A', in: 'B', both: false } as const;
+    expect(candidates(apart, sides, new Set())).toEqual([{ id: 'marsta' }]);
+    const even = candidates(apart, sides, new Set(), { evenIfApart: true }).map((c) => c.id);
+    expect(even).not.toContain('marsta');
+    expect(even).toEqual(expect.arrayContaining(['drop', 'kat', 'raida']));
   });
 
   it('offers a drop or a double drop only while the new track is stopped, a scratch-in only while it rolls', () => {

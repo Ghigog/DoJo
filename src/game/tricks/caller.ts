@@ -52,6 +52,8 @@ export interface CallView {
   points?: number;
   /** For a call that finishes a combo: its parts so far. */
   combo?: ComboSteps;
+  /** The decks' tempos are apart: match them before the called trick (never on a Marsta! call, which is the match). */
+  matchFirst?: boolean;
 }
 
 export interface CallerOptions {
@@ -75,25 +77,27 @@ export interface Sides {
  * heard: something to do with the mix, on a band that can still move (a swap needs out's band up and in's
  * down). Tricks already in the open line are left out.
  */
-export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string>): CalledTrick[] {
+export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string>, { evenIfApart = false } = {}): CalledTrick[] {
   const out = s.decks[sides.out];
   const inc = s.decks[sides.in];
   if (!out.bpm || !inc.bpm) return [];
   const gap = tempoGap(out, inc);
+  // With `evenIfApart` (a tap on the coach), what would fit once the tempos match: the call says to match first.
+  const isMatched = evenIfApart || matched(out, inc);
   const list: CalledTrick[] = [];
   if (!sides.both) {
     // Tempos apart: matching by ear is the only trick that doesn't trainwreck.
-    if (gap !== null && gap > MATCHED) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
+    if (!evenIfApart && gap !== null && gap > MATCHED) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
     if (!inc.playing) list.push({ id: 'drop' }, { id: 'dabbul' });
-    else if (matched(out, inc)) list.push({ id: 'scratcha' });
+    else if (isMatched) list.push({ id: 'scratcha' });
     list.push({ id: 'raida' }, { id: 'blenda' }, { id: 'backwud' });
-    if (matched(out, inc)) list.push({ id: 'kat' });
+    if (isMatched) list.push({ id: 'kat' });
     for (const band of BANDS) {
       if (out.eq[band] >= UP) list.push({ id: 'swop', band }, { id: 'wosha', band });
     }
     list.push({ id: 'chop', band: 'low' });
   } else {
-    if (!matched(out, inc)) return [];
+    if (!isMatched) return [];
     for (const band of BANDS) {
       if (out.eq[band] < UP) continue;
       if (inc.eq[band] <= DOWN) list.push({ id: 'swop', band });
@@ -104,6 +108,21 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
     list.push({ id: 'blenda' }, { id: 'kat' }, { id: 'backwud' });
   }
   return list.filter((c) => !inLine.has(c.band ? `${c.id}:${c.band}` : c.id));
+}
+
+/**
+ * The tricks that take the mix from one deck to the other (bring the new one in, hand over a band, or take the
+ * old one out): what a tap on the coach calls. Not Marsta! (matching is the setup, not the move), Wosha! or Chop!
+ * (they shape one deck's sound).
+ */
+export const TRANSITIONS: ReadonlySet<TrickId> = new Set<TrickId>(['drop', 'dabbul', 'raida', 'blenda', 'kat', 'swop', 'scratcha', 'backwud']);
+
+/** Both decks have a tempo and they're apart, so a trick between them would trainwreck. */
+export function tempoApart(s: Snapshot): boolean {
+  const { A, B } = s.decks;
+  if (!A.bpm || !B.bpm) return false;
+  const gap = tempoGap(A, B);
+  return gap !== null && gap > MATCHED;
 }
 
 /** A combo's checklist against the keys in the line. */
@@ -144,6 +163,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     sectionIn: status === 'open' ? sectionIn : null,
     ...(status === 'landed' ? { points } : {}),
     ...(status && call?.combo ? { combo: stepsFor(call.combo, inLine) } : {}),
+    ...(status === 'open' && call && call.id !== 'marsta' && last && tempoApart(last) ? { matchFirst: true } : {}),
   });
   function emit() {
     const v = view();
@@ -279,15 +299,17 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   }
 
   /**
-   * The DJ asked for a call: a trick or combo picked in the trick list, or none for a random one that fits the
-   * decks now (a tap on the coach). It replaces any open call and runs the usual window, which only counts down
-   * while music plays. A combo calls its first part not yet in the line. Quiet while a lesson runs.
+   * The DJ asked for a call: a trick or combo picked in the trick list, or none for a random transition that fits
+   * the decks now (a tap on the coach; never Marsta!: with the tempos apart it's a transition that fits once they
+   * match, and the view's `matchFirst` says to match them first). It replaces any open call and runs the usual
+   * window, which only counts down while music plays. A combo calls its first part not yet in the line. Quiet
+   * while a lesson runs.
    */
   function request(ask?: { id: TrickId; band?: Band } | { combo: ComboId }): boolean {
     if (paused) return false;
     const side: Sides = sides() ?? { out: 'A', in: 'B', both: false };
     const inLineNow = lineOpen ? inLine : new Set<string>();
-    const fits = last ? candidates(last, side, inLineNow) : [];
+    const fits = last ? candidates(last, side, inLineNow, { evenIfApart: !ask }) : [];
     /** A trick for this id (and band): the fitting one if any, else a band that's up. */
     const make = (id: TrickId, band?: Band | '*'): CalledTrick => {
       const fit = fits.find((f) => f.id === id && (!band || band === '*' || f.band === band));
@@ -299,9 +321,9 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     };
     let next: CalledTrick;
     if (!ask) {
-      // Something to do between the decks: what fits now, else any trick.
-      const all = (Object.keys(TRICKS) as TrickId[]).map((id) => make(id));
-      next = pick(fits.length ? fits : all);
+      // A transition between the decks: one that fits now, else any.
+      const moves = fits.filter((c) => TRANSITIONS.has(c.id));
+      next = pick(moves.length ? moves : [...TRANSITIONS].map((id) => make(id)));
     } else if ('combo' in ask) {
       const parts = comboParts(ask.combo);
       const left = parts.filter((n) => ![...inLineNow].some((k) => meets(n, k)));
