@@ -30,10 +30,12 @@ describe('sync status', () => {
     expect(firstSentence('Locked. Bars 1 beat apart: ★★★ needs them in line.')).toBe('Locked.');
   });
 
-  it('says Synced! when Marsta! lands, then fades away and stays gone for that match', () => {
+  it('says Synced! only once the kicks lock, then fades away and stays gone for that match', () => {
     const { s, timers, flush } = rig();
-    s.progress([marsta('Locked.', 3)]);
-    s.synced();
+    // A ★ Marsta! can land with the kicks 1/8 beat apart: still Syncing….
+    s.progress([marsta('Deck B 80 ms behind: push its record on.')]);
+    expect(s.el.dataset.state).toBe('syncing');
+    s.progress([marsta('Locked. Bars 1 beat apart: ★★★ needs them in line.', 3)]);
     expect(s.el.querySelector('.dojo-sync-word')!.textContent).toBe('Synced!');
     expect(timers.map((t) => t.ms)).toEqual([SYNCED_MS]);
     timers.shift()!.fn();
@@ -41,6 +43,13 @@ describe('sync status', () => {
     expect(timers.map((t) => t.ms)).toEqual([FADE_MS]);
     flush();
     expect(s.el.dataset.state).toBe('idle');
+    // A wobble round the lock stays quiet.
+    s.progress([marsta('Deck B 14 ms ahead: hold its record back.')]);
+    s.progress([marsta('Locked.')]);
+    expect(s.el.dataset.state).toBe('idle');
+    // Clearly apart again: Syncing….
+    s.progress([marsta('Deck B 60 ms ahead: hold its record back.')]);
+    expect(s.el.dataset.state).toBe('syncing');
   });
 
   it('says Synced! once after the Sync button too, then stays gone while it holds', () => {

@@ -195,8 +195,8 @@ export function createApp(root: HTMLElement): void {
     // In a lesson nothing scores: the popup stays quiet and the coach's bubble shows the trick under way.
     if (!tutor.isOn()) {
       tricks.handle(e);
+      // "Synced!" comes from the guide once the kicks lock, not from Marsta! landing (★ lands with them 1/8 beat apart).
       if (e.type === 'progress') sync.progress(e.items);
-      else if (e.type === 'trick' && e.entries.some((x) => x.id === 'marsta')) sync.synced();
     }
     else if (e.type === 'progress') tutorial.setProgress(e.items);
     tutor.trick(e);
