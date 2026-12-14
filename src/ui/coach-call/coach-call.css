@@ -3,7 +3,6 @@
 .dojo-coach-call {
   box-shadow: 5px 5px 0 var(--color-tool-volume);
 }
-.dojo-coach-call[data-status='landed'] { box-shadow: 5px 5px 0 var(--color-good); }
 .dojo-coach-call[data-status='missed'] { box-shadow: 5px 5px 0 var(--color-bad); }
 .dojo-coach-call[data-status='missed'] .dojo-coach-call-boost { text-decoration: line-through; }
 .dojo-coach-call .dojo-tutorial-text { font-size: var(--text-2); }

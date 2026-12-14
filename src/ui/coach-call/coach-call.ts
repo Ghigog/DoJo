@@ -75,9 +75,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 
 /**
  * The coach's call during free play: a small speech bubble where the lesson bubble sits (lessons and calls
- * never show together), with the trick's sticker, one line on how, the bars left and the boost. Landing it
- * turns the bubble into "Called it!" with the boosted points for a few seconds; running out says "Time's up" for a
- * moment rather than vanishing. × waves the call away.
+ * never show together), with the trick's sticker, one line on how, the bars left and the boost. Landing it closes
+ * the bubble quietly (Nico: the trick card already shows the points and "Called ×1.5"; the coach just cheers);
+ * running out says "Time's up" for a moment rather than vanishing. × waves the call away.
  */
 export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
   const box = el('section', 'dojo-tutorial dojo-coach-call');
@@ -110,8 +110,9 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
   let iconKey = '';
 
   function render(v: CallView) {
-    box.hidden = !v.call || !v.status;
-    if (!v.call || !v.status) return;
+    // Landed: the trick card says it all, so the bubble goes.
+    box.hidden = !v.call || !v.status || v.status === 'landed';
+    if (box.hidden || !v.call || !v.status) return;
     const { id, band } = v.call;
     const key = `${id}:${band ?? ''}`;
     if (key !== iconKey) {
@@ -143,19 +144,13 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
       bars.hidden = false;
       boost.textContent = `Land it: ${multText(CALL_MULT)}`;
       close.hidden = false;
-    } else if (v.status === 'missed') {
+    } else {
       // Ran out: said for a moment, so the call doesn't just vanish mid-move.
       kicker.textContent = `Coach called ${TRICKS[id].name}`;
       text.textContent = 'Time\'s up. Another call soon.';
       bars.hidden = true;
       boost.textContent = `${multText(CALL_MULT)} missed`;
       close.hidden = false;
-    } else {
-      kicker.textContent = `Called it! ${TRICKS[id].name}`;
-      text.textContent = `Landed on the call: +${Math.round(v.points ?? 0).toLocaleString('en-US')} with the boost.`;
-      bars.hidden = true;
-      boost.textContent = `${multText(CALL_MULT)} boost`;
-      close.hidden = true;
     }
   }
 

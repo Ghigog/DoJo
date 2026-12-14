@@ -19,7 +19,7 @@ const views: CallView[] = [
   { call: { id: 'swop', band: 'low', out: 'A', in: 'B' }, status: 'open', barsLeft: 16, sectionIn: null },
   { call: { id: 'dabbul', out: 'A', in: 'B' }, status: 'open', barsLeft: 12, sectionIn: 7 },
   { call: { id: 'drop', out: 'B', in: 'A' }, status: 'open', barsLeft: 3, sectionIn: null },
-  { call: { id: 'marsta', out: 'A', in: 'B' }, status: 'landed', barsLeft: 9, sectionIn: null, points: 900 },
+  { call: { id: 'kat', out: 'A', in: 'B' }, status: 'missed', barsLeft: 16, sectionIn: null },
 ];
 for (const v of views) {
   const call = createCoachCall({ onDismiss: () => (call.el.hidden = true) });

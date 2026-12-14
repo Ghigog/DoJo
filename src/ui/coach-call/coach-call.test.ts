@@ -18,8 +18,8 @@ describe('coach call bubble', () => {
     call.el.querySelector<HTMLButtonElement>('.is-close')!.click();
     expect(onDismiss).toHaveBeenCalled();
     call.render({ call: { id: 'swop', band: 'low' }, status: 'landed', barsLeft: 5, sectionIn: null, points: 600 });
-    expect(call.el.textContent).toContain('Called it!');
-    expect(call.el.textContent).toContain('+600');
+    // Landed: the trick card shows it, so the bubble closes.
+    expect(call.el.hidden).toBe(true);
     call.render({ call: { id: 'kat' }, status: 'open', barsLeft: 0, sectionIn: null });
     expect(call.el.textContent).toContain('Last chance');
     call.render({ call: { id: 'kat' }, status: 'missed', barsLeft: 16, sectionIn: null });
