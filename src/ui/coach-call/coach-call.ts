@@ -56,7 +56,8 @@ export function stepText(how: string, matchFirst = false): string {
   return matchFirst ? `Sync first, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
 }
 
-export const barsText = (bars: number) => (bars === 1 ? '1 bar left' : `${bars} bars left`);
+/** Bars left; past the window, the last-chance beats (still landable) say "Last chance". */
+export const barsText = (bars: number) => (bars <= 0 ? 'Last chance' : bars === 1 ? '1 bar left' : `${bars} bars left`);
 /** The double drop's count-in: "New section in 3 bars", then the last four beats. */
 export function sectionText(beats: number): string {
   if (beats <= 4) return `Go in ${beats}`;
@@ -74,7 +75,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 /**
  * The coach's call during free play: a small speech bubble where the lesson bubble sits (lessons and calls
  * never show together), with the trick's sticker, one line on how, the bars left and the boost. Landing it
- * turns the bubble into "Called it!" with the boosted points for a few seconds. × waves the call away.
+ * turns the bubble into "Called it!" with the boosted points for a few seconds; running out says "Time's up" for a
+ * moment rather than vanishing. × waves the call away.
  */
 export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
   const box = el('section', 'dojo-tutorial dojo-coach-call');
@@ -139,6 +141,13 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
       bars.dataset.final = String(v.barsLeft <= 4);
       bars.hidden = false;
       boost.textContent = `Land it: ${multText(CALL_MULT)}`;
+      close.hidden = false;
+    } else if (v.status === 'missed') {
+      // Ran out: said for a moment, so the call doesn't just vanish mid-move.
+      kicker.textContent = `Coach called ${TRICKS[id].name}`;
+      text.textContent = 'Time\'s up. Another call soon.';
+      bars.hidden = true;
+      boost.textContent = `${multText(CALL_MULT)} missed`;
       close.hidden = false;
     } else {
       kicker.textContent = `Called it! ${TRICKS[id].name}`;

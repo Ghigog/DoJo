@@ -20,6 +20,12 @@ describe('coach call bubble', () => {
     call.render({ call: { id: 'swop', band: 'low' }, status: 'landed', barsLeft: 5, sectionIn: null, points: 600 });
     expect(call.el.textContent).toContain('Called it!');
     expect(call.el.textContent).toContain('+600');
+    call.render({ call: { id: 'kat' }, status: 'open', barsLeft: 0, sectionIn: null });
+    expect(call.el.textContent).toContain('Last chance');
+    call.render({ call: { id: 'kat' }, status: 'missed', barsLeft: 16, sectionIn: null });
+    expect(call.el.hidden).toBe(false);
+    expect(call.el.textContent).toContain('Time\'s up');
+    expect(call.el.textContent).not.toContain('bars left');
     call.render({ call: null, status: null, barsLeft: 16, sectionIn: null });
     expect(call.el.hidden).toBe(true);
   });
