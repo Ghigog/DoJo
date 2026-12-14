@@ -142,7 +142,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 /**
  * The trick scoring HUD, after Dylan's prototype. `board` (set score, heat bar split in four tiers
  * and a round multiplier sticker) goes in the header; `pops` (trick cards, the running total, the
- * LANDED stamp, the bail card) lies over the board itself, so nothing ever covers the decks or the
+ * LANDED stamp, the bail card) lies over the board itself (`createApp` hangs it over the logo instead), so nothing ever covers the decks or the
  * mixer, and never takes a pointer.
  * Feed it the engine's events with `handle`.
  */

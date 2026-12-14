@@ -255,15 +255,20 @@ body::before {
 .app-coach[data-sync-room='left'] > .app-sync { left: auto; right: calc(100% + 16px); justify-content: flex-end; }
 .app-coach[data-sync-room='none'] > .app-sync,
 .app-coach:not([data-sync-room]) > .app-sync { display: none; }
-/* With no gap beside the coach it lies over the score board, where the trick popup goes, and waits while that shows. */
-.app-sync-board {
+/* Trick cards hang over the DoJo logo at the top left, never over the score or heat (Nico). With no gap beside the
+   coach the sync status lies there too, and waits while a trick card shows. */
+.app-brand { position: relative; }
+.app-pops {
   position: absolute;
   top: calc(-1 * var(--space-1));
   left: calc(-1 * var(--space-1));
   z-index: 20;
-  display: flex;
+  display: grid;
+  justify-items: start;
   max-width: calc(100vw - 2 * var(--space-4));
   pointer-events: none;
 }
+.app-pops > .dojo-tricks-pops { position: relative; top: 0; left: 0; min-width: 0; min-height: 0; grid-area: 1 / 1; }
+.app-sync-board { display: flex; grid-area: 1 / 1; }
 .app-sync-board:empty,
-.dojo-tricks-board:has(> .dojo-tricks-pops:not([data-state='idle'])) > .app-sync-board { display: none; }
+.app-pops:has(> .dojo-tricks-pops:not([data-state='idle'])) > .app-sync-board { display: none; }
