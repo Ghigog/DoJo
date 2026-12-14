@@ -719,16 +719,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const hint = holdWords(s.decks[id], o, id, beatSeconds(unnudged(o)) ?? beatOf(s, id));
       items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint });
     }
-    // Banked short of ★★★ with the beats still locked but the bars apart: say so, as that's what the top star needs.
-    if (!items.length && marstaBanked > 0 && marstaBanked < 3) {
-      for (const id of cued ? [cued] : (['A', 'B'] as const)) {
-        const bars = decks[id].byEarSince !== null ? barWords(s.decks[id], s.decks[other(id)]) : undefined;
-        if (bars) {
-          items.push(tip('marsta', bars));
-          break;
-        }
-      }
-    }
+    // Banked short of ★★★: no standing tip (Nico: it never went away). The landed card says the next star once.
     // Close but not lined up yet: say which way to go, for the deck being cued while the other plays out.
     const id = cueing(s);
     // The matching guide: for the deck being cued, or with both heard (after a bail) the one loaded last.

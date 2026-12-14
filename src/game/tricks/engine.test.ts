@@ -549,13 +549,17 @@ describe('trick engine', () => {
       let stars = 0;
       for (const e of r.events) if (e.type === 'trick') for (const x of e.entries) if (x.key === 'marsta') stars = Math.max(stars, x.stars ?? 0);
       const hints = r.events.flatMap((e) => (e.type === 'progress' ? e.items.filter((p) => p.id === 'marsta' && p.hint).map((p) => p.hint) : []));
-      return { stars, hints };
+      const last = r.events.filter((e) => e.type === 'progress').at(-1);
+      const after = last?.type === 'progress' ? last.items.filter((p) => p.id === 'marsta') : [];
+      return { stars, hints, after };
     };
     expect(best(8).stars).toBe(3); // 16 beats on: bar on bar
     const off = best(8.5); // a beat on: kick on kick, bar against bar
     expect(off.stars).toBeGreaterThan(0);
     expect(off.stars).toBeLessThan(3);
-    expect(off.hints).toContain('Bars 1 beat apart: ★★★ needs them in line.');
+    expect(off.hints.some((h) => h?.includes('Bars 1 beat apart: ★★★ needs them in line.'))).toBe(true);
+    // Once banked, no tip stays up: the landed card said what ★★★ needs.
+    expect(off.after).toEqual([]);
   });
 
   it('gives no Marsta! when the speeds match but the beats sit a quarter beat apart', () => {

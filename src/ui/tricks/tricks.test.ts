@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addTrick, restar, tierFor } from '../../game/tricks/scoring';
-import { createTricks, LAND_MS, MAX_POPS, MOOD_MS, progressText } from './tricks';
+import { createTricks, LAND_MS, LAND_TIP_MS, MAX_POPS, MOOD_MS, progressText } from './tricks';
 import { ICON_IDS, trickIcon } from './icons';
 import type { Progress } from '../../game/tricks/engine';
 
@@ -153,14 +153,17 @@ describe('trick HUD', () => {
     expect(t.pops.querySelector('.dojo-trick-note')!.textContent).toBe('again · quarter');
   });
 
-  it('banks a landed line: score, heat, a cheer, then fades', () => {
+  it('banks a landed line: its sticker, points, heat, a cheer, then fades', () => {
     const { t, timers, onMood, flush } = rig();
-    const line = addTrick([], 'drop', undefined, []);
+    const line = addTrick([], 'drop', undefined, [], new Set(), false, 3);
     t.handle({ type: 'trick', entries: line, line, pending: 300 });
     t.handle({ type: 'land', line, total: 300, heatGain: 20, heat: 30, tier: tierFor(30), score: 1300 });
     expect(t.board.querySelector('output')!.textContent).toBe('1,300');
     expect(t.board.dataset.tier).toBe('warm');
-    expect(t.pops.querySelector('.dojo-tricks-stamp')!.textContent).toBe('Landed+300Heat +20 · Warm');
+    const stamp = t.pops.querySelector('.dojo-tricks-stamp')!;
+    expect(stamp.textContent).toBe('Landed+300Heat +20 · Warm');
+    expect(stamp.querySelector('.dojo-trick-icons')!.innerHTML).toBe(trickIcon('drop').join(''));
+    expect(stamp.querySelector('.dojo-trick-next')).toBeNull(); // ★★★: nothing to tip
     expect(t.pops.querySelector('.dojo-tricks-unbanked')).toBeNull();
     expect(onMood).toHaveBeenLastCalledWith('cheer');
     expect(timers.some((x) => x.ms === LAND_MS)).toBe(true);
@@ -168,6 +171,18 @@ describe('trick HUD', () => {
     flush();
     expect(t.pops.dataset.state).toBe('idle');
     expect(onMood).toHaveBeenLastCalledWith('neutral');
+  });
+
+  it('says the next star in one coach line on a landed trick short of ★★★, a little longer', () => {
+    const { t, timers } = rig();
+    const line = addTrick([], 'marsta', undefined, [], new Set(), false, 2);
+    t.handle({ type: 'open', out: 'A', in: 'B', solo: true });
+    t.handle({ type: 'trick', entries: line, line, pending: 200 });
+    t.handle({ type: 'land', line, total: 200, heatGain: 10, heat: 10, tier: tierFor(10), score: 200 });
+    const stamp = t.pops.querySelector('.dojo-tricks-stamp')!;
+    expect(stamp.querySelector('.dojo-trick-icons img')).not.toBeNull();
+    expect(stamp.querySelector('.dojo-trick-next')!.textContent).toBe('Line up the bars and hold 4 for ★★★.');
+    expect(timers.some((x) => x.ms === LAND_TIP_MS)).toBe(true);
   });
 
   it('celebrates reaching On fire', () => {
