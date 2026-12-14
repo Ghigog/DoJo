@@ -51,9 +51,10 @@ export function callWords(c: CalledTrick): CallWords {
   }
 }
 
-/** The step, led by "Sync first" while the decks' tempos are apart. */
-export function stepText(how: string, matchFirst = false): string {
-  return matchFirst ? `Sync first, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
+/** The step, led by "Sync first" while the decks' tempos are apart, or "Line up the kicks first" while they flam. */
+export function stepText(how: string, matchFirst = false, kicksFirst = false): string {
+  const first = matchFirst ? 'Sync first' : kicksFirst ? 'Line up the kicks first' : null;
+  return first ? `${first}, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
 }
 
 /** Bars left; past the window, the last-chance beats (still landable) say "Last chance". */
@@ -136,7 +137,7 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
     if (v.status === 'open') {
       // The trick's name stays small above the goal, so the DJ learns it without having to decode it.
       kicker.textContent = v.combo ? `${TRICKS[id].name} for ${v.combo.name}` : `Coach calls ${TRICKS[id].name}`;
-      text.textContent = stepText(words.how, v.matchFirst);
+      text.textContent = stepText(words.how, v.matchFirst, v.kicksFirst);
       bars.textContent = barsText(v.barsLeft);
       bars.dataset.final = String(v.barsLeft <= 4);
       bars.hidden = false;

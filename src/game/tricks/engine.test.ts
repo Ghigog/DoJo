@@ -904,6 +904,34 @@ describe('trick engine', () => {
       expect(last?.type === 'progress' && last.items.some((p) => p.key === 'raida')).toBe(false);
     });
 
+    it('drops the fade bar while the crossfader rests in the middle, rather than leave it full', () => {
+      const r = rig();
+      r.run(4);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.run(1, (p) => (r.state.crossfader = -1 + p)); // to the middle, then a long blend there
+      r.run(1);
+      expect(progressOf(r, 'raida').length).toBeGreaterThan(0);
+      r.run(8);
+      const last = r.events.filter((e) => e.type === 'progress').at(-1);
+      expect(last?.type === 'progress' && last.items.some((p) => p.key === 'raida')).toBe(false);
+      // The ride goes on: the bar's back, and the Raida! still lands.
+      r.run(3, (p) => (r.state.crossfader = p));
+      expect(progressOf(r, 'raida').length).toBeGreaterThan(0);
+      r.run(3);
+      expect(r.names()).toContain('raida');
+    });
+
+    it("shows no Wosha! bar for a quick Low drop left part way down (a blend's bass drop, not a wash)", () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(1);
+      r.run(0.3, (p) => (r.state.A.eq.low = -0.5 * p)); // a quick drag part way down, left there
+      r.run(45);
+      expect(progressOf(r, 'wosha:low')).toEqual([]);
+    });
+
     it('counts a blend through its three stars', () => {
       const r = rig();
       r.run(4);
