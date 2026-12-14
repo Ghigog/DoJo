@@ -44,6 +44,7 @@ const fakeParam = () => ({
 /** Stands in for the AudioWorklet record: follows the hand at once, the motor linearly. */
 function fakeVoice(ctx: { currentTime: number }, ready = false) {
   const log: string[] = [];
+  const releases: (number | undefined)[] = [];
   let pos = 0;
   let rate: number | null = null;
   let releasedAt = 0;
@@ -65,16 +66,17 @@ function fakeVoice(ctx: { currentTime: number }, ready = false) {
       log.push(`start ${p} ${r}`);
     },
     ready: () => ready,
-    release(r) {
+    release(r, at) {
       rate = r;
       releasedAt = ctx.currentTime;
       log.push(`release ${r}`);
+      releases.push(at);
     },
     position: () => pos + (rate ?? 0) * (ctx.currentTime - releasedAt),
     positionAt: (t) => (rate === null ? null : pos + rate * (t - releasedAt)),
     fadeOut: (when) => void log.push(`fadeOut ${when}`),
   };
-  return { voice, log };
+  return { voice, log, releases };
 }
 
 function setup({ voiceReady = false } = {}) {
@@ -88,7 +90,7 @@ function setup({ voiceReady = false } = {}) {
       return { duration: 100, sampleRate: 48000 } as AudioBuffer;
     },
   } as unknown as AudioContext;
-  const { voice, log } = fakeVoice(ctx as unknown as { currentTime: number }, voiceReady);
+  const { voice, log, releases } = fakeVoice(ctx as unknown as { currentTime: number }, voiceReady);
   let clock = 0;
   const deck = createDeckPlayer(
     ctx,
@@ -104,7 +106,7 @@ function setup({ voiceReady = false } = {}) {
   const tick = (seconds: number) => {
     clock += seconds;
   };
-  return { deck, shifters, log, tick, ctx: ctx as unknown as { currentTime: number } };
+  return { deck, shifters, log, releases, tick, ctx: ctx as unknown as { currentTime: number } };
 }
 
 const audio = new File([new Uint8Array([1])], 'a.wav');
@@ -357,6 +359,20 @@ describe('deck player', () => {
     expect(spreads[1]).toBeCloseTo(0.016);
     expect(spreads[2]).toBe(0.1);
     expect(spreads[3]).toBe(0.008);
+  });
+
+  it('lets go as of a moment ago when the hand left a while back (a trackpad coast told apart late)', async () => {
+    const { deck, releases, ctx } = setup();
+    await deck.load(audio);
+    deck.seek(30);
+    deck.play();
+    deck.scratch(-0.5);
+    ctx.currentTime = 2;
+    deck.endScratch();
+    deck.scratch(-0.5);
+    deck.endScratch(0.1);
+    expect(releases.at(-2)).toBeCloseTo(2);
+    expect(releases.at(-1)).toBeCloseTo(1.9);
   });
 
   it('lets go into the motor at once and hands over to the stretcher on its next block', async () => {

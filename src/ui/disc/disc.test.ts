@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDisc } from './disc';
 
+/** Seconds of track for a trackpad step of `px` pixels down (1 notch = 100 px = 0.15 s). */
+const secondsFor = (px: number) => (px / 100) * 0.15;
+
 function setup() {
   const onScratch = vi.fn();
   const onScratchEnd = vi.fn();
@@ -51,16 +54,46 @@ describe('disc', () => {
     expect(onScratch.mock.calls[1][0]).toBeCloseTo(0.0045);
   });
 
-  it('lets go as soon as the trackpad starts coasting, and ignores the coast', () => {
+  it('lets go once the trackpad is clearly coasting, as of when the coast began, and ignores the coast', () => {
     const { disc, onScratch, onScratchEnd, wheel } = setup();
     disc.setDisabled(false);
-    for (const d of [10, 14, 18, 16, 13, 10, 8, 6, 4, 2, 1]) {
+    // A flick and the long run-down macOS sends after the fingers lift.
+    for (const d of [10, 14, 18, 16, 13, 10, 9, 8, 7, 6, 5, 4, 4, 3, 3, 2, 2, 1, 1]) {
       wheel(d);
       vi.advanceTimersByTime(16);
     }
     expect(onScratchEnd).toHaveBeenCalledTimes(1);
+    // Let go 7 steps of 16 ms after the coast was spotted (at the 10).
+    expect(onScratchEnd.mock.calls[0][0]).toBeCloseTo(0.112);
     expect(onScratch).toHaveBeenCalledTimes(5); // up to the peak and the first slowdowns
     expect(disc.el.classList.contains('is-dragging')).toBe(false);
+  });
+
+  it('keeps holding when the fingers slow to a stop and rest, and plays the last small moves', () => {
+    const { disc, onScratch, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    for (const d of [10, 14, 18, 16, 13, 10, 6, 3]) {
+      wheel(d);
+      vi.advanceTimersByTime(16);
+    }
+    expect(onScratch).toHaveBeenCalledTimes(5); // the slowdown held back while unclear
+    vi.advanceTimersByTime(5000);
+    expect(onScratchEnd).not.toHaveBeenCalled();
+    expect(onScratch).toHaveBeenCalledTimes(6);
+    expect(onScratch.mock.calls[5][0]).toBeCloseTo(secondsFor(10 + 6 + 3));
+    expect(disc.el.classList.contains('is-dragging')).toBe(true);
+  });
+
+  it('carries on scratching when the fingers push again after slowing', () => {
+    const { disc, onScratch, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    for (const d of [10, 14, 18, 16, 13, 10, 6, 12, 15]) {
+      wheel(d);
+      vi.advanceTimersByTime(16);
+    }
+    expect(onScratchEnd).not.toHaveBeenCalled();
+    // The held-back 10 + 6 come out together, then the 12 and the 15.
+    expect(onScratch.mock.calls.slice(5).map((c) => c[0])).toEqual([secondsFor(16), secondsFor(12), secondsFor(15)].map((v) => expect.closeTo(v)));
   });
 
   it('holds the record while trackpad fingers rest, however long', () => {

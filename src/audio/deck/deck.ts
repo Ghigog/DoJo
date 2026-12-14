@@ -34,8 +34,11 @@ export interface DeckPlayer {
   setNudge(percent: number): void;
   /** Move the record by deltaSeconds of track (negative = backwards) and sound it. */
   scratch(deltaSeconds: number): void;
-  /** Let go of the record; playback resumes from where it was scratched to. */
-  endScratch(): void;
+  /**
+   * Let go of the record; playback resumes from where it was scratched to. `agoSeconds`: the
+   * hand left a record held still that long ago, so it plays on from where it would be by now.
+   */
+  endScratch(agoSeconds?: number): void;
   getPosition(): number;
   getDuration(): number;
   getCuePoint(): number;
@@ -370,14 +373,14 @@ export function createDeckPlayer(
       handTarget = Math.min(Math.max(handTarget + deltaSeconds, 0), duration());
       voice.move(handTarget, spread);
     },
-    endScratch() {
+    endScratch(agoSeconds = 0) {
       if (!scratching || !voice || !shifter) return;
       scratching = false;
       if (resumeAfterScratch && connected) {
         // The motor takes the record on at the deck's tempo at once; the stretcher picks
         // up from it on its next block, so there is no gap. Let go on a beat the DJ hears: a record held
         // still starts as if let go that long ago, like a Play (see `startFromRecord`).
-        voice.release(shifterTempo(), ctx.currentTime - startLead());
+        voice.release(shifterTempo(), ctx.currentTime - startLead() - Math.max(0, agoSeconds));
         handingOff = true;
         handoffWaits = 0;
         shifter.beforeBlock = handOff;
