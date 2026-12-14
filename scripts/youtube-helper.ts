@@ -22,6 +22,11 @@ export const MAX_PLAYLIST_ENTRIES = 300;
 /** Longer videos (and live streams) are refused: 3 hours covers long DJ mixes. */
 export const MAX_SECONDS = 3 * 60 * 60;
 /** Sent with the helper's own page reads, so YouTube serves its usual desktop page. */
+/** The web client version YouTube's JSON API is asked as, unless the page names its own. */
+const INNERTUBE_VERSION = '2.20261201.01.00';
+/** Wait before the last try at a page that came back without its tracks. */
+const PAGE_RETRY_MS = 1000;
+
 const BROWSER_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -87,7 +92,8 @@ export function mixSeed(playlistId: string): string | null {
 
 /** The JSON object assigned to `name` in a page's script (`ytInitialData = {...};`), or null. */
 export function scriptJson(html: string, name: string): unknown {
-  const at = html.search(new RegExp(`${name}\\s*=\\s*\\{`));
+  // `var ytInitialData = {` or `window["ytInitialData"] = {`: YouTube serves both.
+  const at = html.search(new RegExp(`${name}["'\\]]*\\s*=\\s*\\{`));
   if (at < 0) return null;
   const start = html.indexOf('{', at);
   let depth = 0;
@@ -124,23 +130,48 @@ const clockSeconds = (t: string | undefined): number | null => {
   return t.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
 };
 
+type Json = Record<string, unknown>;
+/** The value at a dotted path (numbers index arrays), or undefined. */
+const at = (v: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Json)[k] : undefined), v);
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
 /**
  * A Mix as its watch page lists it (the side panel's playlist in `ytInitialData`): what yt-dlp
  * reads too, but one plain request, with no yt-dlp start-up. Null when the page has no playlist.
  */
 export function mixFromWatchPage(html: string): HelperListing | null {
-  const data = scriptJson(html, 'ytInitialData') as {
-    contents?: { twoColumnWatchNextResults?: { playlist?: { playlist?: { title?: unknown; contents?: unknown } } } };
-  } | null;
-  const playlist = data?.contents?.twoColumnWatchNextResults?.playlist?.playlist;
+  return mixFromData(scriptJson(html, 'ytInitialData'));
+}
+
+/** The first object under `v` (itself included) that carries a video id, or undefined. */
+function findVideo(v: unknown, depth = 0): Json | undefined {
+  if (!v || typeof v !== 'object' || depth > 6) return undefined;
+  const o = v as Json;
+  if (typeof o.videoId === 'string') return o;
+  for (const child of Object.values(o)) {
+    const found = findVideo(child, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * A Mix from watch-page data: the page's `ytInitialData`, or the same shape from YouTube's
+ * `next` API. Items are `playlistPanelVideoRenderer`; any other item that carries a video id is
+ * read the same way, so a renamed renderer doesn't lose the Mix.
+ */
+export function mixFromData(data: unknown): HelperListing | null {
+  const playlist = at(data, 'contents.twoColumnWatchNextResults.playlist.playlist') as Json | undefined;
   if (!playlist || !Array.isArray(playlist.contents)) return null;
   const entries: HelperEntry[] = [];
-  for (const item of playlist.contents as { playlistPanelVideoRenderer?: Record<string, unknown> }[]) {
-    const r = item?.playlistPanelVideoRenderer;
+  for (const item of playlist.contents as Json[]) {
+    if (!item || typeof item !== 'object' || item.automixPreviewVideoRenderer) continue;
+    const r = (item.playlistPanelVideoRenderer as Json | undefined) ?? findVideo(item);
     if (!r || r.unplayableText) continue;
     const entry = entryFromInfo({
       id: r.videoId,
-      title: runsText(r.title),
+      title: runsText(r.title) ?? str(at(r, 'title.content')),
       duration: clockSeconds(runsText(r.lengthText)),
       channel: runsText(r.shortBylineText) ?? runsText(r.longBylineText),
     });
@@ -155,11 +186,6 @@ export interface PagePlaylist extends HelperListing {
   more: boolean;
 }
 
-type Json = Record<string, unknown>;
-/** The value at a dotted path (numbers index arrays), or undefined. */
-const at = (v: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Json)[k] : undefined), v);
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 /**
  * A plain playlist read from its /playlist page (`ytInitialData`): the first 100 tracks, what
@@ -167,7 +193,11 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim
  * (2026) or the older `playlistVideoRenderer`. Null when the page has no list.
  */
 export function playlistFromPage(html: string): PagePlaylist | null {
-  const data = scriptJson(html, 'ytInitialData');
+  return playlistFromData(scriptJson(html, 'ytInitialData'));
+}
+
+/** A plain playlist from its page's `ytInitialData`, or the same shape from YouTube's `browse` API. */
+export function playlistFromData(data: unknown): PagePlaylist | null {
   const list =
     at(data, 'contents.twoColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.itemSectionRenderer.contents') ??
     null;
@@ -470,7 +500,7 @@ export function createYouTubeHelper({
         add(entry, 'oEmbed');
         changed();
       });
-      void readPage(id, mixFromWatchPage).then((mix) => {
+      void readFast<HelperListing>(id, true).then((mix) => {
         if (!mix || job.done) return;
         job.title ??= mix.title;
         fromPage = mix.entries.length;
@@ -484,7 +514,7 @@ export function createYouTubeHelper({
     } else {
       // A plain playlist: its page has the first 100 tracks. With no more pages that's the whole
       // listing; with more, yt-dlp goes on and brings the rest (the first 100 again are skipped).
-      void readPage(id, playlistFromPage).then((page) => {
+      void readFast<PagePlaylist>(id, false).then((page) => {
         if (!page || job.done) return;
         job.title ??= page.title;
         fromPage = page.entries.length;
@@ -530,18 +560,54 @@ export function createYouTubeHelper({
     return job;
   }
 
-  /** A watch or playlist page, parsed, or null (any failure: yt-dlp still lists it). */
-  async function readPage<T>(playlistId: string, parse: (html: string) => T | null): Promise<T | null> {
-    try {
-      const res = await doFetch(playlistUrl(playlistId), {
-        headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': BROWSER_UA },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return null;
-      return parse(await res.text());
-    } catch {
-      return null;
-    }
+  /**
+   * A Mix or plain playlist read without yt-dlp, or null (yt-dlp still lists it). YouTube doesn't
+   * always serve the page the same way, so a miss goes on to YouTube's own JSON API (what the
+   * page itself calls, and yt-dlp too), then the page once more; each miss says why in the log.
+   */
+  async function readFast<T>(id: string, mix: boolean): Promise<T | null> {
+    const name = mix ? 'watch page' : 'playlist page';
+    const fromData = (mix ? mixFromData : playlistFromData) as (data: unknown) => T | null;
+    let clientVersion = INNERTUBE_VERSION;
+    const missed = (why: string) => log(`  YouTube ${id}: ${name} missed (${why})`);
+    const page = async (): Promise<T | null> => {
+      try {
+        const res = await doFetch(playlistUrl(id), {
+          headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': BROWSER_UA },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return missed(`HTTP ${res.status}`), null;
+        const html = await res.text();
+        clientVersion = /"INNERTUBE_CLIENT_VERSION":"([\d.]+)"/.exec(html)?.[1] ?? clientVersion;
+        const data = scriptJson(html, 'ytInitialData');
+        if (!data) return missed(`no ytInitialData${res.url && !res.url.startsWith('https://www.youtube.com/') ? ` at ${res.url.slice(0, 60)}` : ''}`), null;
+        return fromData(data) ?? (missed('no tracks in ytInitialData'), null);
+      } catch (err) {
+        return missed(err instanceof Error ? err.message : 'fetch failed'), null;
+      }
+    };
+    const api = async (): Promise<T | null> => {
+      const seed = mixSeed(id);
+      const body = mix ? { videoId: seed, playlistId: id } : { browseId: `VL${id}` };
+      try {
+        const res = await doFetch(`https://www.youtube.com/youtubei/v1/${mix ? 'next' : 'browse'}?prettyPrint=false`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': BROWSER_UA,
+            'X-YouTube-Client-Name': '1',
+            'X-YouTube-Client-Version': clientVersion,
+          },
+          body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } }, ...body }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return missed(`API HTTP ${res.status}`), null;
+        return fromData(await res.json()) ?? (missed('no tracks from the API'), null);
+      } catch (err) {
+        return missed(`API ${err instanceof Error ? err.message : 'failed'}`), null;
+      }
+    };
+    return (await page()) ?? (await api()) ?? (await new Promise((r) => setTimeout(r, PAGE_RETRY_MS)), await page());
   }
 
   /** A video's title and channel from YouTube's oEmbed (no yt-dlp start-up), or null. */

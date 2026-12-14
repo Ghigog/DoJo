@@ -12,6 +12,7 @@ import {
   isAllowedRequest,
   isBotCheck,
   listingFromInfo,
+  mixFromData,
   mixFromWatchPage,
   mixSeed,
   playlistFromPage,
@@ -175,6 +176,7 @@ describe('pure helpers', () => {
   it("reads a Mix from its watch page's ytInitialData", () => {
     expect(scriptJson('x = 1; ytInitialData = {"a":"}{\\"","b":{"c":[1]}};</script>', 'ytInitialData')).toEqual({ a: '}{"', b: { c: [1] } });
     expect(scriptJson('<html></html>', 'ytInitialData')).toBeNull();
+    expect(scriptJson('<script>window["ytInitialData"] = {"a":1};</script>', 'ytInitialData')).toEqual({ a: 1 });
     const mix = mixFromWatchPage(watchPageHtml(['aaaaaaaaaaa', 'bbbbbbbbbbb']));
     expect(mix).toEqual({
       title: 'Mix – One',
@@ -184,6 +186,25 @@ describe('pure helpers', () => {
       ],
     });
     expect(mixFromWatchPage('<html>no data</html>')).toBeNull();
+  });
+
+  it('reads a Mix item under another renderer name by its video id', () => {
+    const data = {
+      contents: {
+        twoColumnWatchNextResults: {
+          playlist: {
+            playlist: {
+              title: 'Mix – One',
+              contents: [
+                { someNewVideoRenderer: { inner: { videoId: 'aaaaaaaaaaa', title: { runs: [{ text: 'One' }] } } } },
+                { automixPreviewVideoRenderer: { content: { videoId: 'zzzzzzzzzzz' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    expect(mixFromData(data)?.entries).toEqual([{ id: 'aaaaaaaaaaa', title: 'One', duration: null }]);
   });
 
   it('types audio by extension', () => {
@@ -342,6 +363,34 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     });
     expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'ccccccccccc']);
     expect(job.error).toBeNull();
+  });
+
+  it("asks YouTube's API for a Mix when the watch page comes without it, and logs why", async () => {
+    const logs: string[] = [];
+    const watchData = JSON.parse(/ytInitialData = (.*);<\/script>/.exec(watchPageHtml(['aaaaaaaaaaa', 'bbbbbbbbbbb']))![1]) as unknown;
+    const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes('oembed')) return new Response('Unauthorized', { status: 401 });
+      if (u.includes('/youtubei/v1/next')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(String(init?.body))).toMatchObject({ videoId: 'aaaaaaaaaaa', playlistId: 'RDaaaaaaaaaaa' });
+        return Response.json(watchData);
+      }
+      return new Response('<html>consent</html>');
+    });
+    const apiHelper = createYouTubeHelper({ bin: fakeYtDlp(dir), cacheDir, fetch, log: (l) => logs.push(l) });
+    const job = apiHelper.listStream('RDaaaaaaaaaaa');
+    await new Promise<void>((done) => {
+      const stop = job.watch(() => {
+        if (job.done) {
+          stop();
+          done();
+        }
+      });
+    });
+    expect(job.entries.map((e) => e.id)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+    expect(logs.join('\n')).toContain('watch page missed (no ytInitialData)');
+    expect(logs.join('\n')).toContain('watch page done');
   });
 
   it("reads a YouTube Mix from its seed video's page, capped at its first 25 tracks", async () => {
