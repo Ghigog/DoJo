@@ -271,4 +271,4 @@ body::before {
 .app-pops > .dojo-tricks-pops { position: relative; top: 0; left: 0; min-width: 0; min-height: 0; grid-area: 1 / 1; }
 .app-sync-board { display: flex; grid-area: 1 / 1; }
 .app-sync-board:empty,
-.app-pops:has(> .dojo-tricks-pops:not([data-state='idle'])) > .app-sync-board { display: none; }
+.app-pops:has(> .dojo-tricks-pops:not([data-state='idle']):not([data-blank='true'])) > .app-sync-board { display: none; }

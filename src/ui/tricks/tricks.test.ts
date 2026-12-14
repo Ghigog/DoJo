@@ -87,6 +87,18 @@ describe('trick HUD', () => {
     expect(t.pops.querySelector('.dojo-progress')).toBeNull();
   });
 
+  it('hides the popup once its last bar goes with no trick in the line, rather than leave an empty box', () => {
+    const { t } = rig();
+    t.handle({ type: 'open', out: 'A', in: 'B' });
+    expect(t.pops.dataset.blank).toBe('true');
+    const raida: Progress = { key: 'raida', id: 'raida', value: 1, max: 8, unit: 'beats', marks: [] };
+    t.handle({ type: 'progress', items: [raida] });
+    expect(t.pops.dataset.blank).toBe('false');
+    t.handle({ type: 'progress', items: [] });
+    expect(t.pops.dataset.state).toBe('line');
+    expect(t.pops.dataset.blank).toBe('true');
+  });
+
   it('leaves the Marsta! hold and guide out: they show beside the coach as Syncing… / Synced!', () => {
     const { t } = rig();
     const marsta: Progress = { key: 'marsta', id: 'marsta', value: 2, max: 4, unit: 'beats', marks: [{ at: 4, stars: 1 }], hint: 'Locked.' };

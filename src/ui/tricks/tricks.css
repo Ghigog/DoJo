@@ -169,7 +169,8 @@
   transition: opacity 300ms var(--ease-out);
   animation: dojo-tricks-in var(--motion-base) var(--ease-bounce) both;
 }
-.dojo-tricks-pops[data-state='idle'] { display: none; }
+.dojo-tricks-pops[data-state='idle'],
+.dojo-tricks-pops[data-blank='true'] { display: none; }
 .dojo-tricks-pops[data-fading='true'] { opacity: 0; }
 .dojo-tricks-pops[data-state='land'] { background: var(--color-good); }
 .dojo-tricks-pops[data-state='bail'] { box-shadow: 6px 6px 0 var(--color-bad); padding-left: var(--space-2); }

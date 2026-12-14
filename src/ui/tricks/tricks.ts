@@ -458,7 +458,24 @@ export function createTricks(options: TricksOptions = {}) {
     clearPops();
   }
 
-  return { board, pops, handle, clear };
+  /**
+   * Nothing to show (a line open with no trick yet, its bars gone): the popup hides rather than sit as an empty box.
+   */
+  function markBlank() {
+    pops.dataset.blank = String([stack, total, result, meters].every((part) => !part.childElementCount));
+  }
+  return {
+    board,
+    pops,
+    handle(e: TrickEvent) {
+      handle(e);
+      markBlank();
+    },
+    clear() {
+      clear();
+      markBlank();
+    },
+  };
 }
 
 export type Tricks = ReturnType<typeof createTricks>;
