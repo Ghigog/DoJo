@@ -40,9 +40,10 @@ describe('coach call bubble', () => {
     expect(callWords({ id: 'wosha', band: 'high', out: 'A', in: 'B' }).head).toBe('Fade out the highs');
     expect(callWords({ id: 'wosha', band: 'high' }).how).toBe('Transition to the other deck by slowly turning a deck\'s High down over 2 bars.');
     // Every transition says so; the rest say what they're for.
-    for (const id of ['drop', 'dabbul', 'raida', 'blenda', 'kat', 'swop', 'scratcha', 'backwud', 'wosha'] as TrickId[]) {
+    for (const id of ['drop', 'dabbul', 'raida', 'kat', 'swop', 'scratcha', 'backwud', 'wosha'] as TrickId[]) {
       expect(callWords({ id, band: 'low' }).how).toMatch(/^Transition to the other deck by /);
     }
+    expect(callWords({ id: 'blenda' }).how).toBe('Mix both tracks by playing them together, one Low down, for a bar.');
     expect(barsText(1)).toBe('1 bar left');
     expect(sectionText(11)).toBe('New section in 3 bars');
     expect(sectionText(3)).toBe('Go in 3');
@@ -51,8 +52,8 @@ describe('coach call bubble', () => {
   it('starts with Sync while the tempos are apart', () => {
     expect(stepText('Snap the crossfader across on a beat.', true)).toBe('Sync first, then snap the crossfader across on a beat.');
     expect(stepText('Snap the crossfader across on a beat.')).toBe('Snap the crossfader across on a beat.');
-    expect(stepText('Transition to the other deck by playing both together, one Low down.', false, true))
-      .toBe('Line up the kicks first, then transition to the other deck by playing both together, one Low down.');
+    expect(stepText('Mix both tracks by playing them together, one Low down, for a bar.', false, true))
+      .toBe('Line up the kicks first, then mix both tracks by playing them together, one Low down, for a bar.');
     const call = createCoachCall({ onDismiss: () => {} });
     call.render({ call: { id: 'kat' }, status: 'open', barsLeft: 16, sectionIn: null, matchFirst: true });
     expect(call.el.textContent).toContain('Sync first, then transition to the other deck by snapping the crossfader');

@@ -31,28 +31,29 @@ test.describe('Fade tricks', () => {
 });
 
 test.describe('Blenda!', () => {
-  test('★: both basses up, matched, heard a bar', async ({ page }) => {
+  test('★: deck B in with its Low dragged down by mouse, held a bar', async ({ page }) => {
     const dojo = await Dojo.open(page);
     await setupMix(dojo);
+    await dojo.dragKnob('B:low', -1, { ms: 300 });
     await snapFader(dojo, 'B', 'up');
     await dojo.expectStars('blenda', 1, 10_000);
     await dojo.expectNoBail();
   });
 
-  test('★★: deck B in with its Low dragged down by mouse, held a bar', async ({ page }) => {
-    const dojo = await Dojo.open(page);
-    await setupMix(dojo);
-    await dojo.dragKnob('B:low', -1, { ms: 300 });
-    await snapFader(dojo, 'B', 'up');
-    await dojo.expectStars('blenda', 2, 10_000);
-    await dojo.expectNoBail();
-  });
-
-  test('★★★: one Low killed (Alt+N) for 3 bars of blend', async ({ page }) => {
+  test('★★: one Low killed (Alt+N), held 3 bars', async ({ page }) => {
     const dojo = await Dojo.open(page);
     await setupMix(dojo, { killB: ['low'] });
     await snapFader(dojo, 'B', 'up');
-    await dojo.expectStars('blenda', 3, 15_000);
+    await dojo.expectStars('blenda', 2, 15_000);
+    await dojo.expectNoBail();
+  });
+
+  test('★★★: in on deck A\'s section start, held 8 bars', async ({ page }) => {
+    const dojo = await Dojo.open(page);
+    await setupMix(dojo, { killB: ['low'] });
+    await dojo.untilBeat('A', 32, { leadMs: await dojo.inputLag() });
+    await snapFader(dojo, 'B', 'up');
+    await dojo.expectStars('blenda', 3, 50_000);
     await dojo.expectNoBail();
   });
 });

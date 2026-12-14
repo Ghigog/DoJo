@@ -53,8 +53,8 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   blenda: {
     name: 'Blenda!', term: 'Long blend', points: 200, group: 'fade',
     how: 'Play both tracks together, kicks locked, one Low down.',
-    stars: ['Both matched and heard for a bar', 'One bass down for a bar', 'One bass down for 3 bars'],
-    next: ['Drop one Low for ★★.', 'Hold it 3 bars for ★★★.'],
+    stars: ['Together a bar, one Low down', 'Held 3 bars', 'Started on a section start, held 8 bars'],
+    next: ['Hold it 3 bars for ★★.', 'Start on a section and hold 8 bars for ★★★.'],
   },
   drop: {
     name: 'Drop!', term: 'Drop-in from the cue', points: 300, group: 'fade', timed: true,
