@@ -38,6 +38,7 @@ import { startSampler, tapMixer, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
 import { createTrickCaller } from '../game/tricks/caller';
 import { createCoachCall } from '../ui/coach-call/coach-call';
+import { createSyncStatus } from '../ui/sync-status/sync-status';
 import { createTrickList } from '../ui/trick-list/trick-list';
 import { createTutor } from '../game/tutorial/tutor';
 import { beltFor } from '../game/tutorial/belt';
@@ -53,6 +54,9 @@ const COACH_GAP = 16;
 /** Where the decks show the FX pad, and so where a lesson takes its place as a strip (deck.css, fx-pad.css). */
 const LESSON_STRIP_QUERY = '(min-width: 760px) and (min-height: 501px)';
 const COACH_NARROW_MAX = 380;
+/** The sync status's narrowest and widest (px) in the header's gap beside the coach. */
+const SYNC_MIN = 110;
+const SYNC_MAX = 300;
 const SOUND_ON_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 const SOUND_OFF_ICON =
@@ -103,6 +107,8 @@ export function createApp(root: HTMLElement): void {
     belt?: (belt: ReturnType<typeof beltFor>) => void;
   } = {};
   const trickList = createTrickList({ onCall: (ask) => caller.request(ask) });
+  // "Syncing…" / "Synced!" in the header's gap beside the coach, while the decks come together (free play only).
+  const sync = createSyncStatus();
   const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood), onOpenList: (part) => trickList.open(part) });
   // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
   // touches the music.
@@ -187,7 +193,11 @@ export function createApp(root: HTMLElement): void {
       probe.events.push({ ...e, at: clock(), beatA: s ? beatAt(s.decks.A) : null, beatB: s ? beatAt(s.decks.B) : null });
     }
     // In a lesson nothing scores: the popup stays quiet and the coach's bubble shows the trick under way.
-    if (!tutor.isOn()) tricks.handle(e);
+    if (!tutor.isOn()) {
+      tricks.handle(e);
+      if (e.type === 'progress') sync.progress(e.items);
+      else if (e.type === 'trick' && e.entries.some((x) => x.id === 'marsta')) sync.synced();
+    }
     else if (e.type === 'progress') tutorial.setProgress(e.items);
     tutor.trick(e);
     caller.trick(e);
@@ -382,7 +392,10 @@ export function createApp(root: HTMLElement): void {
         if (tutor.isOn() !== practising) {
           practising = tutor.isOn();
           engine.setPractice(practising);
-          if (practising) tricks.clear();
+          if (practising) {
+            tricks.clear();
+            sync.clear();
+          }
           else tutorial.setProgress([]);
         }
         engine.sample(snap);
@@ -743,7 +756,13 @@ export function createApp(root: HTMLElement): void {
   });
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';
-  coachSlot.append(coach.el, tutorial.bubble, coachCall.el);
+  const syncSlot = document.createElement('div');
+  syncSlot.className = 'app-sync';
+  syncSlot.append(sync.el);
+  coachSlot.append(coach.el, syncSlot, tutorial.bubble, coachCall.el);
+  const boardSync = document.createElement('div');
+  boardSync.className = 'app-sync-board';
+  tricks.board.append(boardSync);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
   tools.append(tutorial.button, keyLegend, allKeys, keyList, sounds.el);
@@ -763,10 +782,22 @@ export function createApp(root: HTMLElement): void {
     coachSlot.style.setProperty('--bubble-left', `${Math.round(left)}px`);
     coachSlot.style.setProperty('--bubble-width', `${Math.max(0, Math.round(width))}px`);
     coachSlot.style.setProperty('--bubble-top', wide ? '0px' : `${Math.round(head.bottom - slot.top + COACH_GAP / 2)}px`);
+    // The sync status sits in the empty gap beside the coach, never over the brand or the tools: right of the coach
+    // where there's room, else left of it, else not at all.
+    const toolsLeft = Math.min(...[...tools.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width).map((r) => r.left), head.right);
+    const brandRight = Math.max(...[...brand.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width).map((r) => r.right), head.left);
+    const rightRoom = Math.floor(toolsLeft - slot.right - 2 * COACH_GAP);
+    const leftRoom = Math.floor(slot.left - brandRight - 2 * COACH_GAP);
+    const side = rightRoom >= SYNC_MIN ? 'right' : leftRoom >= SYNC_MIN ? 'left' : 'none';
+    coachSlot.dataset.syncRoom = side;
+    // No gap beside the coach (phones, narrow windows): it lies over the score board instead, like the trick popup.
+    const host = side === 'none' ? boardSync : syncSlot;
+    if (sync.el.parentElement !== host) host.append(sync.el);
+    coachSlot.style.setProperty('--sync-width', `${Math.max(0, Math.min(SYNC_MAX, side === 'left' ? leftRoom : rightRoom))}px`);
   };
   // Measured again whenever a bubble shows (it goes from no size to some), and when the window or header resizes.
   const roomObserver = new ResizeObserver(placeCoachBubble);
-  for (const box of [header, deckB.el, tutorial.bubble, coachCall.el]) roomObserver.observe(box);
+  for (const box of [header, deckB.el, tutorial.bubble, coachCall.el, tools]) roomObserver.observe(box);
 
   // While a lesson runs, wherever the decks show the FX pad (not on phones), the lesson takes the pad's place: the
   // coach and his bubble on deck A, the lesson's progress and plan on deck B, on a black strip.

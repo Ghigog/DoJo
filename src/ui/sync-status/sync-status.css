@@ -1,0 +1,53 @@
+/* The beatmatch status: a small paper tag in the header's gap beside the coach. "Syncing…" with the live gap under
+   it and a thin hold bar in the Deck group's colour; "Synced!" on green, then it fades. It never takes a pointer. */
+.dojo-sync-status {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 3px var(--space-2) 4px;
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-ink);
+  pointer-events: none;
+  transition: opacity 300ms var(--ease-out);
+  animation: dojo-sync-in var(--motion-base) var(--ease-bounce) both;
+}
+.dojo-sync-status[data-state='idle'] { display: none; }
+.dojo-sync-status[data-fading='true'] { opacity: 0; }
+.dojo-sync-status[data-state='synced'] { background: var(--color-good); }
+.dojo-sync-word {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+  font-size: var(--text-4);
+  line-height: var(--line-heading);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-sync-status[data-state='synced'] .dojo-sync-word { font-size: var(--text-5); }
+.dojo-sync-detail {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-1);
+  font-weight: 700;
+  line-height: 1.2;
+  /* Two lines at most where the gap is narrow. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dojo-sync-detail[hidden],
+.dojo-sync-track[hidden] { display: none; }
+.dojo-sync-track { width: 100%; min-width: 72px; height: 4px; border: 1px solid var(--color-ink); background: var(--color-card); }
+.dojo-sync-fill { display: block; height: 100%; width: calc(var(--p) * 100%); background: var(--color-group-deck); transition: width 120ms linear; }
+@keyframes dojo-sync-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-sync-status { animation: none; }
+  .dojo-sync-fill { transition: none; }
+}

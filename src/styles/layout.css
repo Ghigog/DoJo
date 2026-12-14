@@ -239,3 +239,31 @@ body::before {
 
 /* While a lesson runs in the decks' strip, the coach is down there with his bubble: the header keeps his place. */
 [data-lesson-strip] .app-coach > .dojo-character { visibility: hidden; }
+
+/* The sync status ("Syncing…" / "Synced!") in the header's gap beside the coach, measured in app.ts: right of the
+   coach where there's room, else left of it, else hidden. It never covers the brand, the score or the tools. */
+.app-sync {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 16px);
+  width: var(--sync-width, 0px);
+  transform: translateY(-50%);
+  display: flex;
+  pointer-events: none;
+  z-index: 5;
+}
+.app-coach[data-sync-room='left'] > .app-sync { left: auto; right: calc(100% + 16px); justify-content: flex-end; }
+.app-coach[data-sync-room='none'] > .app-sync,
+.app-coach:not([data-sync-room]) > .app-sync { display: none; }
+/* With no gap beside the coach it lies over the score board, where the trick popup goes, and waits while that shows. */
+.app-sync-board {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  left: calc(-1 * var(--space-1));
+  z-index: 20;
+  display: flex;
+  max-width: calc(100vw - 2 * var(--space-4));
+  pointer-events: none;
+}
+.app-sync-board:empty,
+.dojo-tricks-board:has(> .dojo-tricks-pops:not([data-state='idle'])) > .app-sync-board { display: none; }

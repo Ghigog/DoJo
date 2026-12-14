@@ -18,6 +18,10 @@ export interface TricksOptions {
 
 /** How long a landed line's stamp stays before everything fades, and how long a bail card stays. */
 export const LAND_MS = 2200;
+/** A landed card with the coach's next-star tip stays a little longer, to read the line. */
+export const LAND_TIP_MS = 3200;
+/** Stickers on the landed card, at most. */
+export const LAND_ICONS = 3;
 export const BAIL_MS = 4000;
 export const MOOD_MS = 2500;
 /** Popups shown at once; older ones in the line drop off. */
@@ -38,6 +42,29 @@ export const starText = (stars: Stars) => '★'.repeat(stars) + '☆'.repeat(3 -
 export function nextStarTip(e: Pick<LineEntry, 'kind' | 'id' | 'stars'>): string | null {
   if (e.kind !== 'trick' || !e.stars || e.stars >= 3) return null;
   return TRICKS[e.id as TrickId].next?.[e.stars - 1] ?? null;
+}
+
+/** The landed card's stickers: the line's tricks, newest first, one each, at most LAND_ICONS. */
+export function landedIcons(line: readonly Pick<LineEntry, 'id' | 'band'>[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const e of [...line].reverse()) {
+    for (const img of trickIcon(e.id, e.band)) {
+      if (seen.has(img) || out.length >= LAND_ICONS) continue;
+      seen.add(img);
+      out.push(img);
+    }
+  }
+  return out;
+}
+
+/** The landed card's one coach line: the next-star tip of the newest trick short of ★★★, if any. */
+export function landedTip(line: readonly Pick<LineEntry, 'kind' | 'id' | 'stars'>[]): string | null {
+  for (const e of [...line].reverse()) {
+    const tip = nextStarTip(e);
+    if (tip) return tip;
+  }
+  return null;
 }
 
 /** "1 / 2 bars", "3 / 8 cuts". */
@@ -314,9 +341,7 @@ export function createTricks(options: TricksOptions = {}) {
   let lineOpen = false;
 
   function renderProgress(items: readonly Progress[]) {
-    // The Marsta! guide comes first: nothing else may push it out of the two rows shown.
-    const ordered = [...items].sort((a, b) => Number(b.id === 'marsta') - Number(a.id === 'marsta'));
-    meters.replaceChildren(...ordered.slice(0, 2).map(progressRow));
+    meters.replaceChildren(...items.slice(0, 2).map(progressRow));
     // No trick card yet: the popup's stripe takes the first bar's colour.
     if (!stack.children.length && items.length) setStripe(pops, TRICKS[items[0].id].group);
   }
@@ -349,17 +374,27 @@ export function createTricks(options: TricksOptions = {}) {
         scoreValue.textContent = fmt(e.score);
         scoreBox.setAttribute('aria-label', `Set score ${fmt(e.score)}. Show the trick list`);
         const before = lastTier;
-        showTotal(e.line.length ? e.line : shown, false);
+        const banked = e.line.length ? e.line : shown;
+        showTotal(banked, false);
         renderHeat(e.heat, e.tier);
         pops.dataset.state = 'land';
+        // The tricks' stickers with the points, and one short coach line on the next star, then gone.
         const stamp = el('div', 'dojo-tricks-stamp is-landed');
+        const icons = el('div', 'dojo-trick-icons');
+        icons.setAttribute('aria-hidden', 'true');
+        icons.innerHTML = landedIcons(banked).join('');
+        if (banked.length) setStripe(pops, groupOf(banked.at(-1)!.kind, banked.at(-1)!.id));
+        const tip = landedTip(banked);
         stamp.append(
+          icons,
           el('div', 'dojo-tricks-stamp-title', 'Landed'),
           el('div', 'dojo-tricks-stamp-pts', `+${fmt(e.total)}`),
           el('div', 'dojo-tricks-stamp-note', `Heat +${e.heatGain}${e.tier.name !== before.name ? ` · ${e.tier.name}` : ''}`),
         );
+        if (!icons.childElementCount) icons.remove();
+        if (tip) stamp.append(el('p', 'dojo-trick-next', tip));
         result.replaceChildren(stamp);
-        fadeAfter(LAND_MS);
+        fadeAfter(tip ? LAND_TIP_MS : LAND_MS);
         mood(e.tier.name === 'On fire' && before.name !== 'On fire' ? 'celebrate' : 'cheer');
         break;
       }
@@ -400,14 +435,17 @@ export function createTricks(options: TricksOptions = {}) {
       case 'heat':
         renderHeat(e.heat, e.tier);
         break;
-      case 'progress':
+      case 'progress': {
+        // Not Marsta!: the beatmatch shows as "Syncing…" / "Synced!" beside the coach (sync-status), not as a row here.
+        const items = e.items.filter((p) => p.id !== 'marsta');
         if (lineOpen) {
-          if (pops.dataset.state === 'line') renderProgress(e.items);
+          if (pops.dataset.state === 'line') renderProgress(items);
         } else {
-          freeItems = e.items;
+          freeItems = items;
           showFree();
         }
         break;
+      }
     }
   }
 

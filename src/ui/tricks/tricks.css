@@ -405,6 +405,14 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
+/* The landed card: the tricks' stickers on the left, LANDED, the points and the heat, then one coach line. */
+.dojo-tricks-stamp.is-landed { grid-template-columns: auto auto auto auto; }
+.is-landed .dojo-trick-icons { grid-row: 1 / span 2; grid-column: 1; align-self: center; padding: 0 var(--space-1) 0 0; transform: rotate(-4deg); }
+.is-landed .dojo-trick-icon { width: 44px; height: 44px; }
+.is-landed .dojo-trick-icons .dojo-trick-icon + .dojo-trick-icon { margin-left: -8px; }
+.is-landed .dojo-trick-next { grid-row: 2; grid-column: 2 / -1; margin: 0; color: var(--color-ink); }
+.is-landed:not(:has(.dojo-trick-icons)) .dojo-trick-next { grid-column: 1 / -1; }
+
 /* The bail card: its sticker on the left, name and term, the tip, and what it cost. */
 .dojo-tricks-stamp.is-bail { grid-template-columns: auto auto minmax(0, 1fr); align-items: center; animation-name: dojo-trick-fade; }
 .is-bail .dojo-trick-icons { grid-row: 1 / span 3; grid-column: 1; padding: 0 var(--space-2) 0 0; transform: rotate(-4deg); }
@@ -477,6 +485,7 @@
   .dojo-trick-name { font-size: var(--text-3); }
   .dojo-trick-pts { font-size: var(--text-2); }
   .dojo-trick-icon { width: 24px; height: 24px; }
+  .is-landed .dojo-trick-icon { width: 32px; height: 32px; }
   .dojo-tricks-num { font-size: var(--text-2); }
   .dojo-tricks-x { font-size: var(--text-1); }
   .dojo-tricks-unit { display: none; }
