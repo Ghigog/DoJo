@@ -283,6 +283,20 @@ describe('calls the DJ asks for', () => {
     expect(r.view().matchFirst).toBeUndefined();
   });
 
+  it('on a Blenda! call, says to line up the kicks first while they flam over 1/8 beat apart', () => {
+    const r = rig();
+    r.state.B = deck({ playing: true, position: 0.1 }); // a fifth of a beat behind at 120 BPM
+    r.run(1);
+    r.caller.request({ id: 'blenda' });
+    r.run(0.5);
+    expect(r.view().kicksFirst).toBeUndefined(); // B's clock is still settling after its start
+    r.run(7);
+    expect(r.view().kicksFirst).toBe(true);
+    r.state.B.position = r.state.A.position; // lined up (a jump: it settles again first)
+    r.run(7);
+    expect(r.view().kicksFirst).toBeUndefined();
+  });
+
   it('stays quiet while a lesson runs', () => {
     const r = rig();
     r.caller.setPaused(true);

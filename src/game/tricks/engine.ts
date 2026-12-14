@@ -73,7 +73,8 @@ export interface TrickState {
 // Thresholds, in the design doc's units.
 const UP = -0.1; // an EQ band at or over this is "up"
 const DOWN = -0.7; // at or under this, "down"
-const ON_BEAT = 1 / 8;
+/** On the beat: within an eighth of a beat (Blenda!'s kicks, a timed trick's moment). */
+export const ON_BEAT = 1 / 8;
 const TIGHT = 1 / 16;
 const PERFECT = 1 / 32;
 const CUT_SECONDS = 0.15;
@@ -98,9 +99,9 @@ const NAFF_LEVEL = 0.02;
  * seconds while it eases onto the time-stretcher (measured in Chromium): its beats aren't judged
  * against the other deck's until then.
  */
-const CLOCK_SETTLE_SECONDS = 6;
+export const CLOCK_SETTLE_SECONDS = 6;
 /** A playhead move this far off what the tempo explains is a jump (cue, seek, scratch). */
-const JUMP_SECONDS = 0.25;
+export const JUMP_SECONDS = 0.25;
 
 /** How far a beat position is from the nearest bar start (beat 1 of a bar), in beats. */
 const offBar = (beats: number) => offBeat(beats / 4) * 4;
@@ -746,8 +747,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const starsOf = (key: string) => L.entries.find((e) => e.key === key)?.stars ?? 0;
     const items: Progress[] = [];
     const span = history.filter((h) => h.t >= L.start);
-    // Raida!: the out fader came down (or in's went up) since the line opened, cleanly, and out is still heard.
-    if (span.length > 1 && !L.awarded.has('raida') && audible(s, L.out) && clean(span, L)) {
+    // Raida!: the out fader came down (or in's went up) since the line opened, cleanly, and out is still heard, and
+    // it's still moving: a fade parked halfway (a blend at the crossfader's middle) isn't a ride under way, so its bar
+    // goes rather than sit full (it comes back, timed from the fade's start, once the ride goes on).
+    if (span.length > 1 && !L.awarded.has('raida') && audible(s, L.out) && clean(span, L) && fadeMoving(s, L, beat)) {
       const outMax = Math.max(...span.map((h) => faderGain(h, L.out)));
       if (outMax - faderGain(s, L.out) >= 0.05) {
         // No helper line (Nico): the bar and its star ticks say it.
@@ -769,16 +772,22 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       // Wosha!: out's band on its way down, steadily, from where it was last up.
       const v = s.decks[L.out].eq[band];
       const from = washStart(history.map((h) => ({ t: h.t, v: h.decks[L.out].eq[band] })));
-      if (v < UP - 0.05 && v > KILLED && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`)) {
+      // Only while the knob turns down (in the last 2 beats): one left part way down isn't a wash under way, and as
+      // its turn ages out of the history the tail of a quick turn alone can read smooth (a Wosha! bar flashing up).
+      const turning = (at(s.t - 2 * beat)?.decks[L.out].eq[band] ?? v) - v > 0.005;
+      if (turning && v < UP - 0.05 && v > KILLED && from !== null && from >= L.start - 32 * beat && !L.awarded.has(`wosha:${band}`)) {
         const value = (s.t - from) / beat;
         const smooth = steady(L.out, band, from, s.t, beat);
-        // Too fast: said only mid-turn while it still moves (a quick Swop! down, left there, isn't a wash).
+        // Too fast: said only mid-turn while it still moves, and only after 2 beats of a steady wash (a quick Low
+        // down for a Blenda! or a Swop! is no wash: no bar telling the DJ to turn it back up).
         const ago = at(s.t - beat);
-        const moving = ago !== null && ago.decks[L.out].eq[band] - v > 0.02;
+        const washing = value >= 3 && steady(L.out, band, from, s.t - beat, beat);
+        const moving = washing && ago !== null && ago.decks[L.out].eq[band] - v > 0.02;
         const hint = !smooth
           ? 'Too fast: turn it back up.'
           : value < WASH_BEATS ? 'Slowly, all the way down.' : 'Bottom now for ★, or slower for more.';
-        if (smooth || (moving && v > DOWN)) {
+        // Not in the turn's first beat: every quick Low drop starts looking like a wash for a sample or two.
+        if (value >= 1 && (smooth || (moving && v > DOWN))) {
           items.push({
             key: `wosha:${band}`, id: 'wosha', band, value, max: 32, unit: 'beats',
             marks: [{ at: WASH_BEATS, stars: 1 }, { at: 16, stars: 2 }, { at: 32, stars: 3 }], hint,
@@ -908,6 +917,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const ago = at(s.t - beat);
     if (!ago) return false;
     return faderGain(ago, L.out) - faderGain(s, L.out) >= 0.05 || faderGain(s, L.in) - faderGain(ago, L.in) >= 0.05;
+  }
+  /** The out deck's level fell, or the in deck's rose, in the last bar: a fade still under way, whatever its age. */
+  function fadeMoving(s: Snapshot, L: Line, beat: number): boolean {
+    const ago = at(s.t - 4 * beat);
+    if (!ago) return false;
+    return faderGain(ago, L.out) - faderGain(s, L.out) >= 0.02 || faderGain(s, L.in) - faderGain(ago, L.in) >= 0.02;
   }
   /** The out fader never came back up, nor the in fader down, by more than 10%. */
   function clean(span: readonly Snapshot[], L: Line): boolean {

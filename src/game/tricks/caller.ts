@@ -1,7 +1,7 @@
 import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, TRICKS, type Band, type ComboId, type TrickId } from './catalog';
-import type { Progress, TrickEvent } from './engine';
+import { CLOCK_SETTLE_SECONDS, JUMP_SECONDS, ON_BEAT, type Progress, type TrickEvent } from './engine';
 import {
-  audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
+  audible, beatAt, beatSeconds, faderGain, matched, other, phaseGap, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
 } from './signals';
 
 /**
@@ -61,6 +61,11 @@ export interface CallView {
   combo?: ComboSteps;
   /** The decks' tempos are apart: match them before the called trick (never on a Marsta! call, which is the match). */
   matchFirst?: boolean;
+  /**
+   * A Blenda! call with the speeds matched but the kicks over 1/8 beat apart (a flam, which Blenda! doesn't count):
+   * line them up first. Live, once both decks' clocks have settled after a start or jump.
+   */
+  kicksFirst?: boolean;
 }
 
 export interface CallerOptions {
@@ -163,6 +168,8 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   let recent: TrickId[] = [];
   let last: Snapshot | null = null;
   const heardSince: Record<DeckId, number | null> = { A: null, B: null };
+  /** Until then a deck's playhead clock is settling after a start or jump, so its kicks aren't judged (as the engine). */
+  const settleUntil: Record<DeckId, number> = { A: -Infinity, B: -Infinity };
   let shown = '';
   let sectionIn: number | null = null;
   let comboDue = false;
@@ -177,7 +184,15 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     ...(status === 'landed' ? { points } : {}),
     ...(status && call?.combo ? { combo: stepsFor(call.combo, inLine) } : {}),
     ...(status === 'open' && call && call.id !== 'marsta' && last && tempoApart(last) ? { matchFirst: true } : {}),
+    ...(status === 'open' && call?.id === 'blenda' && last && kicksApart(last) ? { kicksFirst: true } : {}),
   });
+  /** Both decks play at matched speeds, settled, with the kicks over 1/8 beat apart: no Blenda! until they line up. */
+  function kicksApart(s: Snapshot): boolean {
+    const { A, B } = s.decks;
+    if (!A.playing || !B.playing || !matched(A, B) || s.t < settleUntil.A || s.t < settleUntil.B) return false;
+    const gap = phaseGap(A, B);
+    return gap !== null && gap > ON_BEAT;
+  }
   function emit() {
     const v = view();
     const key = JSON.stringify(v);
@@ -222,6 +237,10 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     for (const id of ['A', 'B'] as const) {
       if (audible(s, id)) heardSince[id] ??= s.t;
       else heardSince[id] = null;
+      const d = s.decks[id];
+      const p = prev?.decks[id];
+      const jumped = p && Math.abs(d.position - p.position - (s.t - prev!.t) * (1 + d.tempo / 100)) > JUMP_SECONDS;
+      if (d.playing && (!p?.playing || jumped)) settleUntil[id] = s.t + CLOCK_SETTLE_SECONDS;
     }
     if (paused) return;
     if (comboDue) {

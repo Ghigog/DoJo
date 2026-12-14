@@ -51,6 +51,8 @@ describe('coach call bubble', () => {
   it('starts with Sync while the tempos are apart', () => {
     expect(stepText('Snap the crossfader across on a beat.', true)).toBe('Sync first, then snap the crossfader across on a beat.');
     expect(stepText('Snap the crossfader across on a beat.')).toBe('Snap the crossfader across on a beat.');
+    expect(stepText('Transition to the other deck by playing both together, one Low down.', false, true))
+      .toBe('Line up the kicks first, then transition to the other deck by playing both together, one Low down.');
     const call = createCoachCall({ onDismiss: () => {} });
     call.render({ call: { id: 'kat' }, status: 'open', barsLeft: 16, sectionIn: null, matchFirst: true });
     expect(call.el.textContent).toContain('Sync first, then transition to the other deck by snapping the crossfader');
