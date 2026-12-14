@@ -341,9 +341,7 @@ export function createTricks(options: TricksOptions = {}) {
   let lineOpen = false;
 
   function renderProgress(items: readonly Progress[]) {
-    // The Marsta! guide comes first: nothing else may push it out of the two rows shown.
-    const ordered = [...items].sort((a, b) => Number(b.id === 'marsta') - Number(a.id === 'marsta'));
-    meters.replaceChildren(...ordered.slice(0, 2).map(progressRow));
+    meters.replaceChildren(...items.slice(0, 2).map(progressRow));
     // No trick card yet: the popup's stripe takes the first bar's colour.
     if (!stack.children.length && items.length) setStripe(pops, TRICKS[items[0].id].group);
   }
@@ -437,14 +435,17 @@ export function createTricks(options: TricksOptions = {}) {
       case 'heat':
         renderHeat(e.heat, e.tier);
         break;
-      case 'progress':
+      case 'progress': {
+        // Not Marsta!: the beatmatch shows as "Syncing…" / "Synced!" beside the coach (sync-status), not as a row here.
+        const items = e.items.filter((p) => p.id !== 'marsta');
         if (lineOpen) {
-          if (pops.dataset.state === 'line') renderProgress(e.items);
+          if (pops.dataset.state === 'line') renderProgress(items);
         } else {
-          freeItems = e.items;
+          freeItems = items;
           showFree();
         }
         break;
+      }
     }
   }
 

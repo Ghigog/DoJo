@@ -87,14 +87,15 @@ describe('trick HUD', () => {
     expect(t.pops.querySelector('.dojo-progress')).toBeNull();
   });
 
-  it('shows a Marsta! hold building before any line opens, and hides it when the hold stops', () => {
+  it('leaves the Marsta! hold and guide out: they show beside the coach as Syncing… / Synced!', () => {
     const { t } = rig();
-    const marsta: Progress = { key: 'marsta', id: 'marsta', value: 2, max: 4, unit: 'beats', marks: [{ at: 4, stars: 1 }] };
+    const marsta: Progress = { key: 'marsta', id: 'marsta', value: 2, max: 4, unit: 'beats', marks: [{ at: 4, stars: 1 }], hint: 'Locked.' };
     t.handle({ type: 'progress', items: [marsta] });
-    expect(t.pops.dataset.state).toBe('line');
-    expect(t.pops.querySelector('.dojo-progress')!.textContent).toContain('Marsta!');
-    t.handle({ type: 'progress', items: [] });
     expect(t.pops.dataset.state).toBe('idle');
+    t.handle({ type: 'open', out: 'A', in: 'B' });
+    const raida: Progress = { key: 'raida', id: 'raida', value: 1, max: 8, unit: 'beats', marks: [] };
+    t.handle({ type: 'progress', items: [marsta, raida] });
+    expect([...t.pops.querySelectorAll<HTMLElement>('.dojo-progress')].map((r) => r.dataset.key)).toEqual(['raida']);
   });
 
   it('shows a helper with no bar as the trick name and its line', () => {
@@ -114,26 +115,16 @@ describe('trick HUD', () => {
     const marsta = addTrick([], 'marsta', undefined, []);
     t.handle({ type: 'trick', entries: marsta, line: marsta, pending: 0 });
     expect(t.pops.querySelector('.dojo-tricks-unbanked')!.textContent).toBe('Not banked yetTake deck A out');
-    // The headphone hold's helper arrives as the line drops: it waits until the dropped card has faded.
+    // A helper arrives as the line drops: it waits until the dropped card has faded.
     t.handle({ type: 'cancel', back: 'B' });
-    const held: Progress = { key: 'marsta', id: 'marsta', value: 4, max: 4, unit: 'beats', marks: [{ at: 4, stars: 1 }], hint: 'Bring deck B in to score.' };
+    const held: Progress = { key: 'scratcha:tip', id: 'scratcha', value: 0, max: 1, unit: 'tip', marks: [], hint: 'Let go when the playhead turns blue.' };
     t.handle({ type: 'progress', items: [held] });
     expect(t.pops.querySelector('.dojo-tricks-unbanked')!.textContent).toBe('Not bankedDeck B went out first');
     expect(t.pops.querySelector('.dojo-progress')).toBeNull();
     flush();
     expect(t.pops.querySelector('.dojo-trick-pop')).toBeNull();
     expect(t.pops.querySelector('.dojo-tricks-unbanked')).toBeNull();
-    expect(t.pops.querySelector('.dojo-progress-hint')!.textContent).toBe('Bring deck B in to score.');
-  });
-
-  it('keeps the Marsta! guide in view ahead of other rows', () => {
-    const { t } = rig();
-    t.handle({ type: 'open', out: 'A', in: 'B' });
-    const bar = (id: Progress['id']): Progress => ({ key: id, id, value: 1, max: 8, unit: 'beats', marks: [] });
-    const marsta: Progress = { ...bar('marsta'), hint: 'Deck B 40 ms ahead: hold ,' };
-    t.handle({ type: 'progress', items: [bar('raida'), bar('blenda'), marsta] });
-    const rows = [...t.pops.querySelectorAll<HTMLElement>('.dojo-progress')].map((r) => r.dataset.key);
-    expect(rows).toEqual(['marsta', 'raida']);
+    expect(t.pops.querySelector('.dojo-progress-hint')!.textContent).toBe('Let go when the playhead turns blue.');
   });
 
   it('lays the popups over the board, not over the stage', () => {
