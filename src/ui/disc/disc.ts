@@ -1,6 +1,6 @@
 import './disc.css';
 import { wheelNotches } from '../controls';
-import { createMomentumFilter } from './momentum';
+import { createMomentumFilter, GESTURE_GAP_MS } from './momentum';
 import { angleDelta, angleFor, pointerAngle, secondsForDegrees, secondsForNotches } from './angle';
 
 /**
@@ -20,6 +20,14 @@ const FIRST_IDLE_MS = 60;
 const NOTCH_PX = 50;
 /** The cursor moving this far (px) from where the trackpad scratch was means the fingers lifted. */
 const LIFT_MOVE_PX = 4;
+/**
+ * Fingers slowing to a stop look like the coast at first: both send shrinking steps. The coast
+ * goes on, though, while fingers come to rest within a few frames. So the record waits, held
+ * still, until the shrinking has run this long and this many steps before letting go, and it
+ * lets go as of when the coast began, so the music lands where it would have.
+ */
+const COAST_CONFIRM_MS = 100;
+const COAST_CONFIRM_STEPS = 5;
 /** Pointer this close to the spindle (fraction of the radius) gives no usable angle. */
 const DEAD_ZONE = 0.12;
 /** Marker angle when motion is reduced: the disc does not turn. */
@@ -29,7 +37,8 @@ export interface DiscOptions {
   label: string;
   /** Audio seconds to move, positive = forward. */
   onScratch: (deltaSeconds: number) => void;
-  onScratchEnd: () => void;
+  /** `agoSeconds`: the hand let go that long before this call (a trackpad coast, told apart late). */
+  onScratchEnd: (agoSeconds?: number) => void;
 }
 
 export interface Disc {
@@ -66,6 +75,20 @@ export function createDisc(options: DiscOptions): Disc {
   let gap = Number.NaN; // smoothed time between wheel events in this scratch
   // Where the cursor was during a trackpad hold; null when no trackpad hold is on.
   let held: { x: number; y: number } | null = null;
+  // A trackpad's shrinking steps not yet told apart: a coast (fingers lifted) or fingers coming to rest.
+  let coast: { since: number; steps: number; pending: number; rest?: ReturnType<typeof setTimeout> } | null = null;
+  const dropCoast = () => {
+    if (!coast) return 0;
+    clearTimeout(coast.rest);
+    const { pending } = coast;
+    coast = null;
+    return pending;
+  };
+  /** The steps held back were the hand's after all: play them now. */
+  const applyCoast = () => {
+    const pending = dropCoast();
+    if (pending !== 0) options.onScratch(secondsForNotches(pending));
+  };
 
   const letGoOnMove = (e: PointerEvent) => {
     if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) >= LIFT_MOVE_PX) letGo();
@@ -95,14 +118,16 @@ export function createDisc(options: DiscOptions): Disc {
     window.addEventListener('blur', letGo);
   };
 
-  const endScratch = () => {
+  const endScratch = (agoMs = 0) => {
+    dropCoast();
     stopHolding();
     clearTimeout(idle);
     idle = undefined;
     lastWheel = Number.NaN;
     gap = Number.NaN;
     el.classList.remove('is-dragging');
-    options.onScratchEnd();
+    if (agoMs > 0) options.onScratchEnd(agoMs / 1000);
+    else options.onScratchEnd();
   };
 
   el.addEventListener(
@@ -112,11 +137,28 @@ export function createDisc(options: DiscOptions): Disc {
       if (disabled) return;
       // Scroll down or right turns the record forward. Every pixel counts: no notch steps.
       const notches = -wheelNotches({ deltaY: e.deltaY || e.deltaX, deltaMode: e.deltaMode });
-      if (momentum.isMomentum(notches, Date.now())) {
-        // The fingers have lifted: let go now, and let the coasting events pass.
+      const now = Date.now();
+      if (momentum.isMomentum(notches, now)) {
+        if (held && !drag) {
+          // Trackpad: a coast, or fingers slowing to rest? Hold still until it is clear.
+          coast ??= { since: now, steps: 0, pending: 0 };
+          coast.steps++;
+          coast.pending += notches;
+          clearTimeout(coast.rest);
+          if (coast.steps >= COAST_CONFIRM_STEPS && now - coast.since >= COAST_CONFIRM_MS) {
+            // The fingers lifted: let go as of when the coast began, and let the rest of it pass.
+            endScratch(now - coast.since);
+            return;
+          }
+          // No more steps: the fingers came to rest on the record, which stays held.
+          coast.rest = setTimeout(applyCoast, GESTURE_GAP_MS);
+          return;
+        }
+        // A mouse wheel's free spin running down: let go now, and let the rest pass.
         if (idle !== undefined || held) endScratch();
         return;
       }
+      applyCoast(); // pushing again: those steps were the hand's
       if (notches !== 0) {
         el.classList.add('is-dragging');
         options.onScratch(secondsForNotches(notches));
@@ -131,7 +173,6 @@ export function createDisc(options: DiscOptions): Disc {
         return;
       }
       stopHolding();
-      const now = Date.now();
       const since = now - lastWheel;
       lastWheel = now;
       if (since < MAX_IDLE_MS) gap = Number.isNaN(gap) ? since : gap * 0.6 + since * 0.4;
@@ -165,6 +206,7 @@ export function createDisc(options: DiscOptions): Disc {
     e.preventDefault();
     clearTimeout(idle); // a wheel scratch hands over to the hand
     idle = undefined;
+    dropCoast();
     stopHolding();
     el.setPointerCapture?.(e.pointerId);
     drag = { id: e.pointerId, angle: angleAt(e) ?? NaN };

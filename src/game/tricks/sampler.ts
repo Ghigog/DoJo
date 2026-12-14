@@ -81,8 +81,8 @@ export function tapPlayer(player: DeckPlayer, id: DeckId, note: TrickEngine['not
     scratching = true;
     note({ t: now(), deck: id, type: 'scratch', delta });
   };
-  player.endScratch = () => {
-    endScratch.call(player);
+  player.endScratch = (ago) => {
+    endScratch.call(player, ago);
     scratching = false;
     note({ t: now(), deck: id, type: 'scratch-end' });
   };
