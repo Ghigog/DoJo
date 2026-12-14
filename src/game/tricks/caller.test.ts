@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candidates, createTrickCaller, GAP_BARS, TRANSITIONS, WARMUP_BARS, WINDOW_BARS, type CallView } from './caller';
+import { candidates, createTrickCaller, GAP_BARS, GRACE_BEATS, MISSED_SECONDS, TRANSITIONS, WARMUP_BARS, WINDOW_BARS, type CallView } from './caller';
 import { createTrickEngine, type TrickEvent } from './engine';
 import { addTrick, CALL_HEAT, CALL_MULT, landLine, STAR_MULT } from './scoring';
 import type { DeckSnap, Snapshot } from './signals';
@@ -73,19 +73,60 @@ describe('trick caller', () => {
     expect(Math.min(beat, 4 - beat)).toBeLessThan(0.1);
   });
 
-  it('counts the bars down and lets an unlanded call go quietly, then waits a gap before the next', () => {
+  it('counts the bars down, gives a last chance, says when time is up, then waits a gap before the next', () => {
     const r = rig();
     r.run(WARMUP_BARS * BAR + 1);
     expect(r.view().status).toBe('open');
     r.run(4 * BAR);
     expect(r.view().barsLeft).toBe(WINDOW_BARS - 4);
     r.run((WINDOW_BARS - 4) * BAR);
+    // The window's last downbeat: still open, a last chance.
+    expect(r.view()).toMatchObject({ status: 'open', barsLeft: 0 });
+    r.run((GRACE_BEATS / 4) * BAR);
+    // Then it says so for a moment rather than vanishing.
+    expect(r.view()).toMatchObject({ status: 'missed', call: { id: expect.any(String) } });
+    r.run(MISSED_SECONDS + 0.1);
     expect(r.view().status).toBeNull();
-    r.run((GAP_BARS[0] - 1) * BAR);
+    r.run((GAP_BARS[0] - 1) * BAR - MISSED_SECONDS - 0.2);
     expect(r.view().status).toBeNull();
     // random() = 0: the shortest gap.
     r.run(2 * BAR);
     expect(r.view().status).toBe('open');
+  });
+
+  it('counts a Kat! cut right on the window\'s last downbeat as the call', () => {
+    const r = rig();
+    r.run(1);
+    // Both decks in a matched blend, B's bass out.
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(0.5);
+    r.caller.request({ id: 'kat' });
+    expect(r.view().call?.id).toBe('kat');
+    // The bars run out...
+    for (let i = 0; r.view().status === 'open' && r.view().barsLeft > 0 && i < 2000; i++) r.run(STEP);
+    expect(r.view().status).toBe('open');
+    // ...and on the next beat the DJ snaps across.
+    const next = Math.ceil(r.state.A.position / 0.5 + 0.01) * 0.5;
+    r.run(next - r.state.A.position - STEP / 2);
+    r.state.crossfader = 1;
+    r.run(1);
+    const kat = r.events.flatMap((e) => (e.type === 'trick' ? e.entries : [])).find((x) => x.id === 'kat');
+    expect(kat).toMatchObject({ called: true });
+    expect(r.view()).toMatchObject({ status: 'landed', call: { id: 'kat' } });
+  });
+
+  it('keeps the window open while the called trick is under way', () => {
+    const r = rig();
+    r.run(1);
+    r.caller.request({ id: 'raida' });
+    r.run((WINDOW_BARS - 1) * BAR);
+    // B comes in and the crossfader starts a slow ride across: Raida! under way when the bars run out.
+    r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = -1;
+    r.run(4 * BAR, (p) => (r.state.crossfader = -1 + 2 * p));
+    expect(r.view().status).not.toBe('missed');
+    expect(r.events.flatMap((e) => (e.type === 'trick' ? e.entries : [])).find((x) => x.id === 'raida')).toMatchObject({ called: true });
   });
 
   it('calls by-ear matching when the tempos are apart, and pays the boost when it lands', () => {
