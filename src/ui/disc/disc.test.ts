@@ -69,7 +69,7 @@ describe('disc', () => {
     expect(disc.el.classList.contains('is-dragging')).toBe(false);
   });
 
-  it('keeps holding when the fingers slow to a stop and rest, and plays the last small moves', () => {
+  it('plays the last small moves and lets go once fingers slow to a stop', () => {
     const { disc, onScratch, onScratchEnd, wheel } = setup();
     disc.setDisabled(false);
     for (const d of [10, 14, 18, 16, 13, 10, 6, 3]) {
@@ -77,11 +77,22 @@ describe('disc', () => {
       vi.advanceTimersByTime(16);
     }
     expect(onScratch).toHaveBeenCalledTimes(5); // the slowdown held back while unclear
-    vi.advanceTimersByTime(5000);
-    expect(onScratchEnd).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(150);
     expect(onScratch).toHaveBeenCalledTimes(6);
     expect(onScratch.mock.calls[5][0]).toBeCloseTo(secondsFor(10 + 6 + 3));
-    expect(disc.el.classList.contains('is-dragging')).toBe(true);
+    expect(onScratchEnd).toHaveBeenCalledTimes(1);
+    expect(onScratchEnd.mock.calls[0][0]).toBeUndefined(); // as of now: the fingers were on it
+  });
+
+  it('never takes a slow creep for a coast', () => {
+    const { disc, onScratch, onScratchEnd, wheel } = setup();
+    disc.setDisabled(false);
+    for (const d of [3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1]) {
+      wheel(d);
+      vi.advanceTimersByTime(16);
+    }
+    expect(onScratch).toHaveBeenCalledTimes(12);
+    expect(onScratchEnd).not.toHaveBeenCalled();
   });
 
   it('carries on scratching when the fingers push again after slowing', () => {
@@ -96,43 +107,20 @@ describe('disc', () => {
     expect(onScratch.mock.calls.slice(5).map((c) => c[0])).toEqual([secondsFor(16), secondsFor(12), secondsFor(15)].map((v) => expect.closeTo(v)));
   });
 
-  it('holds the record while trackpad fingers rest, however long', () => {
+  it('lets a trackpad scratch go once the steps stop (browsers send nothing for resting fingers)', () => {
     const { disc, onScratchEnd, wheel } = setup();
     disc.setDisabled(false);
     for (let i = 0; i < 10; i++) {
       wheel(5);
       vi.advanceTimersByTime(16);
     }
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(60); // a back-and-forth scratch pauses about this long
+    wheel(-5);
+    vi.advanceTimersByTime(140);
     expect(onScratchEnd).not.toHaveBeenCalled();
-    expect(disc.el.classList.contains('is-dragging')).toBe(true);
-  });
-
-  it('lets a trackpad hold go when the cursor moves, not when it stays put', () => {
-    const { disc, onScratchEnd, wheel } = setup();
-    disc.setDisabled(false);
-    wheel(5);
-    const move = (x: number) =>
-      window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: 0 }));
-    move(0); // a still cursor (the browser's own hover update)
-    move(2);
-    expect(onScratchEnd).not.toHaveBeenCalled();
-    move(10);
+    vi.advanceTimersByTime(10);
     expect(onScratchEnd).toHaveBeenCalledTimes(1);
     expect(disc.el.classList.contains('is-dragging')).toBe(false);
-    move(40); // already let go
-    expect(onScratchEnd).toHaveBeenCalledTimes(1);
-  });
-
-  it('lets a trackpad hold go on a click elsewhere or when the window loses focus', () => {
-    const { disc, onScratchEnd, wheel } = setup();
-    disc.setDisabled(false);
-    wheel(5);
-    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-    expect(onScratchEnd).toHaveBeenCalledTimes(1);
-    wheel(5);
-    window.dispatchEvent(new Event('blur'));
-    expect(onScratchEnd).toHaveBeenCalledTimes(2);
   });
 
   it('lets a mouse wheel go a few notches after it stops', () => {
@@ -184,6 +172,7 @@ describe('disc', () => {
       expect(disc.el.classList.contains('is-dragging')).toBe(true);
       pointer(disc, 'pointermove', 171, 171); // half-way round
       pointer(disc, 'pointermove', 100, 200); // 6 o'clock
+      expect(onScratch.mock.calls[0][0]).toBe(0); // the press grabs the record
       const total = onScratch.mock.calls.reduce((sum, [d]) => sum + d, 0);
       expect(total).toBeCloseTo(0.45);
       expect(onScratchEnd).not.toHaveBeenCalled();
@@ -201,9 +190,10 @@ describe('disc', () => {
       pointer(disc, 'pointerdown', 0, 101); // just below 9 o'clock
       pointer(disc, 'pointermove', 0, 99); // just above it: clockwise, tiny
       pointer(disc, 'pointermove', 0, 101); // back: counter-clockwise, tiny
-      expect(onScratch.mock.calls[0][0]).toBeGreaterThan(0);
-      expect(onScratch.mock.calls[0][0]).toBeLessThan(0.02);
-      expect(onScratch.mock.calls[1][0]).toBeLessThan(0);
+      const moves = onScratch.mock.calls.slice(1); // after the grab
+      expect(moves[0][0]).toBeGreaterThan(0);
+      expect(moves[0][0]).toBeLessThan(0.02);
+      expect(moves[1][0]).toBeLessThan(0);
     });
 
     it('ignores the spindle and a disabled disc', () => {
@@ -213,8 +203,9 @@ describe('disc', () => {
       expect(disc.el.classList.contains('is-dragging')).toBe(false);
       disc.setDisabled(false);
       pointer(disc, 'pointerdown', 200, 100);
+      expect(onScratch.mock.calls).toEqual([[0]]); // the grab
       pointer(disc, 'pointermove', 101, 101); // on the spindle
-      expect(onScratch).not.toHaveBeenCalled();
+      expect(onScratch.mock.calls).toEqual([[0]]);
     });
 
     it('takes a trackpad hold over by hand without letting go', () => {
@@ -226,6 +217,18 @@ describe('disc', () => {
       pointer(disc, 'pointermove', 171, 171);
       expect(onScratchEnd).not.toHaveBeenCalled();
       pointer(disc, 'pointerup', 171, 171);
+      expect(onScratchEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the record still from the press, however long, until the press lets go', () => {
+      const { disc, onScratch, onScratchEnd } = setup();
+      place(disc);
+      disc.setDisabled(false);
+      pointer(disc, 'pointerdown', 200, 100);
+      expect(onScratch.mock.calls).toEqual([[0]]);
+      vi.advanceTimersByTime(5000);
+      expect(onScratchEnd).not.toHaveBeenCalled();
+      pointer(disc, 'pointerup', 200, 100);
       expect(onScratchEnd).toHaveBeenCalledTimes(1);
     });
 
