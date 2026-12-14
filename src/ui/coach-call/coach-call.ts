@@ -49,6 +49,11 @@ export function callWords(c: CalledTrick): CallWords {
   }
 }
 
+/** The step, led by "Press Sync first" while the decks' tempos are apart. */
+export function stepText(how: string, matchFirst = false): string {
+  return matchFirst ? `Press Sync first, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
+}
+
 export const barsText = (bars: number) => (bars === 1 ? '1 bar left' : `${bars} bars left`);
 /** The double drop's count-in: "New section in 3 bars", then the last four beats. */
 export function sectionText(beats: number): string {
@@ -127,7 +132,7 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
     if (v.status === 'open') {
       // The trick's name stays small above the goal, so the DJ learns it without having to decode it.
       kicker.textContent = v.combo ? `${TRICKS[id].name} for ${v.combo.name}` : `Coach calls ${TRICKS[id].name}`;
-      text.textContent = words.how;
+      text.textContent = stepText(words.how, v.matchFirst);
       bars.textContent = barsText(v.barsLeft);
       bars.dataset.final = String(v.barsLeft <= 4);
       bars.hidden = false;

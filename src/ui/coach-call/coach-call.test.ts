@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { barsText, callWords, createCoachCall, sectionText } from './coach-call';
+import { barsText, callWords, createCoachCall, sectionText, stepText } from './coach-call';
 import { TRICKS, type TrickId } from '../../game/tricks/catalog';
 
 describe('coach call bubble', () => {
@@ -35,6 +35,14 @@ describe('coach call bubble', () => {
     expect(barsText(1)).toBe('1 bar left');
     expect(sectionText(11)).toBe('New section in 3 bars');
     expect(sectionText(3)).toBe('Go in 3');
+  });
+
+  it('starts with Sync while the tempos are apart', () => {
+    expect(stepText('Snap the crossfader across on a beat.', true)).toBe('Press Sync first, then snap the crossfader across on a beat.');
+    expect(stepText('Snap the crossfader across on a beat.')).toBe('Snap the crossfader across on a beat.');
+    const call = createCoachCall({ onDismiss: () => {} });
+    call.render({ call: { id: 'kat' }, status: 'open', barsLeft: 16, sectionIn: null, matchFirst: true });
+    expect(call.el.textContent).toContain('Press Sync first, then snap the crossfader');
   });
 
   it('counts the double drop in to the next section', () => {
