@@ -1,9 +1,9 @@
-import { BAILS, COMBOS, type ComboId, GROUP_LABEL, GROUPS, MODS, needLabel, TRICKS, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
+import { BAILS, COMBOS, type ComboId, GROUP_LABEL, type Group, GROUPS, MODS, needLabel, TRICKS, type BailId, type ModId, type Stars, type TrickId } from '../../game/tricks/catalog';
 import { BAIL_HEAT, CALL_HEAT, CALL_MULT, HEAT_HOLD_BARS, MAX_HEAT, STAR_HEAT, STAR_MULT, TIERS } from '../../game/tricks/scoring';
 import { WINDOW_BARS } from '../../game/tricks/caller';
 import { createButton } from '../controls';
 import { trickIcon } from '../tricks/icons';
-import { groupColor, multText, sparkles, starText } from '../tricks/tricks';
+import { multText, setStripe, sparkles, starText } from '../tricks/tricks';
 import './trick-list.css';
 
 export type TrickListTab = 'tricks' | 'combos' | 'heat' | 'nasties';
@@ -54,9 +54,9 @@ function icons(markup: string[]): HTMLElement {
 }
 
 /** One printed row: icons, name with its DJ term, how to land it, and the points at the end. */
-function row(iconMarkup: string[], name: string, term: string, how: string, points: string, stripe: string): HTMLLIElement {
+function row(iconMarkup: string[], name: string, term: string, how: string, points: string, group: Group | null): HTMLLIElement {
   const item = el('li', 'dojo-trick-list-row');
-  item.style.setProperty('--stripe', stripe);
+  if (group) setStripe(item, group);
   const body = el('div', 'dojo-trick-list-body');
   const head = el('div', 'dojo-trick-list-head');
   head.append(el('span', 'dojo-trick-list-name', name), el('span', 'dojo-trick-list-term', term));
@@ -75,13 +75,13 @@ function tricksPanel(): HTMLElement {
     if (!tricks.length) continue;
     const section = el('section', 'dojo-trick-list-group');
     section.dataset.group = group;
-    section.style.setProperty('--stripe', groupColor(group));
+    setStripe(section, group);
     section.append(el('h3', 'dojo-trick-list-group-h', GROUP_LABEL[group]));
     const list = el('ul', 'dojo-trick-list-rows');
     for (const [id, t] of tricks) {
       // Swop! has a sticker per band; show all three.
       const markup = id === 'swop' ? (['low', 'mid', 'high'] as const).map((b) => trickIcon(id, b)[0]) : trickIcon(id);
-      const item = row(markup, t.name, t.term, t.how, fmt(t.points), groupColor(group));
+      const item = row(markup, t.name, t.term, t.how, fmt(t.points), group);
       item.dataset.trick = id;
       const body = item.querySelector('.dojo-trick-list-body')!;
       if (t.stars) {
@@ -114,7 +114,7 @@ function combosPanel(): HTMLElement {
   list.dataset.group = 'special';
   for (const c of COMBOS) {
     const how = `In one line: ${c.needs.map(needLabel).join(' + ')}${c.note ? `. ${c.note}` : ''}`;
-    const item = row(trickIcon(c.id), c.name, c.term, how, `+${fmt(c.points)}`, groupColor('special'));
+    const item = row(trickIcon(c.id), c.name, c.term, how, `+${fmt(c.points)}`, 'special');
     item.append(sparkles());
     item.dataset.call = `combo:${c.id}`;
     list.append(item);
@@ -204,7 +204,7 @@ function nastiesPanel(): HTMLElement {
   panel.append(el('p', 'dojo-trick-list-intro', `Any of these mid-line loses the line and ${BAIL_HEAT} heat.`));
   const list = el('ul', 'dojo-trick-list-rows');
   for (const [id, b] of Object.entries(BAILS) as [BailId, (typeof BAILS)[BailId]][]) {
-    const item = row(trickIcon(id), b.name, b.term, b.cause, `−${BAIL_HEAT}`, 'color-bad');
+    const item = row(trickIcon(id), b.name, b.term, b.cause, `−${BAIL_HEAT}`, null);
     item.classList.add('is-nasty');
     item.querySelector('.dojo-trick-list-body')!.append(el('p', 'dojo-trick-list-fix', b.tip));
     list.append(item);

@@ -113,15 +113,14 @@
   margin: 0 0 var(--space-1);
   padding: 2px var(--space-2);
   background: var(--stripe);
-  color: var(--color-card);
+  color: var(--on-stripe, var(--color-card));
   border: var(--line-thin) solid var(--color-ink);
   font-size: var(--text-1);
   font-weight: 900;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-.dojo-trick-list-group[data-group='special'] .dojo-trick-list-group-h { color: var(--color-ink); }
-/* Gold rows (Dabbul Drop! and the combos) shine a little and sparkle at their end. */
+/* Black-belt rows (Dabbul Drop! and the combos) shine gold a little and sparkle at their end. */
 .dojo-trick-list-group[data-group='special'] .dojo-trick-list-row,
 .dojo-trick-list-rows[data-group='special'] .dojo-trick-list-row {
   position: relative;
@@ -137,7 +136,7 @@
   width: 4.2em;
   padding: 0 3px;
   background: var(--stripe);
-  color: var(--color-card);
+  color: var(--on-stripe, var(--color-card));
   border: var(--line-thin) solid var(--color-ink);
   font-size: var(--text-1);
   letter-spacing: 1px;

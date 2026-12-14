@@ -1,7 +1,7 @@
 import type { PlanItem, TutorView } from '../../game/tutorial/tutor';
 import { trickIcon } from '../tricks/icons';
 import { createButton } from '../controls';
-import { groupColor, progressRow, sparkles } from '../tricks/tricks';
+import { progressRow, setStripe, sparkles } from '../tricks/tricks';
 import type { Progress } from '../../game/tricks/engine';
 import { lessonGroup, lessonTitle, TUTORIAL } from '../../game/tutorial/lessons';
 import { comboParts, GROUP_LABEL, GROUPS, type Group, type Stars } from '../../game/tricks/catalog';
@@ -121,7 +121,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     cards.replaceChildren(...GROUPS.map((g) => {
       const card = el('section', 'dojo-lesson-card');
       card.dataset.group = g;
-      card.style.setProperty('--stripe', groupColor(g));
+      setStripe(card, g);
       const mine = lessons.map((l, i) => [l, i] as const).filter(([l]) => l.group === g);
       const got = mine.reduce((n, [l]) => n + (l.stars ?? 0), 0);
       const head = el('header', 'dojo-lesson-card-head');
@@ -357,8 +357,8 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     const group = v.group ?? (lesson ? lessonGroup(lesson) : null);
     if (group) {
       bubble.dataset.group = group;
-      bubble.style.setProperty('--stripe', groupColor(group));
-      side.style.setProperty('--stripe', groupColor(group));
+      setStripe(bubble, group);
+      setStripe(side, group);
     }
     const iconKey = v.combo ?? (v.trick ? `${v.trick}:${lesson?.band ?? ''}` : '');
     if (iconKey !== lastIcon) {
