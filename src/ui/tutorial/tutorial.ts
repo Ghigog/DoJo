@@ -17,6 +17,7 @@ export interface LessonInfo {
 
 /** One line under each group's name in the picker: what it teaches. */
 export const GROUP_BLURB: Record<Group, string> = {
+  basics: 'Hands on every control: click, scroll and keys.',
   fade: 'Hand over with the faders and the crossfader.',
   eq: 'Swap, wash and chop with the EQ knobs.',
   deck: 'Hands on the decks: tempo, rewind, scratch.',
@@ -118,7 +119,8 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
 
   function openPicker() {
     const lessons = getProgress();
-    cards.replaceChildren(...GROUPS.map((g) => {
+    // A card per group with lessons: Basics, Fade, EQ, Deck, Combos & specials.
+    cards.replaceChildren(...GROUPS.filter((g) => lessons.some((l) => l.group === g)).map((g) => {
       const card = el('section', 'dojo-lesson-card');
       card.dataset.group = g;
       setStripe(card, g);

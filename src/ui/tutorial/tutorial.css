@@ -387,7 +387,7 @@
 .dojo-lesson-picker-box {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  width: min(100%, 1100px);
+  width: min(100%, 1280px);
   max-height: 100%;
   overflow: hidden;
   background: var(--color-card);
@@ -397,7 +397,7 @@
 .dojo-lesson-picker-title { margin: 0; font-size: var(--text-5); font-stretch: var(--stretch-title); text-transform: uppercase; }
 .dojo-lesson-picker-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
   padding: var(--space-3);
   overflow-y: auto;
@@ -455,6 +455,9 @@
 }
 .dojo-lesson-card-start:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--color-ink); }
 @media (max-width: 1000px) {
+  .dojo-lesson-picker-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
   .dojo-lesson-picker-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {

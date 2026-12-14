@@ -103,16 +103,30 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     }
     switch (id) {
       case 'fader-down': i.volume = 0; break;
-      // Novice basics.
-      case 'meet-deck': break;
+      // Basics: all on deck A, the one playing.
+      case 'play-out': case 'b-play': o.playing = true; break;
+      case 'b-stop': o.playing = false; break;
+      case 'b-cue': o.cue = o.position; break;
+      case 'b-to-cue': o.playing = true; run(1); o.position = o.cue; break;
       case 'pick-in': st.selected = 'B'; break;
       case 'pick-out': st.selected = 'A'; break;
-      case 'fader-key-down': i.volume = 0; break;
-      case 'fader-key-up': i.volume = 1; break;
-      case 'eq-drag': i.eq.low = -0.5; break;
-      case 'eq-scroll': i.eq.low = 0; break;
-      case 'scratch-drag': note({ deck: 'B', type: 'scratch', delta: 0.6 }); break;
-      case 'scratch-scroll': note({ deck: 'B', type: 'scratch', delta: -0.45 }); break;
+      case 'b-fader-down': o.volume = 0; break;
+      case 'b-fader-up': o.volume = 0.8; break;
+      case 'b-xfade-in': st.crossfader = 1; break;
+      case 'b-xfade-out': st.crossfader = -1; break;
+      case 'b-xfade-centre': st.crossfader = 0; break;
+      case 'b-eq-drag': o.eq.low = -0.5; break;
+      case 'b-eq-scroll': o.eq.low = 0; break;
+      case 'b-eq-key': o.eq.low = -1; break;
+      case 'b-eq-flat': o.eq = { low: 0, mid: 0, high: 0 }; break;
+      case 'b-scratch-drag': note({ deck: 'A', type: 'scratch', delta: 0.6 }); break;
+      case 'b-scratch-scroll': note({ deck: 'A', type: 'scratch', delta: -0.45 }); tick(); note({ deck: 'A', type: 'scratch-end' }); break;
+      // A press holds the record still (a scratch of 0) until the let-go.
+      case 'b-hold': note({ deck: 'A', type: 'scratch', delta: 0 }); run(1); break;
+      case 'b-let-go': note({ deck: 'A', type: 'scratch-end' }); break;
+      case 'b-tempo-up': o.tempo = 4; break;
+      case 'b-tempo-reset': o.tempo = 0; break;
+      case 'b-nudge': o.tempo = 4; o.nudge = 4; run(1); break;
       case 'play-in': i.playing = true; i.position = o.position; break;
       case 'sync': i.tempo = o.tempo; note({ deck: 'B', type: 'sync' }); break;
       case 'align': case 'align-hand': i.position = o.position; break;
@@ -325,36 +339,57 @@ describe('the beatmatch hint', () => {
   });
 });
 
-describe('the novice basics', () => {
-  const BASICS = ['meet-deck', 'pick-in', 'pick-out', 'fader-key-down', 'fader-key-up'];
-
-  it('the first Raida! shows a deck, picking a deck, the crossfader and the fader by mouse and keys', () => {
-    expect(playThrough('raida').tone).toBe('done');
-    // Deck B's fader starts up here, so "push it up" is met already and passes.
-    expect(visited.slice(0, 6)).toEqual(['meet-deck', 'pick-in', 'pick-out', 'xfade-out', 'fader-key-down', 'fader-key-up']);
+describe('the Basics', () => {
+  it('come first in Teach me, one lesson per set of controls', () => {
+    expect(TUTORIAL.slice(0, 5).map((l) => l.key)).toEqual(['basics:play', 'basics:faders', 'basics:eq', 'basics:record', 'basics:tempo']);
   });
 
-  it('the first Scratcha! drags then scrolls the record before the mix', () => {
-    expect(playThrough('scratcha').tone).toBe('done');
-    expect(visited.join(' ')).toContain('play-in scratch-drag scratch-scroll');
+  it('play, stop, cue, jump back to the cue and pick each deck', () => {
+    expect(playThrough('basics:play').tone).toBe('done');
+    expect(visited).toEqual(['b-stop', 'b-cue', 'b-to-cue', 'pick-in', 'pick-out']);
   });
 
-  it('the first Blenda! drags, scrolls and keys the Low', () => {
-    expect(playThrough('blenda').tone).toBe('done');
-    expect(visited.join(' ')).toContain('eq-drag eq-scroll kill-in-low');
-  });
-
-  it('waits for the DJ to pick deck B', () => {
-    const v = playThrough('raida', { 'pick-in': () => {} });
+  it('wait for the DJ to pick deck B', () => {
+    const v = playThrough('basics:play', { 'pick-in': () => {} });
     expect(v.stepId).toBe('pick-in');
     expect(v.text).toBe('Pick deck B: click it, or press →.');
   });
 
-  it('are skipped once the lesson has been landed', () => {
-    const saved = JSON.stringify({ lesson: 0, results: { raida: { key: 'raida', tries: 1, landed: true, mods: [], stars: 1 } } });
-    const storage = { getItem: () => saved, setItem: () => {} };
-    expect(playThrough('raida', {}, storage).tone).toBe('done');
-    expect(visited.filter((id) => BASICS.includes(id))).toEqual([]);
+  it('hold the record: still for a beat under the press, then let go', () => {
+    expect(playThrough('basics:record').tone).toBe('done');
+    // A press that keeps moving is a scratch, not a hold: the step waits, and says to keep it still.
+    let hint: string | null = null;
+    let step: string | null = null;
+    playThrough('basics:record', {
+      'b-hold': (k) => {
+        k.note({ deck: 'A', type: 'scratch', delta: 0 });
+        for (let n = 0; n < 40; n++) {
+          k.note({ deck: 'A', type: 'scratch', delta: 0.05 });
+          k.tick();
+        }
+        hint = k.hint();
+        step = visited[visited.length - 1];
+      },
+    });
+    expect(step).toBe('b-hold');
+    expect(hint).toBe('Keep it still.');
+  });
+
+  it('a stopped deck doesn\'t send the coach back, and a mix along the way doesn\'t end the lesson', () => {
+    expect(playThrough('basics:faders', { 'b-xfade-in': (k) => { k.st.B.playing = true; k.st.crossfader = 1; } }).tone).toBe('done');
+  });
+
+  it('end with every star', () => {
+    let saved = '';
+    const storage = { getItem: () => saved || null, setItem: (_: string, v: string) => { saved = v; } };
+    expect(playThrough('basics:tempo', {}, storage).tone).toBe('done');
+    expect(JSON.parse(saved).results['basics:tempo'].stars).toBe(3);
+  });
+
+  it('leave the trick lessons straight on the trick', () => {
+    expect(playThrough('raida').tone).toBe('done');
+    expect(visited.slice(0, 2)).toEqual(['xfade-out', 'play-in']);
+    expect(visited.some((id) => id === 'pick-in' || id.startsWith('b-'))).toBe(false);
   });
 });
 
@@ -481,13 +516,13 @@ describe('Kat Froat! says what went wrong', () => {
 const SAY_MAX = 66;
 
 describe('every step is short enough for the coach\'s bubble', () => {
-  it(`says each step in ${SAY_MAX} characters or less, both decks either way round, first try or not`, () => {
+  it(`says each step in ${SAY_MAX} characters or less, both decks either way round`, () => {
     const d: DeckSnap = { playing: true, position: 0, cue: 0, bpm: 120, beatOffset: 0, tempo: 0, key: null, volume: 1, eq: { low: 0, mid: 0, high: 0 } };
     const long: string[] = [];
-    for (const out of ['A', 'B'] as const) for (const first of [true, false]) for (const l of TUTORIAL) for (const step of l.steps) {
+    for (const out of ['A', 'B'] as const) for (const l of TUTORIAL) for (const step of l.steps) {
       const c: Ctx = {
         s: { t: 0, decks: { A: d, B: d }, crossfader: 0, level: 0 }, out, in: out === 'A' ? 'B' : 'A', o: d, i: d, beat: 0.5,
-        line: false, got: new Set(), synced: false, blendBeats: 0, wash: null, first, washes: {}, swaps: {}, letGo: null,
+        line: false, got: new Set(), synced: false, blendBeats: 0, wash: null, washes: {}, swaps: {}, letGo: null,
       };
       const said = step.say(c);
       if (said.length > SAY_MAX) long.push(`${l.key} ${step.id}: ${said}`);
