@@ -1,5 +1,5 @@
 import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, TRICKS, type Band, type ComboId, type TrickId } from './catalog';
-import type { TrickEvent } from './engine';
+import type { Progress, TrickEvent } from './engine';
 import {
   audible, beatAt, beatSeconds, faderGain, matched, other, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
 } from './signals';
@@ -20,6 +20,13 @@ export const GAP_BARS: readonly [number, number] = [16, 32];
 export const SETTLE_BARS = 2;
 /** Seconds the "landed" call stays up. */
 export const LANDED_SECONDS = 4;
+/**
+ * Beats past the window a call can still be landed: the bars count down to the downbeat that ends them, which
+ * reads like a count-in, so a move made right on it (and judged a sample or two later, like a Kat!) still counts.
+ */
+export const GRACE_BEATS = 4;
+/** Seconds a call that ran out stays up saying so, rather than vanishing while the DJ is mid-move. */
+export const MISSED_SECONDS = 3;
 
 const UP = -0.1;
 const DOWN = -0.7;
@@ -43,9 +50,9 @@ export interface ComboSteps {
 
 export interface CallView {
   call: CalledTrick | null;
-  /** open: land it now; landed: it was, with the boosted points. */
-  status: 'open' | 'landed' | null;
-  /** Bars left to land it, rounded up. */
+  /** open: land it now; landed: it was, with the boosted points; missed: its time ran out. */
+  status: 'open' | 'landed' | 'missed' | null;
+  /** Bars left to land it, rounded up; 0 in the last-chance beats past the window. */
   barsLeft: number;
   /** For a double drop: beats until the playing deck starts its next 8-bar section, else null. */
   sectionIn: number | null;
@@ -143,7 +150,13 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   let quietBars = 0;
   let waitBars = WARMUP_BARS;
   let callBars = 0;
-  let landedAt = 0;
+  /** When the call landed or ran out, for how long that stays up. */
+  let endedAt = 0;
+  /** The engine's latest tricks under way. */
+  let progress: Progress[] = [];
+  /** The called trick is under way: its window waits for it to land or stop. */
+  const underWay = () =>
+    Boolean(call) && progress.some((p) => p.id === call!.id && (!call!.band || !p.band || p.band === call!.band));
   let points: number | undefined;
   let lineOpen = false;
   let inLine = new Set<string>();
@@ -221,7 +234,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     const dt = prev ? Math.min(0.5, s.t - prev.t) : 0;
     const playing = s.decks.A.playing || s.decks.B.playing;
 
-    if (status === 'landed' && s.t - landedAt >= LANDED_SECONDS) {
+    if ((status === 'landed' && s.t - endedAt >= LANDED_SECONDS) || (status === 'missed' && s.t - endedAt >= MISSED_SECONDS)) {
       status = null;
       call = null;
     }
@@ -240,8 +253,13 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
       if (ref !== null && ref !== undefined && s.decks[call!.out!].playing) {
         sectionIn = Math.ceil(PHRASE_BEATS - (((ref % PHRASE_BEATS) + PHRASE_BEATS) % PHRASE_BEATS));
       }
-      callBars += bars;
-      if (callBars >= WINDOW_BARS) end();
+      // A trick under way keeps its window open (at the edge) until it lands or stops.
+      callBars = underWay() ? Math.min(callBars + bars, WINDOW_BARS) : callBars + bars;
+      if (callBars >= WINDOW_BARS + GRACE_BEATS / 4) {
+        // Ran out: say so for a moment instead of vanishing.
+        endedAt = s.t;
+        end('missed');
+      }
       return emit();
     }
     quietBars += bars;
@@ -352,6 +370,9 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   /** Feed the engine's events here, after the engine has seen the snapshot. */
   function trick(e: TrickEvent) {
     switch (e.type) {
+      case 'progress':
+        progress = e.items;
+        break;
       case 'open':
         lineOpen = true;
         inLine = new Set();
@@ -362,7 +383,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
         const hit = e.entries.find((x) => x.called);
         if (hit && status === 'open') {
           points = hit.points;
-          landedAt = last?.t ?? 0;
+          endedAt = last?.t ?? 0;
           end('landed');
         }
         // On the next snapshot (the engine may award before this one shows the new deck heard), the coach calls the
