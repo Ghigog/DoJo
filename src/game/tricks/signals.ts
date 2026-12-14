@@ -9,6 +9,8 @@ export interface DeckSnap {
   playing: boolean;
   /** Playhead, in seconds of track. */
   position: number;
+  /** Track length in seconds; absent or 0 where unknown. */
+  duration?: number;
   /** Cue point, in seconds of track. */
   cue: number;
   bpm: number | null;
@@ -40,6 +42,10 @@ export type ControlEvent =
   /** `nudge`: a nudge key went down (, or .): Marsta! then counts it as synced, not matched by hand. */
   | { t: number; deck: DeckId; type: 'load' | 'sync' | 'play' | 'scratch-end' | 'tempo' | 'nudge' }
   | { t: number; deck: DeckId; type: 'scratch'; delta: number };
+
+/** Stopped at the end of its track: it played out, rather than being stopped. */
+export const atEnd = (d: DeckSnap, slack: number): boolean =>
+  !d.playing && !!d.duration && d.position >= d.duration - slack;
 
 /** Gain the channel fader and crossfader give a deck, 0..1. */
 export function faderGain(s: Snapshot, id: DeckId): number {
