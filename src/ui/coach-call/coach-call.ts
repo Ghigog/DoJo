@@ -19,7 +19,7 @@ const SOUND: Record<Band, string> = { low: 'bass', mid: 'mids', high: 'highs' };
 /**
  * What the coach says for each call: a headline (the goal) and one line on what it's for and how to do it. Every
  * transition's line starts "Transition to the other deck by …", so the call says plainly that it moves the mix
- * across (Nico); Marsta! and Chop! aren't transitions, so theirs say what they do instead. The line names controls
+ * across (Nico); Marsta!, Blenda! and Chop! aren't transitions, so theirs say what they do instead. The line names controls
  * but never a deck (Nico): a call counts on whichever deck the DJ does it. No DJ slang: a phrase is "a new section"
  * (every 8 bars), and the double drop counts it down.
  */
@@ -29,7 +29,8 @@ export function callWords(c: CalledTrick): CallWords {
     case 'raida':
       return { head: 'Fade to the other deck', how: 'Transition to the other deck by sliding the crossfader across over 2 bars.' };
     case 'blenda':
-      return { head: 'Blend into the other deck', how: 'Transition to the other deck by playing both together, one Low down.' };
+      // A trick, not a transition (Nico): the two tracks together, in time, one bass out.
+      return { head: 'Blend both decks', how: 'Mix both tracks by playing them together, one Low down, for a bar.' };
     case 'swop':
       return { head: `Swap the ${SOUND[band]}`, how: `Transition to the other deck by swapping the ${KNOB[band]} from one deck to the other on a beat.` };
     case 'drop':

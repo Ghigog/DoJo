@@ -124,10 +124,10 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
 
 /**
  * The tricks that take the mix from one deck to the other (bring the new one in, hand over a band, or take the
- * old one out): what a tap on the coach calls. Not Marsta! (matching is the setup, not the move), Wosha! or Chop!
+ * old one out): what a tap on the coach calls. Not Marsta! (matching is the setup, not the move), Blenda! (Nico: a trick, two tracks together, not a move across), Wosha! or Chop!
  * (they shape one deck's sound).
  */
-export const TRANSITIONS: ReadonlySet<TrickId> = new Set<TrickId>(['drop', 'dabbul', 'raida', 'blenda', 'kat', 'swop', 'scratcha', 'backwud']);
+export const TRANSITIONS: ReadonlySet<TrickId> = new Set<TrickId>(['drop', 'dabbul', 'raida', 'kat', 'swop', 'scratcha', 'backwud']);
 
 /** Both decks have a tempo and they're apart, so a trick between them would trainwreck. */
 export function tempoApart(s: Snapshot): boolean {

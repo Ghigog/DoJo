@@ -821,19 +821,32 @@ describe('trick engine', () => {
       expect(dabbul?.type === 'trick' && dabbul.entries[0].stars).toBeUndefined();
     });
 
-    it('rates Blenda! up as it goes: a bar together, a bass down, a bass down for 3 bars', () => {
+    it('rates Blenda! up as it goes: a bar together with a Low down, then 3 bars; ★★★ only for a phrase blend', () => {
       const r = rig();
-      r.run(4);
+      r.run(4); // beat 8: not a section start
       r.state.B = deck({ playing: true, position: r.state.A.position });
       r.state.crossfader = 0;
       r.run(2.2);
-      expect(starsOf(r, 'blenda')).toBe(1);
+      expect(starsOf(r, 'blenda')).toBeUndefined(); // both basses up: no blend
       r.state.A.eq.low = -1;
       r.run(2.2);
-      expect(starsOf(r, 'blenda')).toBe(2);
+      expect(starsOf(r, 'blenda')).toBe(1);
       r.run(4);
+      expect(starsOf(r, 'blenda')).toBe(2);
+      r.run(12); // 8 bars and more, but it didn't start on a section
+      expect(starsOf(r, 'blenda')).toBe(2);
+    });
+
+    it('gives ★★★ Blenda! for a blend started on a section start and held 8 bars', () => {
+      const r = rig();
+      r.state.A.eq.low = -1;
+      r.run(16 - 1 / 30); // the old track's next section starts at beat 32
+      r.state.B = deck({ playing: true, position: r.state.A.position });
+      r.state.crossfader = 0;
+      r.run(15);
+      expect(starsOf(r, 'blenda')).toBe(2);
+      r.run(1.2);
       expect(starsOf(r, 'blenda')).toBe(3);
-      expect(r.events.filter((e) => e.type === 'trick' && e.upgrade)).toHaveLength(2);
     });
 
     /** Fades A out and B in with the crossfader over `beats`; B `fast` (a fraction) faster than A. */
@@ -938,12 +951,11 @@ describe('trick engine', () => {
       r.run(4);
       r.state.B = deck({ playing: true, position: r.state.A.position });
       r.state.crossfader = 0;
-      r.run(2.2);
       r.state.A.eq.low = -1;
       r.run(4);
       const blend = progressOf(r, 'blenda');
-      expect(blend.at(-1)!.value).toBeGreaterThan(8);
-      expect(blend[0].marks.map((m) => m.stars)).toEqual([1, 2, 3]);
+      expect(blend.at(-1)!.value).toBeGreaterThan(7);
+      expect(blend[0].marks).toEqual([{ at: 4, stars: 1 }, { at: 12, stars: 2 }]); // not on a section: no ★★★ tick
       expect(blend.every((p) => !p.hint)).toBe(true); // the bar alone, no helper line
     });
   });

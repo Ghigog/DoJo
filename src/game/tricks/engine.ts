@@ -88,8 +88,8 @@ const GRACE_SECONDS = 1;
 const DEFAULT_BEAT = 0.5;
 const REWIND_SECONDS = 1.5;
 const NARSTY_LEVEL = 0.7;
-/** Blenda! ★★★: one bass down for 3 bars of the blend. */
-const BLEND_BASS_BEATS = 12;
+/** Blenda! ★★: the blend held 3 bars. */
+const BLEND_LONG_BEATS = 12;
 /** Raida!: the shortest fade, and the length for ★★★. */
 const RAIDA_BEATS = 4;
 const RAIDA_FULL_BEATS = 8;
@@ -211,9 +211,10 @@ interface Line {
   outSilentSince: number | null;
   inSilentSince: number | null;
   noneSince: number | null;
+  /** Beats in a row of the blend: both heard, matched, kicks in line, one Low down. */
   blendBeats: number;
-  /** Beats of the blend in a row with one bass down, for Blenda! ★★ and ★★★. */
-  bassBeats: number;
+  /** That blend began on a section start of the old track: it can earn ★★★ at 8 bars. */
+  blendPhrase: boolean;
   /** Minging! was held off while a fade moved: the Raida! was with tracks not matched (★ at most). */
   fadeDrift: boolean;
   /** The progress bars last sent, to send only changes. */
@@ -307,7 +308,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   const newLine = (s: Snapshot, out: DeckId, incoming: DeckId): Line => ({
     out, in: incoming, start: s.t, entries: [], awarded: new Set(),
     outSilentSince: null, inSilentSince: null, noneSince: null,
-    blendBeats: 0, bassBeats: 0, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
+    blendBeats: 0, blendPhrase: false, fadeDrift: false, progressKey: '[]', driftSince: null, mudSince: null, loudSince: null, lastKat: -Infinity,
     pendingDabbul: null, dabbulAt: -Infinity, swopAt: {}, blocked: new Set(),
   });
 
@@ -659,23 +660,30 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    // Blenda!: both heard and beatmatched for a bar (★), then one bass down for a bar (★★) and 3 bars (★★★), beats within an eighth of a beat (anything Minging! lets
-    // play counts; 1/16 was tighter than a good hand nudge or the beat grid can hold, so a fine blend never scored).
+    // Blenda!: both heard and beatmatched, one Low down (Nico: two basses clash, so the blend is with one out), kicks
+    // within an eighth of a beat (anything Minging! lets play counts; 1/16 was tighter than a good hand nudge or the
+    // beat grid can hold). ★ held a bar, ★★ 3 bars, ★★★ a phrase blend: started on an 8-bar section start of the old
+    // track and held the whole 8 bars.
     const gap = phaseGap(out, inc);
-    if (both && matched(out, inc) && gap !== null && gap <= ON_BEAT) {
+    const bassDown = out.eq.low <= DOWN || inc.eq.low <= DOWN;
+    if (both && bassDown && matched(out, inc) && gap !== null && gap <= ON_BEAT) {
       const prev = last;
       const step = prev ? (s.t - prev.t) / beat : 0;
+      if (L.blendBeats === 0) {
+        // Where the blend began: on a section start (within a beat) of the track playing out, for ★★★.
+        const from = beatAt(out);
+        L.blendPhrase = from !== null && offPhrase(from) <= 1;
+      }
       L.blendBeats += step;
-      const bassDown = out.eq.low <= DOWN || inc.eq.low <= DOWN;
-      L.bassBeats = bassDown ? L.bassBeats + step : 0;
-      const stars: Stars = L.bassBeats >= BLEND_BASS_BEATS ? 3 : L.bassBeats >= 4 ? 2 : 1;
+      const stars: Stars = L.blendPhrase && L.blendBeats >= PHRASE_BEATS ? 3 : L.blendBeats >= BLEND_LONG_BEATS ? 2 : 1;
       if (L.blendBeats >= 4) {
         if (!L.awarded.has('blenda')) once(s, 'blenda', 'blenda', undefined, undefined, stars);
         else upgrade('blenda', stars);
       }
-    } else if (!both) {
+    } else if (!both || !bassDown) {
+      // A kick flam or a speed touch only pauses the count; the blend ends when a deck goes or both basses are up.
       L.blendBeats = 0;
-      L.bassBeats = 0;
+      L.blendPhrase = false;
     }
 
     // Scratcha!: in was scratched in with its fader open, let go, and two beats later sits on out's beat.
@@ -776,12 +784,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
         });
       }
     }
-    // Blenda!: a bar together, then a bass down for 1 and 3 bars, on one bar.
-    // No helper line (Nico): the bar and its star ticks say it.
+    // Blenda!: a bar together with one Low down (★), 3 bars (★★), and a phrase blend's 8 bars (★★★) when it began on
+    // a section start. No helper line (Nico): the bar and its star ticks say it.
     if (L.blendBeats > 0 && starsOf('blenda') < 3) {
+      const marks: Progress['marks'] = [{ at: 4, stars: 1 }, { at: BLEND_LONG_BEATS, stars: 2 }];
+      if (L.blendPhrase) marks.push({ at: PHRASE_BEATS, stars: 3 });
       items.push({
-        key: 'blenda', id: 'blenda', value: Math.min(4, L.blendBeats) + L.bassBeats, max: 4 + BLEND_BASS_BEATS, unit: 'beats',
-        marks: [{ at: 4, stars: 1 }, { at: 8, stars: 2 }, { at: 4 + BLEND_BASS_BEATS, stars: 3 }],
+        key: 'blenda', id: 'blenda', value: L.blendBeats, max: marks.at(-1)!.at, unit: 'beats', marks,
       });
     }
     for (const band of BANDS) {

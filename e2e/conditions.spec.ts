@@ -10,7 +10,7 @@ test.describe('Crossfader off-centre', () => {
     await dragCrossfader(dojo, 0, -0.45, 300);
     await setupMix(dojo, { killB: ['low'] });
     await snapFader(dojo, 'B', 'up');
-    await dojo.expectTrick('blenda', 2, 10_000);
+    await dojo.expectTrick('blenda', 2, 15_000);
     await dojo.expectNoBail();
   });
 
@@ -40,7 +40,7 @@ test.describe('Output latency 150 ms (Bluetooth)', () => {
     await setupMix(dojo, { bDown: false, killB: ['low'], startB: false });
     await playOnBeat(dojo, 'B', 4);
     await dojo.expectStars('drop', 2, 5_000);
-    await dojo.expectTrick('blenda', 2, 12_000);
+    await dojo.expectTrick('blenda', 2, 17_000);
     await dojo.expectNoBail();
   });
 
@@ -78,7 +78,7 @@ test.describe('Matched by hand, no Sync', () => {
     await setupMix(dojo, { match: 'hand', killB: ['low'], offsetMs: 60 });
     await nudgeIntoLine(dojo, 1 / 64);
     await snapFader(dojo, 'B', 'up');
-    await dojo.expectTrick('blenda', 2, 10_000);
+    await dojo.expectTrick('blenda', 2, 15_000);
     await swopOnBeat(dojo, 'low', 4);
     await dojo.expectStars('swop:low', 3, 5_000);
     await dojo.expectNoBail();
