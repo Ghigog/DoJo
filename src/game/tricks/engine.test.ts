@@ -565,8 +565,9 @@ describe('trick engine', () => {
     expect(r.names()).toEqual(['marsta']);
     expect(r.events.filter((e) => e.type === 'land')).toHaveLength(1);
     const marstaBars = () => r.events.filter((e) => e.type === 'progress').at(-1);
+    // Banked: no hold bar building again, only the locked guide (the header's "Synced!").
     const bar = marstaBars();
-    expect(bar?.type === 'progress' && bar.items.some((p) => p.id === 'marsta')).toBe(false);
+    expect(bar?.type === 'progress' ? bar.items.filter((p) => p.id === 'marsta').map((p) => [p.value, p.hint]) : []).toEqual([[0, 'Locked.']]);
     // Bringing B in on the same match doesn't score it again.
     r.state.B.volume = 1;
     r.run(1);
@@ -600,8 +601,8 @@ describe('trick engine', () => {
     expect(off.stars).toBeGreaterThan(0);
     expect(off.stars).toBeLessThan(3);
     expect(off.hints.some((h) => h?.includes('Bars 1 beat apart: ★★★ needs them in line.'))).toBe(true);
-    // Once banked, no tip stays up: the landed card said what ★★★ needs.
-    expect(off.after).toEqual([]);
+    // Once banked, no star tip stays up (the landed card said what ★★★ needs): just the locked guide.
+    expect(off.after.map((p) => p.hint)).toEqual(['Locked.']);
   });
 
   it('gives no Marsta! when the speeds match but the beats sit a quarter beat apart', () => {
