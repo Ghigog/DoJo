@@ -721,10 +721,18 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const cued = cueing(s);
     for (const id of cued ? [cued] : (['A', 'B'] as const)) {
       const since = decks[id].byEarSince;
-      // Building toward its bar (it lands there and goes); once banked, nothing until the decks come apart.
-      if (since === null || items.length || marstaBanked) continue;
-      const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
+      if (since === null || items.length) continue;
       const o = s.decks[other(id)];
+      // Once banked, the guide goes on with the kicks' gap alone ("Locked." once in): a ★ can land with them 1/8 beat
+      // apart, and the sync status ("Syncing…" / "Synced!") keeps helping until they're locked.
+      if (marstaBanked) {
+        const beat = beatSeconds(unnudged(o)) ?? beatOf(s, id);
+        const hint = recordWords(o, s.decks[id], id, beat) ?? 'Locked.';
+        items.push({ key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint });
+        continue;
+      }
+      // Building toward its bar (it lands there and goes).
+      const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
       const hint = holdWords(s.decks[id], o, id, beatSeconds(unnudged(o)) ?? beatOf(s, id));
       items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint });
     }

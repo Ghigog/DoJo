@@ -14,6 +14,17 @@ export interface SyncStatusOptions {
 /** "Deck B 12 ms ahead: hold its record back." of a longer hint. */
 export const firstSentence = (s: string) => s.split(/(?<=\.)\s/)[0] ?? '';
 
+/** Kicks this far apart (ms) count as come apart again after "Synced!": under it, a lock that wobbles stays quiet. */
+export const UNLOCK_MS = 30;
+
+/** The kicks' gap in ms a hint names ("Deck B 45 ms ahead: …"), or null when it names none. */
+export const hintMs = (hint: string) => {
+  const m = /(\d+) ms\b/.exec(hint);
+  return m ? Number(m[1]) : null;
+};
+/** The hint says the decks are locked: kicks within `LOCK_MS` (by hand, "Locked.", or after a Sync, "Synced! …"). */
+const isLocked = (hint: string) => firstSentence(hint) === 'Locked.' || hint.startsWith('Synced!');
+
 type State = 'idle' | 'syncing' | 'synced';
 
 /**
@@ -62,7 +73,7 @@ export function createSyncStatus(options: SyncStatusOptions = {}) {
   }
   set('idle');
 
-  /** "Synced!", then fade away. */
+  /** "Synced!", then fade away (and stay gone for this match). */
   function synced() {
     stop();
     spent = true;
@@ -76,7 +87,11 @@ export function createSyncStatus(options: SyncStatusOptions = {}) {
     }, SYNCED_MS);
   }
 
-  /** The engine's progress rows: the Marsta! one (the hold building, or the matching guide) drives the status. */
+  /**
+   * The engine's progress rows: the Marsta! one (the hold building, or the matching guide) drives the status.
+   * "Synced!" only once the kicks are truly locked (within `LOCK_MS`, speeds matched), never on a looser match; after
+   * it, the status stays gone until the decks clearly come apart (kicks over `UNLOCK_MS`, the speeds off, or no guide).
+   */
   function progress(items: readonly Progress[]) {
     const m = items.find((p) => p.id === 'marsta' && p.unit !== 'tip');
     if (!m) {
@@ -84,17 +99,21 @@ export function createSyncStatus(options: SyncStatusOptions = {}) {
       if (state === 'syncing') set('idle');
       return;
     }
-    // Locked by Sync (or a nudge): synced, though it won't score Marsta!.
-    if (m.hint?.startsWith('Synced!')) {
-      if (!spent && state !== 'synced') synced();
+    const hint = m.hint ?? '';
+    if (isLocked(hint)) {
+      if (!spent) synced();
       return;
     }
+    if (spent) {
+      const ms = hintMs(hint);
+      // Still close (a wobble round the lock): stay quiet. A speed gap names no ms: that's apart.
+      if (ms !== null && ms <= UNLOCK_MS) return;
+      spent = false;
+    }
     if (state === 'synced') return; // let it fade
-    spent = false;
     stop();
-    // The live gap, one short line: the kicks' ms or the speed gap ("Locked." while the hold fills); no star tips.
-    const line = firstSentence(m.hint ?? '');
-    set('syncing', line === 'Locked.' ? '' : line, m.value / m.max);
+    // The live gap, one short line: the kicks' ms or the speed gap; no star tips.
+    set('syncing', firstSentence(hint), m.value / m.max);
   }
 
   /** Gone at once (a lesson took over: the coach shows its own progress). */
@@ -104,7 +123,7 @@ export function createSyncStatus(options: SyncStatusOptions = {}) {
     set('idle');
   }
 
-  return { el, progress, synced, clear, state: () => state };
+  return { el, progress, clear, state: () => state };
 }
 
 export type SyncStatus = ReturnType<typeof createSyncStatus>;
