@@ -746,7 +746,12 @@ export function createApp(root: HTMLElement): void {
   const subtitle = document.createElement('p');
   subtitle.className = 'app-subtitle';
   subtitle.innerHTML = 'DJ trainer<br>Free play';
-  brand.append(mark, subtitle, tricks.board);
+  // Trick cards (and the sync status when there's no gap beside the coach) hang over the DoJo logo at the top left
+  // (Nico), so the score and heat stay in view.
+  const popsHost = document.createElement('div');
+  popsHost.className = 'app-pops';
+  popsHost.append(tricks.pops);
+  brand.append(mark, subtitle, tricks.board, popsHost);
   coach = createCharacter({
     getLevel: () => mixer.getLevel(),
     isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
@@ -762,7 +767,7 @@ export function createApp(root: HTMLElement): void {
   coachSlot.append(coach.el, syncSlot, tutorial.bubble, coachCall.el);
   const boardSync = document.createElement('div');
   boardSync.className = 'app-sync-board';
-  tricks.board.append(boardSync);
+  popsHost.append(boardSync);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
   tools.append(tutorial.button, keyLegend, allKeys, keyList, sounds.el);
