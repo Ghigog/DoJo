@@ -17,35 +17,37 @@ const KNOB: Record<Band, string> = { low: 'Low', mid: 'Mid', high: 'High' };
 const SOUND: Record<Band, string> = { low: 'bass', mid: 'mids', high: 'highs' };
 
 /**
- * What the coach says for each call: a headline (the goal) and one line on what to do, naming the controls but
- * never a deck (Nico): a call counts on whichever deck the DJ does it. No DJ slang: a phrase is "a new section"
+ * What the coach says for each call: a headline (the goal) and one line on what it's for and how to do it. Every
+ * transition's line starts "Transition to the other deck by …", so the call says plainly that it moves the mix
+ * across (Nico); Marsta! and Chop! aren't transitions, so theirs say what they do instead. The line names controls
+ * but never a deck (Nico): a call counts on whichever deck the DJ does it. No DJ slang: a phrase is "a new section"
  * (every 8 bars), and the double drop counts it down.
  */
 export function callWords(c: CalledTrick): CallWords {
   const band = c.band ?? 'low';
   switch (c.id) {
     case 'raida':
-      return { head: 'Fade to the other deck', how: 'Slide the crossfader across over 2 bars.' };
+      return { head: 'Fade to the other deck', how: 'Transition to the other deck by sliding the crossfader across over 2 bars.' };
     case 'blenda':
-      return { head: 'Play both decks at once', how: 'Both decks together, one Low down.' };
+      return { head: 'Blend into the other deck', how: 'Transition to the other deck by playing both together, one Low down.' };
     case 'swop':
-      return { head: `Swap the ${SOUND[band]}`, how: `Both decks playing. On a beat, swap the ${KNOB[band]} from one deck to the other.` };
+      return { head: `Swap the ${SOUND[band]}`, how: `Transition to the other deck by swapping the ${KNOB[band]} from one deck to the other on a beat.` };
     case 'drop':
-      return { head: 'Start a deck on the beat', how: 'Play the other deck from its cue on a beat.' };
+      return { head: 'Drop in the other deck', how: 'Transition to the other deck by playing it from its cue on a beat.' };
     case 'kat':
-      return { head: 'Cut to the other deck', how: 'Snap the crossfader across on a beat.' };
+      return { head: 'Cut to the other deck', how: 'Transition to the other deck by snapping the crossfader across on a beat.' };
     case 'wosha':
-      return { head: `Fade out the ${SOUND[band]}`, how: `Slowly turn a deck's ${KNOB[band]} down over 2 bars.` };
+      return { head: `Fade out the ${SOUND[band]}`, how: `Transition to the other deck by slowly turning a deck's ${KNOB[band]} down over 2 bars.` };
     case 'marsta':
-      return { head: 'Beatmatch by ear', how: 'Match the decks by ear. No Sync.' };
+      return { head: 'Beatmatch by ear', how: 'Get both decks to the same speed by ear, kicks lined up. No Sync.' };
     case 'backwud':
-      return { head: 'Rewind a deck out', how: 'Spin the playing deck back, then its fader down.' };
+      return { head: 'Rewind a deck out', how: 'Transition to the other deck by spinning the playing deck back, then its fader down.' };
     case 'chop':
-      return { head: `Chop the ${SOUND[band]}`, how: `Kill a deck's ${KNOB[band]} on the beat, 4 times in 2 bars.` };
+      return { head: `Chop the ${SOUND[band]}`, how: `Tease the mix by killing a deck's ${KNOB[band]} on the beat, 4 times in 2 bars.` };
     case 'scratcha':
-      return { head: 'Scratch the other deck in', how: 'Fade in the other deck, scratching its record. Let go on the beat.' };
+      return { head: 'Scratch the other deck in', how: 'Transition to the other deck by scratching it in as you fade it up. Let go on the beat.' };
     case 'dabbul':
-      return { head: 'Drop both basses together', how: 'Play the other deck on the count, both Lows up.' };
+      return { head: 'Drop both basses together', how: 'Transition to the other deck by playing it on the count, both Lows up.' };
   }
 }
 
