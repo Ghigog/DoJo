@@ -49,9 +49,9 @@ export function callWords(c: CalledTrick): CallWords {
   }
 }
 
-/** The step, led by "Press Sync first" while the decks' tempos are apart. */
+/** The step, led by "Sync first" while the decks' tempos are apart. */
 export function stepText(how: string, matchFirst = false): string {
-  return matchFirst ? `Press Sync first, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
+  return matchFirst ? `Sync first, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
 }
 
 export const barsText = (bars: number) => (bars === 1 ? '1 bar left' : `${bars} bars left`);
