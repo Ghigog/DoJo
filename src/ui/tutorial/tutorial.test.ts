@@ -106,6 +106,7 @@ describe('lesson picker', () => {
         { title: 'Blenda!', group: 'fade', trick: 'blenda', stars: null },
         { title: 'Swop! (Lows)', group: 'eq', trick: 'swop', stars: 3 },
         { title: 'Dabbul Drop!', group: 'special', trick: 'dabbul', stars: null },
+        { title: 'Marsta!', group: 'deck', trick: 'marsta', stars: null },
       ],
       onStop() {}, onSkip() {}, onRestart() {}, onReset() {}, onDismiss() {},
     });
@@ -114,7 +115,7 @@ describe('lesson picker', () => {
     t.button.click();
     expect(t.isPickerOpen()).toBe(true);
     const cards = [...t.picker.querySelectorAll<HTMLElement>('.dojo-lesson-card')];
-    expect(cards.map((c) => c.dataset.group)).toEqual(['fade', 'eq', 'deck', 'special']);
+    expect(cards.map((c) => c.dataset.group)).toEqual(['fade', 'eq', 'deck', 'special']); // no lessons, no card: Basics isn't in this list
     expect(cards[0].style.getPropertyValue('--stripe')).toBe('var(--color-group-fade)');
     expect(cards[0].querySelector('.dojo-lesson-card-score')!.textContent).toBe('2 / 6 ★');
     expect([...cards[0].querySelectorAll('.dojo-lesson-card-stars')].map((s) => s.textContent)).toEqual(['★★☆', '☆☆☆']);

@@ -14,10 +14,13 @@ export type ComboId = 'kickflip' | 'trippul' | 'pull-up' | 'tea' | 'old-skool' |
 export type BailId = 'minging' | 'rank' | 'naff' | 'narsty';
 export type ModId = 'peng' | 'mint';
 
-/** Trick groups, each with its accent colour: Fade blue, EQ green, Deck purple, Specials (and combos) gold. */
-export type Group = 'fade' | 'eq' | 'deck' | 'special';
-export const GROUPS: readonly Group[] = ['fade', 'eq', 'deck', 'special'];
-export const GROUP_LABEL: Record<Group, string> = { fade: 'Fade', eq: 'EQ', deck: 'Deck', special: 'Combos & specials' };
+/**
+ * Teach me's groups, in order, each with its karate belt colour: Basics yellow (the controls, no tricks), Fade
+ * orange, EQ green, Deck purple, Specials (and combos) black. Every trick is in one of the last four.
+ */
+export type Group = 'basics' | 'fade' | 'eq' | 'deck' | 'special';
+export const GROUPS: readonly Group[] = ['basics', 'fade', 'eq', 'deck', 'special'];
+export const GROUP_LABEL: Record<Group, string> = { basics: 'Basics', fade: 'Fade', eq: 'EQ', deck: 'Deck', special: 'Combos & specials' };
 
 /** A trick's rating out of 3. Specials and combos have none: they are the gold tier. */
 export type Stars = 1 | 2 | 3;

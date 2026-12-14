@@ -17,6 +17,10 @@ describe('beltFor', () => {
     expect(beltFor(lessons)).toBeNull();
   });
 
+  it('is yellow once the Basics are done', () => {
+    expect(beltFor(all(null).map((l) => (l.group === 'basics' ? { ...l, stars: 3 } : l)))).toBe('basics');
+  });
+
   it('wears the last group done in picker order', () => {
     const lessons = all(null).map((l) => (l.group === 'fade' || l.group === 'deck' ? { ...l, stars: 2 } : l));
     expect(beltFor(lessons)).toBe('deck');

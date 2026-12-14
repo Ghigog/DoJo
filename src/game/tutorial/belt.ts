@@ -7,7 +7,7 @@ export interface BeltLesson {
 }
 
 /**
- * The coach's belt: the last group, in picker order (Fade, EQ, Deck, Combos & specials), whose every
+ * The coach's belt: the last group, in picker order (Basics, Fade, EQ, Deck, Combos & specials), whose every
  * lesson has landed (1 star or more). Null before any group is done: the coach wears white.
  */
 export function beltFor(lessons: readonly BeltLesson[]): Group | null {

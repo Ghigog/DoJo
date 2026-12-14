@@ -10,7 +10,7 @@ import type { DeckId, Snapshot } from '../tricks/signals';
 
 /** A control the app can find on screen: one deck's or the mixer's (`deck` null for the crossfader). */
 export type Control =
-  | 'badge' | 'play' | 'cue' | 'sync' | 'tempo' | 'nudge' | 'disc'
+  | 'badge' | 'play' | 'cue' | 'to-cue' | 'sync' | 'tempo' | 'nudge' | 'disc'
   | 'fader' | 'high' | 'mid' | 'low'
   | 'crossfader' | 'crossfader-end';
 
@@ -37,16 +37,30 @@ const OUT = (control: Control) => ['out', control] as const;
 /** Steps that read the same in every lesson, by step id. */
 const STEPS: Record<string, Spec> = {
   'fader-down': [IN('fader')],
-  // Novice basics.
-  'meet-deck': [OUT('badge'), OUT('play')],
+  // Basics: every control on the lesson's own deck (`out`), and picking the other deck and back.
+  'play-out': [OUT('play')],
+  'b-play': [OUT('play')],
+  'b-stop': [OUT('play')],
+  'b-cue': [OUT('cue')],
+  'b-to-cue': [OUT('to-cue')],
   'pick-in': [IN('badge')],
   'pick-out': [OUT('badge')],
-  'fader-key-down': [IN('fader')],
-  'fader-key-up': [IN('fader')],
-  'eq-drag': [IN('low'), IN('mid'), IN('high')],
-  'eq-scroll': [IN('low')],
-  'scratch-drag': [IN('disc')],
-  'scratch-scroll': [IN('disc')],
+  'b-fader-down': [OUT('fader')],
+  'b-fader-up': [OUT('fader')],
+  'b-xfade-in': [[null, 'crossfader'], IN('crossfader-end')],
+  'b-xfade-out': [[null, 'crossfader'], OUT('crossfader-end')],
+  'b-xfade-centre': [[null, 'crossfader']],
+  'b-eq-drag': [OUT('low'), OUT('mid'), OUT('high')],
+  'b-eq-scroll': [OUT('low')],
+  'b-eq-key': [OUT('low')],
+  'b-eq-flat': [OUT('low'), OUT('mid'), OUT('high')],
+  'b-scratch-drag': [OUT('disc')],
+  'b-scratch-scroll': [OUT('disc')],
+  'b-hold': [OUT('disc')],
+  'b-let-go': [OUT('disc')],
+  'b-tempo-up': [OUT('tempo')],
+  'b-tempo-reset': [OUT('tempo')],
+  'b-nudge': [OUT('nudge')],
   'play-in': [IN('play')],
   sync: [IN('sync')],
   // Hold , or . : the nudge keys sit on the tempo row.
@@ -110,10 +124,13 @@ export const PICK_STEPS: ReadonlySet<string> = new Set(['pick-in', 'pick-out']);
 /** Which way each control should go, by step id and "role:control" ('in' for the crossfader: toward the new deck). */
 const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out'>> = {
   'fader-down': { 'in:fader': 'down' },
-  'fader-key-down': { 'in:fader': 'down' },
-  'fader-key-up': { 'in:fader': 'up' },
-  'eq-drag': { 'in:low': 'down' },
-  'eq-scroll': { 'in:low': 'up' },
+  'b-fader-down': { 'out:fader': 'down' },
+  'b-fader-up': { 'out:fader': 'up' },
+  'b-xfade-in': { 'null:crossfader': 'in' },
+  'b-xfade-out': { 'null:crossfader': 'out' },
+  'b-eq-drag': { 'out:low': 'down' },
+  'b-eq-scroll': { 'out:low': 'up' },
+  'b-eq-key': { 'out:low': 'down' },
   'kill-in-low': { 'in:low': 'down' },
   'in-low-down': { 'in:low': 'down' },
   'kill-in-all': { 'in:low': 'down', 'in:mid': 'down', 'in:high': 'down' },

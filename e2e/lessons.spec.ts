@@ -56,6 +56,19 @@ async function fadeOut(dojo: Dojo, deck: Deck) {
   if (v > 0.05) await dragFader(dojo, deck, v, 0, 1500);
 }
 
+/** The record held under the mouse between the Basics' hold step and its let-go. */
+let held: Awaited<ReturnType<typeof grabRecord>> | null = null;
+
+/** Reads deck `deck`'s tempo slider: its range, and which way it lies. */
+async function tempoSlider(dojo: Dojo, deck: Deck) {
+  const input = dojo.control(`${deck}:tempo`).locator('input[type=range]').first();
+  const box = await input.evaluate((el: HTMLInputElement) => {
+    const r = el.getBoundingClientRect();
+    return { min: Number(el.min), max: Number(el.max), vertical: r.height > r.width };
+  });
+  return { input, ...box };
+}
+
 /** Plays the step the coach has open. */
 async function perform(dojo: Dojo, v: View, log: string[]) {
   const page = dojo.page;
@@ -65,8 +78,79 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
   log.push(`${v.title} · ${id}: ${v.text}`);
   const s = await mixOf(dojo);
   switch (id) {
-    case 'meet-deck':
+    // Basics: every control on the lesson's own deck, `out`.
+    case 'play-out':
+    case 'b-play':
+      if (s.decks[out].playing) return;
+      await dojo.select(out);
+      return dojo.press('Space');
+    case 'b-stop':
+      await dojo.select(out);
+      return dojo.press('Space');
+    case 'b-cue':
+      await dojo.select(out);
+      return dojo.press('KeyS');
+    case 'b-to-cue':
+      await dojo.select(out);
+      if (!s.decks[out].playing) await dojo.press('Space');
+      await page.waitForTimeout(1500);
+      return dojo.press('KeyX');
+    case 'b-fader-down':
+      return dragFader(dojo, out, s.decks[out].volume, 0, 500);
+    case 'b-fader-up':
+      await dojo.select(out);
+      for (let i = 0; i < 6 && (await mixOf(dojo)).decks[out].volume < 0.8; i++) {
+        await dojo.press('ArrowUp');
+        await page.waitForTimeout(700);
+      }
       return;
+    case 'b-xfade-in':
+      return dojo.press(inc === 'A' ? 'Alt+KeyA' : 'Alt+KeyD');
+    case 'b-xfade-out':
+      return dojo.press(out === 'A' ? 'Alt+KeyA' : 'Alt+KeyD');
+    case 'b-xfade-centre':
+      return dojo.press('KeyC');
+    case 'b-eq-drag':
+      return dojo.dragKnob(`${out}:low`, -0.5, { ms: 300 });
+    case 'b-eq-scroll':
+      for (let i = 0; i < 20 && (await mixOf(dojo)).decks[out].eq.low < -0.1; i++) await dojo.scroll(`${out}:low`, 1);
+      return;
+    case 'b-eq-key':
+      await dojo.select(out);
+      await dojo.press('KeyN');
+      await dojo.press('KeyN');
+      await expect.poll(async () => (await mixOf(dojo)).decks[out].eq.low, { timeout: 8000 }).toBeLessThanOrEqual(-0.7);
+      return;
+    case 'b-eq-flat':
+      return dojo.press(out === 'A' ? 'KeyQ' : 'KeyE');
+    case 'b-scratch-drag': {
+      const hand = await grabRecord(dojo, out);
+      await hand.turn(160, 400, 8);
+      return hand.release();
+    }
+    case 'b-scratch-scroll':
+      return dojo.scroll(`${out}:disc`, 4);
+    case 'b-hold':
+      held = await grabRecord(dojo, out);
+      await page.waitForTimeout(1200);
+      return;
+    case 'b-let-go':
+      await held?.release();
+      held = null;
+      return;
+    case 'b-tempo-up': {
+      const t = await tempoSlider(dojo, out);
+      return dojo.dragSlider(`${out}:tempo`, 0, 4, { min: t.min, max: t.max, vertical: t.vertical, ms: 300, steps: 8 });
+    }
+    case 'b-tempo-reset': {
+      const box = (await (await tempoSlider(dojo, out)).input.boundingBox())!;
+      return page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+    }
+    case 'b-nudge':
+      await dojo.select(out);
+      await page.keyboard.down('Period');
+      await page.waitForTimeout(1200);
+      return page.keyboard.up('Period');
     case 'pick-in':
       return dojo.select(inc);
     case 'pick-out':
@@ -75,20 +159,6 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       return dragCrossfader(dojo, s.crossfader, out === 'A' ? -1 : 1, 600);
     case 'in-volume-up':
       return dragFader(dojo, inc, s.decks[inc].volume, 0.9, 500);
-    case 'fader-key-down':
-      await dojo.select(inc);
-      for (let i = 0; i < 6 && (await mixOf(dojo)).decks[inc].volume > 0.05; i++) {
-        await dojo.press('ArrowDown');
-        await page.waitForTimeout(700);
-      }
-      return;
-    case 'fader-key-up':
-      await dojo.select(inc);
-      for (let i = 0; i < 6 && (await mixOf(dojo)).decks[inc].volume < 0.8; i++) {
-        await dojo.press('ArrowUp');
-        await page.waitForTimeout(700);
-      }
-      return;
     case 'fader-down':
       if (s.decks[inc].volume > 0.05) await snapFader(dojo, inc, 'down');
       if (s.decks[inc].volume > 0.05 && (await mixOf(dojo)).decks[inc].volume > 0.05) await snapFader(dojo, inc, 'down');
@@ -104,11 +174,6 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
     case 'align-hand':
       await page.waitForTimeout(3000);
       await lineUpOnRecord(dojo, inc, out);
-      return;
-    case 'eq-drag':
-      return dojo.dragKnob(`${inc}:low`, -0.5, { ms: 300 });
-    case 'eq-scroll':
-      for (let i = 0; i < 20 && (await mixOf(dojo)).decks[inc].eq.low < -0.1; i++) await dojo.scroll(`${inc}:low`, 1);
       return;
     case 'kill-in-low':
       await dojo.select(inc);
@@ -189,14 +254,6 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       await untilBeatNo(dojo, inc, target, lag);
       return dojo.press('Alt+ArrowDown');
     }
-    // The Scratcha! lesson's first-try basics: drag the record round, then scroll on it.
-    case 'scratch-drag': {
-      const hand = await grabRecord(dojo, inc);
-      await hand.turn(160, 400, 8);
-      return hand.release();
-    }
-    case 'scratch-scroll':
-      return dojo.scroll(`${inc}:disc`, 4);
     case 'do-scratcha': {
       await dojo.select(inc);
       const hand = await grabRecord(dojo, inc);
@@ -267,12 +324,13 @@ async function playLesson(dojo: Dojo, group: string, first: number, index: numbe
   return { log, fixes, result, stars: final?.stars?.[index] ?? null };
 }
 
-/** The picker's order: Fade, EQ, Deck, then Combos & specials (TUTORIAL in src/game/tutorial/lessons.ts). */
+/** The picker's order: Basics, Fade, EQ, Deck, then Combos & specials (TUTORIAL in src/game/tutorial/lessons.ts). */
 const GROUPS = [
-  { group: 'fade', first: 0, titles: ['Raida!', 'Blenda!', 'Drop!', 'Kat!'] },
-  { group: 'eq', first: 4, titles: ['Swop!', 'Wosha!', 'Chop!'] },
-  { group: 'deck', first: 7, titles: ['Marsta!', 'Backwud!', 'Scratcha!'] },
-  { group: 'special', first: 10, titles: ['Dabbul Drop!', 'Kickflip!', 'Trippul Swop!', 'Weeva!', 'Pull Up!', 'Tea!', 'Proper Old Skool!', 'Dabbul Trabbul!', 'Kat Froat!'] },
+  { group: 'basics', first: 0, titles: ['Play & cue', 'Faders & crossfader', 'EQ knobs', 'The record', 'Tempo & nudge'] },
+  { group: 'fade', first: 5, titles: ['Raida!', 'Blenda!', 'Drop!', 'Kat!'] },
+  { group: 'eq', first: 9, titles: ['Swop!', 'Wosha!', 'Chop!'] },
+  { group: 'deck', first: 12, titles: ['Marsta!', 'Backwud!', 'Scratcha!'] },
+  { group: 'special', first: 15, titles: ['Dabbul Drop!', 'Kickflip!', 'Trippul Swop!', 'Weeva!', 'Pull Up!', 'Tea!', 'Proper Old Skool!', 'Dabbul Trabbul!', 'Kat Froat!'] },
 ] as const;
 
 /** CI runs the lessons as parallel jobs, one per part (`-g "[part N]"`), each lesson in part index % PARTS. */

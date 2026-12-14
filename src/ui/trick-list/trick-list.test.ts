@@ -30,9 +30,9 @@ describe('createTrickList', () => {
 
   it('lists every trick, combo, boost and nasty with Dylan\'s stickers', () => {
     const list = mount();
-    // Grouped: Fade, EQ, Deck, then the specials.
+    // Grouped: Fade, EQ, Deck, then the specials (Basics has no tricks).
     expect(names(panel(list, 'tricks'))).toEqual(GROUPS.flatMap((g) => Object.values(TRICKS).filter((t) => t.group === g).map((t) => t.name)));
-    expect([...panel(list, 'tricks').querySelectorAll<HTMLElement>('.dojo-trick-list-group')].map((s) => s.dataset.group)).toEqual([...GROUPS]);
+    expect([...panel(list, 'tricks').querySelectorAll<HTMLElement>('.dojo-trick-list-group')].map((s) => s.dataset.group)).toEqual(GROUPS.filter((g) => Object.values(TRICKS).some((t) => t.group === g)));
     expect(names(panel(list, 'combos'))).toEqual(COMBOS.map((c) => c.name));
     // The modifiers, then the coach's call.
     expect(names(panel(list, 'heat'))).toEqual([...Object.values(MODS).map((m) => m.name), 'Called!']);

@@ -331,6 +331,7 @@ export function createDeck({
   jump.dataset.tool = 'cue';
   jump.setAttribute('aria-description', JUMP_HELP);
   jump.setAttribute('aria-label', 'Jump to cue');
+  jump.dataset.coach = `${id}:to-cue`;
   const jumpIcon = document.createElement('span');
   jumpIcon.className = 'dojo-deck-jump-icon';
   jumpIcon.setAttribute('aria-hidden', 'true');

@@ -31,10 +31,19 @@ export interface Ctx {
   blendBeats: number;
   /** The outgoing deck's lesson band on its way down since it was last up, or null while it sits up. */
   wash: Wash | null;
-  /** The lesson's first try, with the novice basics (`Step.basic`) still to show. */
-  first?: boolean;
-  /** Seconds of track the incoming deck's record has been scratched through since this step began. */
+  /**
+   * Seconds of track the step's record has been scratched through since this step began: the incoming deck's, or in
+   * a Basics lesson the lesson's own deck (`out`).
+   */
   scratched?: number;
+  /** Basics: the snapshot when the open step came up. */
+  entry?: Snapshot;
+  /** Basics: the furthest `out`'s playhead got past its cue point (seconds) since the open step came up. */
+  pastCue?: number;
+  /** Basics: `out`'s record is pressed and held right now. */
+  pressed?: boolean;
+  /** Basics: seconds `out`'s record has been held still under the press (0 while it moves or isn't held). */
+  heldStill?: number;
   /** Each outgoing band's wash, like `wash` for every band (a Weeva! washes all three). */
   washes?: Partial<Record<Band, Wash | null>>;
   /** Each band's last swap in this try (out's knob down, in's up), once both knobs have turned. */
@@ -98,8 +107,6 @@ export interface Step {
    * itself up: 'detune-in' knocks the incoming deck's tempo off the match.
    */
   act?: StepAct;
-  /** A novice basic: shown on the lesson's first try only, skipped once it has been landed or skipped. */
-  basic?: boolean;
   /** A step that only shows something: it moves on by itself after this many beats. */
   wait?: number;
 }
@@ -107,8 +114,16 @@ export interface Step {
 export type StepAct = 'detune-in';
 
 export interface Lesson {
-  /** The trick the lesson is about; for a combo lesson, the part its last steps point at (for the control marks). */
+  /**
+   * The trick the lesson is about; for a combo lesson, the part its last steps point at (for the control marks); for
+   * a Basics lesson, just the sticker it wears.
+   */
   trick: TrickId;
+  /**
+   * A Basics lesson: no trick to land and nothing to fail. It is done, ★★★, once its last step is met, on one
+   * deck (`out`: the one playing, else A), and the engine's lines don't end it.
+   */
+  basics?: { title: string };
   /** A combo lesson: it lands with the named combo. */
   combo?: ComboId;
   band?: Band;
@@ -333,81 +348,16 @@ const openPausedFader: Step = {
   hint: inHint,
 };
 
-// The novice basics, each where it first comes up: what a deck, a fader, the crossfader and an EQ are, which
-// deck is selected (the one the keys act on), and the three ways to move a control: mouse, scroll wheel, key.
-
-/** The arrow key that selects a deck. */
-const arrow = (d: DeckId) => (d === 'A' ? '←' : '→');
-
-const basic = (step: Step): Step => ({ ...step, basic: true, keep: () => true });
-
-const meetDeck = basic({
-  id: 'meet-deck',
-  say: (c) => `This is deck ${c.out}. It plays a track.`,
-  done: () => true,
-  wait: 4,
-});
-
-const pickIn = basic({
-  id: 'pick-in',
-  say: (c) => `Pick deck ${c.in}: click it, or press ${arrow(c.in)}.`,
-  done: (c) => c.s.selected === undefined || c.s.selected === c.in,
-});
-
-const pickOut = basic({
-  id: 'pick-out',
-  say: (c) => `Back to ${c.out}: press ${arrow(c.out)}.`,
-  done: (c) => c.s.selected === undefined || c.s.selected === c.out,
-});
-
-const faderKeyDown = basic({
-  id: 'fader-key-down',
-  say: () => 'Now tap ↓ till it\'s down.',
-  done: (c) => c.i.volume <= 0.05,
-  frees: ['in-volume-up'],
-});
-
-const faderKeyUp = basic({
-  id: 'fader-key-up',
-  say: () => 'And ↑ to bring it back.',
-  done: (c) => c.i.volume >= 0.8,
-  frees: ['fader-key-down'],
-});
-
-const eqDrag = basic({
-  id: 'eq-drag',
-  say: (c) => `These knobs are deck ${c.in}'s EQ. Drag the Low down a bit.`,
-  done: (c) => c.i.eq.low <= -0.3,
-});
-
-const eqScroll = basic({
-  id: 'eq-scroll',
-  say: () => 'Scroll on it to bring it back up.',
-  done: (c) => c.i.eq.low >= UP,
-});
-
-const scratchDrag = basic({
-  id: 'scratch-drag',
-  say: () => 'This is the other deck\'s record. Drag it round to scratch.',
-  done: (c) => (c.scratched ?? 0) >= 0.5,
-});
-
-const scratchScroll = basic({
-  id: 'scratch-scroll',
-  say: () => 'Or scroll on it.',
-  done: (c) => (c.scratched ?? 0) >= 0.3,
-});
-
 const xfadeOut: Step = {
   id: 'xfade-out',
-  say: (c) => (c.first ? `This is the crossfader. Drag it to deck ${c.out}.` : `Crossfader to deck ${c.out}.`),
+  say: (c) => `Crossfader to deck ${c.out}.`,
   done: (c) => (c.out === 'A' ? -c.s.crossfader : c.s.crossfader) >= 0.95,
   undone: () => 'The crossfader moved.',
 };
 
 const inFaderUp: Step = {
   id: 'in-volume-up',
-  say: (c) => (c.first ? `This is deck ${c.in}'s fader, its volume. Push it up with the mouse.` : `Deck ${c.in} fader up.`),
+  say: (c) => `Deck ${c.in} fader up.`,
   done: (c) => c.i.volume >= 0.8,
   undone: (c) => `Deck ${c.in}'s fader came down.`,
 };
@@ -475,7 +425,7 @@ export const LESSONS: readonly Lesson[] = [
     intro: 'Fade one track into the next.',
     steps: [
       // Faders only: no EQ in this one.
-      meetDeck, pickIn, pickOut, xfadeOut, inFaderUp, faderKeyDown, faderKeyUp, playIn, sync, align,
+      xfadeOut, inFaderUp, playIn, sync, align,
       awaits('raida', (c) => `Slide the crossfader to deck ${c.in} over 2 bars.`, {
         praise: name('raida'),
       }),
@@ -490,8 +440,7 @@ export const LESSONS: readonly Lesson[] = [
     key: 'blenda',
     intro: 'Play both tracks together.',
     steps: [
-      faderDown, playIn, sync, align, eqDrag, eqScroll,
-      { ...killInLow, say: (c) => (c.first ? 'Now press N till it\'s at the bottom.' : killInLow.say(c)) },
+      faderDown, playIn, sync, align, killInLow,
       { ...bringInUp, breathe: 0 },
       awaits('blenda', () => 'Hold both together a bar.', {
         praise: name('blenda'),
@@ -627,7 +576,7 @@ export const LESSONS: readonly Lesson[] = [
     key: 'scratcha',
     intro: 'Scratch the new track in.',
     steps: [
-      faderDown, playIn, scratchDrag, scratchScroll, sync, align, killInLow,
+      faderDown, playIn, sync, align, killInLow,
       scratchIn,
       finishBlend,
     ],
@@ -660,6 +609,137 @@ export const LESSONS: readonly Lesson[] = [
       landIt((c) => `Fade deck ${c.out} out.`),
     ],
     miss: () => 'Play on the count, both basses up a bar.',
+  },
+];
+
+/** The arrow key that selects a deck. */
+const arrow = (d: DeckId) => (d === 'A' ? '←' : '→');
+/** The crossfader key that sends it to a deck's end. */
+const xfadeKey = (d: DeckId) => (d === 'A' ? 'A' : 'D');
+/** The key that puts a deck's whole EQ back to flat. */
+const flatKey = (d: DeckId) => (d === 'A' ? 'Q' : 'E');
+/** The tempo slider's own setting, without a held nudge. */
+const slider = (d: DeckSnap) => d.tempo - (d.nudge ?? 0);
+/** Toward deck `d`'s end of the crossfader, -1..1 (1: all the way there). */
+const xfadeToward = (c: Ctx, d: DeckId) => (d === 'A' ? -c.s.crossfader : c.s.crossfader);
+
+/** Every Basics lesson starts with its deck playing, so each move is heard; passed at once if it already plays. */
+const playOut: Step = {
+  id: 'play-out',
+  say: (c) => `Play deck ${c.out}.`,
+  done: (c) => c.o.playing,
+};
+
+/** Picking a deck: the one the keys act on. The coach doesn't pick it for the DJ on these steps (`PICK_STEPS`). */
+const pickIn: Step = {
+  id: 'pick-in',
+  say: (c) => `Pick deck ${c.in}: click it, or press ${arrow(c.in)}.`,
+  done: (c) => c.s.selected === undefined || c.s.selected === c.in,
+};
+
+const pickOut: Step = {
+  id: 'pick-out',
+  say: (c) => `Back to deck ${c.out}: press ${arrow(c.out)}.`,
+  done: (c) => c.s.selected === undefined || c.s.selected === c.out,
+};
+
+/**
+ * The Basics: one lesson per set of controls, each tried every way it can be moved (mouse, scroll, key). They come
+ * first in Teach me and give the yellow belt. Each runs on one deck, `out`.
+ */
+export const BASICS_LESSONS: readonly Lesson[] = [
+  {
+    trick: 'drop',
+    basics: { title: 'Play & cue' },
+    key: 'basics:play',
+    intro: 'Start, stop and mark a spot.',
+    steps: [
+      { id: 'b-play', say: (c) => `Play deck ${c.out}: click ▶ or press Space.`, done: (c) => c.o.playing },
+      { id: 'b-stop', say: () => 'Stop it: Space again.', done: (c) => !c.o.playing },
+      {
+        id: 'b-cue',
+        say: () => 'Press Cue (S) to mark this spot.',
+        done: (c) => !!c.entry && Math.abs(c.o.cue - c.entry.decks[c.out].cue) > 0.01,
+      },
+      {
+        id: 'b-to-cue',
+        say: () => 'Play on, then To cue (X) jumps back.',
+        done: (c) => (c.pastCue ?? 0) >= 0.5 && Math.abs(c.o.position - c.o.cue) < 0.3,
+        hint: (c) => (c.o.playing ? null : `Play deck ${c.out} first.`),
+      },
+      pickIn,
+      pickOut,
+    ],
+  },
+  {
+    trick: 'raida',
+    basics: { title: 'Faders & crossfader' },
+    key: 'basics:faders',
+    intro: 'Turn a deck up and down.',
+    steps: [
+      playOut,
+      { id: 'b-fader-down', say: (c) => `Pull deck ${c.out}'s fader down with the mouse.`, done: (c) => c.o.volume <= 0.05 },
+      { id: 'b-fader-up', say: () => 'Tap ↑ to bring it back up.', done: (c) => c.o.volume >= 0.8 },
+      {
+        id: 'b-xfade-in',
+        say: (c) => `The crossfader: slide it to deck ${c.in}, or press ${xfadeKey(c.in)}.`,
+        done: (c) => xfadeToward(c, c.in) >= 0.95,
+      },
+      {
+        id: 'b-xfade-out',
+        say: (c) => `Back to deck ${c.out}: press ${xfadeKey(c.out)}.`,
+        done: (c) => xfadeToward(c, c.out) >= 0.95,
+      },
+      { id: 'b-xfade-centre', say: () => 'Centre it: press C.', done: (c) => Math.abs(c.s.crossfader) <= 0.05 },
+    ],
+  },
+  {
+    trick: 'swop',
+    basics: { title: 'EQ knobs' },
+    key: 'basics:eq',
+    intro: 'Take the bass out and bring it back.',
+    steps: [
+      playOut,
+      { id: 'b-eq-drag', say: (c) => `These are deck ${c.out}'s EQ knobs. Drag the Low down.`, done: (c) => c.o.eq.low <= -0.3 },
+      { id: 'b-eq-scroll', say: () => 'Scroll on it to bring it back up.', done: (c) => c.o.eq.low >= UP },
+      { id: 'b-eq-key', say: () => 'Tap N to turn it down.', done: (c) => c.o.eq.low <= DOWN },
+      {
+        id: 'b-eq-flat',
+        say: (c) => `${flatKey(c.out)} puts deck ${c.out}'s EQ back to flat.`,
+        done: (c) => Math.max(...Object.values(c.o.eq).map(Math.abs)) <= 0.02,
+      },
+    ],
+  },
+  {
+    trick: 'scratcha',
+    basics: { title: 'The record' },
+    key: 'basics:record',
+    intro: 'Scratch it, stop it, let it go.',
+    steps: [
+      playOut,
+      { id: 'b-scratch-drag', say: (c) => `Drag deck ${c.out}'s record round to scratch.`, done: (c) => (c.scratched ?? 0) >= 0.5 },
+      { id: 'b-scratch-scroll', say: () => 'Now scroll on it.', done: (c) => (c.scratched ?? 0) >= 0.3 },
+      {
+        id: 'b-hold',
+        say: () => 'Press and hold it: the music stops.',
+        done: (c) => (c.heldStill ?? 0) >= c.beat,
+        // Pressed but still moving it: that's a scratch.
+        hint: (c) => (c.pressed && (c.heldStill ?? 0) < 0.2 && (c.scratched ?? 0) > 0.05 ? 'Keep it still.' : null),
+      },
+      { id: 'b-let-go', say: () => 'Let go: it plays on.', done: (c) => !c.pressed && c.o.playing },
+    ],
+  },
+  {
+    trick: 'marsta',
+    basics: { title: 'Tempo & nudge' },
+    key: 'basics:tempo',
+    intro: 'Speed a track up, then put it back.',
+    steps: [
+      playOut,
+      { id: 'b-tempo-up', say: (c) => `Slide deck ${c.out}'s tempo up, to the right.`, done: (c) => slider(c.o) >= 2 },
+      { id: 'b-tempo-reset', say: () => 'Right-click it to reset.', done: (c) => Math.abs(slider(c.o)) < 0.05 },
+      { id: 'b-nudge', say: () => 'Hold . to nudge it ahead.', done: (c) => (c.o.nudge ?? 0) > 0, holdBeats: 1 },
+    ],
   },
 ];
 
@@ -848,12 +928,13 @@ export const COMBO_LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** A lesson's trick group: its trick's, or gold for a combo lesson. */
-export const lessonGroup = (l: Lesson): Group => (l.combo ? 'special' : TRICKS[l.trick].group);
+/** A lesson's group: Basics, its trick's, or Combos & specials for a combo lesson. */
+export const lessonGroup = (l: Lesson): Group => (l.basics ? 'basics' : l.combo ? 'special' : TRICKS[l.trick].group);
 
-/** The tutorial in the picker's order: Fade, EQ, Deck, then Combos & specials (Dabbul Drop!, then every combo). */
-export const TUTORIAL: readonly Lesson[] = GROUPS.flatMap((g) => [...LESSONS, ...COMBO_LESSONS].filter((l) => lessonGroup(l) === g));
+/** The tutorial in the picker's order: Basics, Fade, EQ, Deck, then Combos & specials (Dabbul Drop!, then every combo). */
+export const TUTORIAL: readonly Lesson[] = GROUPS.flatMap((g) =>
+  [...BASICS_LESSONS, ...LESSONS, ...COMBO_LESSONS].filter((l) => lessonGroup(l) === g));
 
-/** The lesson's title, with its band for banded tricks ("Swop! (Lows)"), or the combo's name. */
+/** The lesson's title: a Basics lesson's own, the trick with its band for banded tricks ("Swop! (Lows)"), or the combo's name. */
 export const lessonTitle = (l: Lesson) =>
-  l.combo ? comboName(l.combo) : `${TRICKS[l.trick].name}${l.band ? ` (${BAND_LABEL[l.band]})` : ''}`;
+  l.basics ? l.basics.title : l.combo ? comboName(l.combo) : `${TRICKS[l.trick].name}${l.band ? ` (${BAND_LABEL[l.band]})` : ''}`;

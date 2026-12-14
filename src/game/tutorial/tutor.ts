@@ -87,7 +87,7 @@ export interface TutorView {
   /** The card waiting for OK, or null. */
   card: TutorCard | null;
   /**
-   * The try's steps as a checklist, in order (the novice basics only on a first try, no show-only steps): what each
+   * The try's steps as a checklist, in order (no show-only steps): what each
    * asks, and whether it is done, open now or still to come. Empty outside a try.
    */
   plan?: PlanItem[];
@@ -134,8 +134,12 @@ export function starsFor(landed: boolean, best: Stars | 'gold' | 0): number {
   return best === 'gold' ? 3 : Math.max(1, best);
 }
 
-/** Why a lesson's start is waiting, or null once one deck plays alone and the other has a track. */
-export function gateText(s: Snapshot | null, lineOpen: boolean): string | null {
+/**
+ * Why a lesson's start is waiting, or null once one deck plays alone and the other has a track. A Basics lesson
+ * (`basics`) needs only a track on one deck.
+ */
+export function gateText(s: Snapshot | null, lineOpen: boolean, basics = false): string | null {
+  if (basics) return !s || !(['A', 'B'] as const).some((id) => s.decks[id].bpm) ? 'Load a track on a deck to start.' : null;
   if (!s) return 'Load a track on each deck to start.';
   const missing = (['A', 'B'] as const).filter((id) => !s.decks[id].bpm);
   if (missing.length) return missing.length === 2 ? 'Load a track on each deck to start.' : `Load a track on deck ${missing[0]}.`;
@@ -223,6 +227,11 @@ export function createTutor({
   let breatheUntil = 0;
   /** Praise said in front of the next step, once the mix is live: no pause, no OK. */
   let praiseNote: { text: string; until: number } | null = null;
+  /** Basics: the snapshot when the open step came up, and how far past its cue `out` has played since. */
+  let entrySnap: Snapshot | null = null;
+  let pastCue = 0;
+  /** Basics: `out`'s record under a press: when it was pressed, and when it last moved. */
+  let press: { at: number; moved: number } | null = null;
 
   function load(): { lesson: number; results: Record<string, LessonResult>; skipped?: string[] } {
     try {
@@ -249,8 +258,9 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats, wash: washRead(s, lesson()?.band), washes: Object.fromEntries(BANDS.map((b) => [b, washRead(s, b)])), first: firstTime(), scratched, swaps: swaps(),
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s, lesson()?.band), washes: Object.fromEntries(BANDS.map((b) => [b, washRead(s, b)])), scratched, swaps: swaps(),
       holding: s.t - lastScratchAt <= 0.3, letGo,
+      entry: entrySnap ?? s, pastCue, pressed: !!press, heldStill: press ? Math.max(0, s.t - Math.max(press.at, press.moved)) : 0,
     };
   }
 
@@ -262,12 +272,6 @@ export function createTutor({
       if (down && up) read[band] = swapTurns(down[0], down[1], up[0], up[1]);
     }
     return read;
-  }
-
-  /** The novice basics show once: on a lesson's first try, never once it has been landed, failed out or skipped. */
-  function firstTime() {
-    const l = lesson();
-    return !!l && tries <= 1 && !results[l.key] && !skippedKeys.has(l.key);
   }
 
   function washRead(s: Snapshot, band: Band | undefined): Wash | null {
@@ -307,8 +311,17 @@ export function createTutor({
     }
   }
 
+  const basics = () => !!lesson()?.basics;
+  /** The deck a lesson's scratches are read on: the incoming one, or a Basics lesson's own. */
+  const scratchDeck = () => (basics() ? out : other(out));
+
   function beginTry(s: Snapshot) {
-    out = audible(s, 'A') ? 'A' : 'B';
+    // A Basics lesson runs on the deck that plays, else on one with a track, A first.
+    const loaded = (id: DeckId) => !!s.decks[id].bpm;
+    out = basics()
+      ? (['A', 'B'] as const).find((id) => audible(s, id) && s.decks[id].playing) ?? (loaded('A') || !loaded('B') ? 'A' : 'B')
+      : audible(s, 'A') ? 'A' : 'B';
+    press = null;
     tries += 1;
     stepIndex = 0;
     acted = new Set();
@@ -342,6 +355,8 @@ export function createTutor({
     holdSince = null;
     enteredAt = last?.t ?? 0;
     scratched = 0;
+    entrySnap = last;
+    pastCue = 0;
     const step = lesson()!.steps[stepIndex];
     tone = 'say';
     text = last ? step.say(ctx(last)) : '';
@@ -364,11 +379,12 @@ export function createTutor({
     const tip = best !== 'gold' && stars < 3 ? TRICKS[l.trick].next?.[stars - 1] ?? '' : '';
     phase = 'between';
     tone = 'result';
-    const said = [stars === 3 ? 'Top marks.' : '', modNames ? `With ${modNames}.` : '', tip].filter(Boolean).join(' ');
-    text = `${star} ${lessonTitle(l)} landed.${said ? ` ${said}` : ''}`;
+    const said = [stars === 3 && !l.basics ? 'Top marks.' : '', modNames ? `With ${modNames}.` : '', tip].filter(Boolean).join(' ');
+    const how = l.basics ? 'done' : 'landed';
+    text = `${star} ${lessonTitle(l)} ${how}.${said ? ` ${said}` : ''}`;
     card = {
-      kind: 'result', trick: l.trick, ...(l.combo ? { combo: l.combo } : {}), title: star, term: `${lessonTitle(l)} landed`,
-      text: said || 'Landed.',
+      kind: 'result', trick: l.trick, ...(l.combo ? { combo: l.combo } : {}), title: star, term: `${lessonTitle(l)} ${how}`,
+      text: said || (l.basics ? 'Nice.' : 'Landed.'),
     };
   }
 
@@ -436,7 +452,8 @@ export function createTutor({
         lineOpen = false;
         const solo = soloLine;
         soloLine = false;
-        if (!running() || !s) break;
+        // A Basics lesson has no trick: a mix that lands or bails along the way doesn't end it.
+        if (!running() || !s || basics()) break;
         // A Marsta! that landed on its own (matching in the headphones) isn't the lesson's mix ending: it ends
         // the Marsta! lessons, and any other lesson just carries on (it used to fail them as a miss).
         if (solo) {
@@ -450,7 +467,7 @@ export function createTutor({
       }
       case 'bail':
         lineOpen = false;
-        if (!running() || !s) break;
+        if (!running() || !s || basics()) break;
         // Kicks apart after a let-go that missed: the let-go is what to fix, not the drift it left.
         if (e.id === 'minging' && letGo && !got.has('scratcha') && lesson()!.steps[stepIndex]?.id === 'do-scratcha') {
           failTry({ nasty: e.id, title: BAILS[e.id].name, term: 'Let go off the beat', text: letGoWords(letGo, other(out)) });
@@ -458,7 +475,7 @@ export function createTutor({
         break;
       case 'cancel':
         lineOpen = false;
-        if (!running() || !s) break;
+        if (!running() || !s || basics()) break;
         // The old track left with no trick at all: that's a miss of this lesson's trick, not a pull-out.
         if (e.empty) missLesson(s);
         else missTry('naff', 'Pulled out', 'The new track went quiet again before the old one left.');
@@ -477,14 +494,20 @@ export function createTutor({
       playAt = { t: e.t, off: at === null ? null : at - Math.round(at), beat };
       return;
     }
-    if (e.type === 'scratch' && running() && e.deck === other(out)) {
+    if (e.type === 'scratch' && running() && e.deck === scratchDeck()) {
       scratched += Math.abs(e.delta);
+      // A press holds the record still (a scratch of 0); the hold lasts until the let-go.
+      if (basics()) {
+        press ??= { at: e.t, moved: -Infinity };
+        if (Math.abs(e.delta) > 1e-4) press.moved = e.t;
+      }
       lastScratchAt = e.t;
       const beat = last ? beatNow(last) : 0.5;
       scratchMoves = [...scratchMoves, { t: e.t, delta: e.delta }].filter((x) => e.t - x.t <= Math.max(beat, 0.25));
       if (scratchMoves.reduce((sum, x) => sum + Math.min(0, x.delta), 0) <= -SPIN_BACK_SECONDS) spunAt = e.t;
       return;
     }
+    if (e.type === 'scratch-end' && running() && e.deck === scratchDeck()) press = null;
     if (e.type === 'scratch-end' && running() && last && e.deck === other(out) && e.t - lastScratchAt < 2) {
       letGoAt = { t: e.t, closed: faderGain(last, e.deck) <= AUDIBLE_GAIN, spun: e.t - spunAt <= 1 };
       return;
@@ -519,7 +542,8 @@ export function createTutor({
     }
 
     // The intro, the praise and the result wait on their card's OK.
-    if (phase === 'intro' && !card && !gateText(s, lineOpen)) beginTry(s);
+    if (phase === 'intro' && !card && !gateText(s, lineOpen, basics())) beginTry(s);
+    if (running() && basics()) pastCue = Math.max(pastCue, s.decks[out].position - s.decks[out].cue);
     if (running() && rewind(s)) return emit();
     if (phase === 'breathe' && s.t >= breatheUntil) advance(s);
     if (phase === 'step') check(s);
@@ -532,7 +556,8 @@ export function createTutor({
    * step. Steps met from there on pass at once again. True while the coach is holding on the outgoing deck.
    */
   function rewind(s: Snapshot): boolean {
-    if (lineOpen) return false;
+    // A Basics lesson stops and starts the deck on purpose, and has no mix to set up.
+    if (lineOpen || basics()) return false;
     const l = lesson()!;
     const reached = l.steps.slice(0, stepIndex + 1);
     if (reached.some((st) => st.frees === 'all')) return false;
@@ -623,11 +648,6 @@ export function createTutor({
     for (let guard = 0; guard < l.steps.length && phase === 'step'; guard++) {
       const step: Step = l.steps[stepIndex];
       const c = ctx(s);
-      // A novice basic the DJ has been through already: straight on.
-      if (step.basic && !c.first) {
-        advance(s);
-        continue;
-      }
       // A step that only shows something: a moment to look, then on.
       if (step.wait !== undefined) {
         text = step.say(c);
@@ -651,7 +671,15 @@ export function createTutor({
       holdSince ??= s.t;
       // A step met from the moment it came up needs no hold: setup the DJ already did passes at once.
       if (step.holdBeats && !metSinceEntry && s.t - holdSince < step.holdBeats * c.beat) return;
-      if (stepIndex >= l.steps.length - 1) return; // the last step ends with the engine's land
+      // The last step ends with the engine's land; a Basics lesson, with the step itself, every star.
+      if (stepIndex >= l.steps.length - 1) {
+        if (l.basics) {
+          best = 'gold';
+          onMood('celebrate');
+          finishLesson(true);
+        }
+        return;
+      }
       // The DJ just did what the step asked (it wasn't already done when it came up): the coach is pleased.
       if (!metSinceEntry) onMood('cheer');
       if (!metSinceEntry && step.breathe) {
@@ -699,13 +727,13 @@ export function createTutor({
       const c = ctx(s);
       plan = l.steps
         .map((st, k) => [st, k] as const)
-        .filter(([st]) => st.wait === undefined && (!st.basic || c.first))
+        .filter(([st]) => st.wait === undefined)
         .map(([st, k]) => ({
           text: st.say(c),
           state: phase === 'intro' || k > stepIndex ? 'next' : k < stepIndex || phase === 'breathe' ? 'done' : 'now',
         }));
     }
-    if (phase === 'intro' && s) hint = gateText(s, lineOpen);
+    if (phase === 'intro' && s) hint = gateText(s, lineOpen, !!l?.basics);
     if (phase === 'intro' && !s) hint = gateText(null, false);
     if (phase === 'step' && s && l) {
       const step = l.steps[stepIndex];
