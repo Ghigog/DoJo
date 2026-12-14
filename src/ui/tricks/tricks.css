@@ -251,7 +251,7 @@
   align-self: center;
   padding: 0 4px;
   background: var(--stripe);
-  color: var(--color-card);
+  color: var(--on-stripe, var(--color-card));
   border: var(--line-thin) solid var(--color-ink);
   font-size: var(--text-2);
   letter-spacing: 1px;
@@ -270,7 +270,7 @@
 }
 .dojo-trick-next::before { content: 'Coach: '; font-weight: 900; color: var(--color-ink); }
 
-/* Gold: Dabbul Drop! and the named combos, with sparkles that twinkle round the card. */
+/* Black belt: Dabbul Drop! and the named combos, a gold shine and sparkles that twinkle round the card. */
 .dojo-tricks-pops:not([data-state='line']) > .dojo-sparkles { display: none; }
 .dojo-tricks-pops[data-state='line'][data-group='special'] {
   background: linear-gradient(115deg, var(--color-card) 55%, var(--color-gold-shine));
@@ -279,7 +279,7 @@
 .dojo-sparkles { position: absolute; inset: -12px -16px -12px auto; width: 48px; pointer-events: none; }
 .dojo-sparkle {
   position: absolute;
-  color: var(--color-group-special);
+  color: var(--color-sparkle);
   font-size: 14px;
   line-height: 1;
   -webkit-text-stroke: 1px var(--color-ink);
@@ -329,7 +329,7 @@
   line-height: 1.1;
   white-space: nowrap;
 }
-.dojo-progress-mark[data-reached='true'] { background: var(--stripe); color: var(--color-card); }
+.dojo-progress-mark[data-reached='true'] { background: var(--stripe); color: var(--on-stripe, var(--color-card)); }
 .dojo-progress-hint { grid-column: 1 / -1; font-size: var(--text-1); font-weight: 700; line-height: 1.2; }
 /* A helper with no bar: the name, then the line beside it. */
 .dojo-progress[data-tip='true'] .dojo-progress-hint { grid-column: 2 / -1; }

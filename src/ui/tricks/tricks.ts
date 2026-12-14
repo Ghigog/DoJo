@@ -25,6 +25,11 @@ export const MAX_POPS = 4;
 
 /** A trick group's accent: the popup's stripe and the trick list's rows. */
 export const groupColor = (g: Group) => `var(--color-group-${g})`;
+/** Paints a node in a group's colour: `--stripe`, and `--on-stripe`, the text colour that passes on it. */
+export function setStripe(node: HTMLElement, g: Group) {
+  node.style.setProperty('--stripe', groupColor(g));
+  node.style.setProperty('--on-stripe', `var(--color-on-group-${g})`);
+}
 
 /** "★★☆": a trick's stars out of 3. */
 export const starText = (stars: Stars) => '★'.repeat(stars) + '☆'.repeat(3 - stars);
@@ -48,7 +53,7 @@ export function progressText(p: Pick<Progress, 'value' | 'max' | 'unit'>): strin
 export function progressRow(p: Progress): HTMLElement {
   const row = el('div', 'dojo-progress');
   row.dataset.key = p.key;
-  row.style.setProperty('--stripe', groupColor(TRICKS[p.id].group));
+  setStripe(row, TRICKS[p.id].group);
   const name = p.band ? `${TRICKS[p.id].name} ${BAND_LABEL[p.band]}` : TRICKS[p.id].name;
   // A helper with no bar: the trick's name and what to do now.
   if (p.unit === 'tip') {
@@ -243,9 +248,8 @@ export function createTricks(options: TricksOptions = {}) {
     const group = groupOf(e.kind, e.id);
     card.dataset.group = group;
     pops.dataset.group = group;
-    const stripe = groupColor(group);
-    card.style.setProperty('--stripe', stripe);
-    pops.style.setProperty('--stripe', stripe);
+    setStripe(card, group);
+    setStripe(pops, group);
     // Cards tilt a couple of degrees either way, like the prototype; named combos a little more.
     card.style.setProperty('--tilt', e.kind === 'combo' ? '-3deg' : stack.children.length % 2 ? '1.5deg' : '-2deg');
     const icons = el('div', 'dojo-trick-icons');
@@ -314,7 +318,7 @@ export function createTricks(options: TricksOptions = {}) {
     const ordered = [...items].sort((a, b) => Number(b.id === 'marsta') - Number(a.id === 'marsta'));
     meters.replaceChildren(...ordered.slice(0, 2).map(progressRow));
     // No trick card yet: the popup's stripe takes the first bar's colour.
-    if (!stack.children.length && items.length) pops.style.setProperty('--stripe', groupColor(TRICKS[items[0].id].group));
+    if (!stack.children.length && items.length) setStripe(pops, TRICKS[items[0].id].group);
   }
 
   function handle(e: TrickEvent) {

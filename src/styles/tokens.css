@@ -46,11 +46,22 @@
   --color-heat-hot: var(--color-tool-eq);
   --color-heat-fire: var(--color-tool-crossfader);
 
-  /* Trick groups: Fade blue, EQ green, Deck purple (tool hues), and gold for combos and specials. */
-  --color-group-fade: var(--color-tool-tempo);
+  /* Trick groups wear karate belts, in Teach me order: (white to start,) Basics yellow, Fade orange, EQ green,
+     Deck purple, black for combos and specials. `--color-on-group-*` is the text colour that passes on each. */
+  --color-group-basics: var(--color-tool-volume);
+  --color-on-group-basics: var(--color-ink);
+  --color-group-fade: #ff8a00;
+  --color-on-group-fade: var(--color-ink);
   --color-group-eq: var(--color-tool-cue);
+  --color-on-group-eq: var(--color-card);
   --color-group-deck: var(--color-tool-fx);
-  --color-group-special: #e3a400;
+  --color-on-group-deck: var(--color-card);
+  --color-group-special: var(--color-ink);
+  --color-on-group-special: var(--color-card);
+  /* The coach's black-belt jacket: a hair off ink, so its ink outline and hood still read. */
+  --color-jacket-black: #34302c;
+  /* Combos and specials still sparkle gold on their black belt: the sparkles and the card's shine. */
+  --color-sparkle: #e3a400;
   --color-gold-shine: #fff1b0;
 
   /* Decoration */

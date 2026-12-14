@@ -26,8 +26,8 @@
 .dojo-coach-call-section[data-final='true'] { background: var(--color-bad); }
 .dojo-coach-call-boost { background: var(--color-tool-volume); color: var(--color-ink); }
 
-/* A combo call: gold edge, and its parts as a ticked checklist. */
-.dojo-coach-call[data-combo='true'] { box-shadow: 5px 5px 0 var(--color-group-special); }
+/* A combo call: gold edge (the black belt's sparkle), and its parts as a ticked checklist. */
+.dojo-coach-call[data-combo='true'] { box-shadow: 5px 5px 0 var(--color-sparkle); }
 .dojo-coach-call-steps { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .dojo-coach-call-steps[hidden] { display: none; }
 .dojo-coach-call-step {
@@ -40,7 +40,7 @@
   white-space: nowrap;
 }
 .dojo-coach-call-step::before { content: '○ '; }
-.dojo-coach-call-step[data-done='true'] { background: var(--color-group-special); }
+.dojo-coach-call-step[data-done='true'] { background: var(--color-group-special); color: var(--color-on-group-special); }
 .dojo-coach-call-step[data-done='true']::before { content: '✓ '; font-weight: 900; }
 
 /* The wide strip (see tutorial.css): the combo's parts, the bars left and the boost, under the line. */

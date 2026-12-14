@@ -446,14 +446,13 @@
   padding: var(--space-1) var(--space-2);
   border: var(--line) solid var(--color-ink);
   background: var(--stripe);
-  color: var(--color-card);
+  color: var(--on-stripe, var(--color-card));
   font: inherit;
   font-weight: 900;
   text-transform: uppercase;
   cursor: pointer;
   box-shadow: 3px 3px 0 var(--color-ink);
 }
-.dojo-lesson-card[data-group='special'] .dojo-lesson-card-start { color: var(--color-ink); }
 .dojo-lesson-card-start:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--color-ink); }
 @media (max-width: 1000px) {
   .dojo-lesson-picker-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
