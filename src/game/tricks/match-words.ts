@@ -45,8 +45,8 @@ export function speedWords(o: DeckSnap, i: DeckSnap, inId: DeckId): string | nul
   return `Deck ${inId} ${pct(gap)} too ${faster ? 'fast: tempo slider left' : 'slow: tempo slider right'}.`;
 }
 
-/** Kicks this close (ms) read as locked: the ms readout goes on until then, so the DJ can get as tight as ★★★ needs. */
-export const LOCK_MS = 10;
+/** Kicks this close (ms) read as locked, "Synced!" (Nico: ±20 ms): the ms readout goes on until then. */
+export const LOCK_MS = 20;
 
 /**
  * Beats the kicks must stay within `LOCK_MS` (speeds matched, no nudge held) before the guide says "Locked." (Nico:
@@ -75,6 +75,17 @@ export function linedUp(a: DeckSnap, b: DeckSnap): boolean {
 export function phaseMs(o: DeckSnap, i: DeckSnap, beat: number): number | null {
   const p = signedPhase(o, i);
   return p === null ? null : Math.abs(p) * beat * 1000;
+}
+
+/**
+ * The app's one rule for "synced" (Nico: the same everywhere: the header's "Synced!", the guide's "Locked.", every
+ * lesson's align step): both playing, the speeds `STEADY`, no nudge held, the kicks within `LOCK_MS` (±20 ms). It
+ * counts once it has held `LOCK_HOLD_BEATS` (4) beats; the caller keeps that clock.
+ */
+export function inSync(o: DeckSnap, i: DeckSnap, beat: number): boolean {
+  if (!o.playing || !i.playing || o.nudge || i.nudge || !steadySpeeds(o, i)) return false;
+  const ms = phaseMs(o, i, beat);
+  return ms !== null && ms <= LOCK_MS;
 }
 
 /** "Deck B 45 ms ahead: hold ,", or null within `LOCK_MS` (or without both grids). */

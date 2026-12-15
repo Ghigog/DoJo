@@ -16,7 +16,7 @@ export interface SyncStatusOptions {
 export const firstSentence = (s: string) => s.split(/(?<=\.)\s/)[0] ?? '';
 
 /** Kicks this far apart (ms) count as come apart again after "Synced!": under it, a lock that wobbles stays quiet. */
-export const UNLOCK_MS = 30;
+export const UNLOCK_MS = 40;
 
 /** The kicks' gap in ms a hint names ("Deck B 45 ms ahead: …"), or null when it names none. */
 export const hintMs = (hint: string) => {

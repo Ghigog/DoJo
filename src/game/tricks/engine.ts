@@ -5,7 +5,7 @@ import {
   atEnd, audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
-import { HOLD_WORDS, linedUp, LINED_UP_BEATS, LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, speedWords, unnudged } from './match-words';
+import { HOLD_WORDS, inSync, linedUp, LINED_UP_BEATS, LOCK_HOLD_BEATS, phaseWords, recordWords, speedWords, unnudged } from './match-words';
 import { AUDIBLE_GAIN, swapCounts, swapTurns, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
@@ -398,14 +398,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return tg <= 0.0025 ? 2 : 1;
   }
   /**
-   * The kicks' lock, held: within `LOCK_MS`, speeds matched and no nudge held on either deck. One reading isn't
+   * The kicks' lock, held: `inSync` (within `LOCK_MS`, speeds `STEADY`, no nudge held on either deck). One reading isn't
    * enough (Nico: a nudge or a push sweeping past the spot went "Synced!"): `lockHeld` needs it held `LOCK_HOLD_BEATS`.
    */
   function trackLock(s: Snapshot) {
     const { A: a, B: b } = s.decks;
     const beat = beatSeconds(a) ?? beatSeconds(b);
-    const ms = beat === null ? null : phaseMs(a, b, beat);
-    const on = a.playing && b.playing && !a.nudge && !b.nudge && matched(a, b) && ms !== null && ms <= LOCK_MS;
+    const on = beat !== null && inSync(a, b, beat);
     lockSince = on ? (lockSince ?? s.t) : null;
   }
   const lockHeld = (s: Snapshot) => lockSince !== null && s.t - lockSince >= LOCK_HOLD_BEATS * beatOf(s, 'A') - 1e-6;
@@ -424,7 +423,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     const gap = tempoGap(unnudged(o), unnudged(d));
     if (gap === null || gap > MARSTA_NEAR) return null;
     const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
-    // Down to LOCK_MS (10 ms), so the guide stays through the last touches; under that, say it's locked, and if a
+    // Down to LOCK_MS (20 ms), so the guide stays through the last touches; under that, say it's locked, and if a
     // Sync or a nudge since the match means it can't score, say it's synced (the bar would never fill). Still in
     // the running, the fix is on the record; once synced anyway, the nudge keys.
     const hand = byHand(id);

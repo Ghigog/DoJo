@@ -4,7 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, SWAP_GAP_BEATS, SWAP_TURN_BEATS, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, swapCounts, tempoGap, type DeckId, type DeckSnap,
   type Snapshot, type SwapTurns,
 } from '../tricks/signals';
-import { LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, steadySpeeds, recordWords, signedPhase, speedWords } from '../tricks/match-words';
+import { HOLD_WORDS, inSync, LOCK_HOLD_BEATS, phaseWords, steadySpeeds, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -224,12 +224,9 @@ export function phaseHint(c: Ctx): string | null {
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;
-// Locked = the kicks within LOCK_MS (10 ms), like the sync status's "Synced!", with the speeds close enough not to
-// drift apart again (`steadySpeeds`).
-const locked = (c: Ctx) => {
-  const ms = phaseMs(c.o, c.i, c.beat);
-  return c.i.playing && steadySpeeds(c.o, c.i) && ms !== null && ms <= LOCK_MS;
-};
+// Locked = the app's one "synced" rule (`inSync`: speeds steady, no nudge held, kicks within ±20 ms), held 4 beats
+// by the align step, like the header's "Synced!".
+const locked = (c: Ctx) => inSync(c.o, c.i, c.beat);
 const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08;
 
 // Steps the lessons share. Setup steps pass without a pause; the music breathes after the ones that change
@@ -273,15 +270,18 @@ const align: Step = {
   holdBeats: LOCK_HOLD_BEATS,
   breathe: 1,
   praise: 'Locked.',
-  hint: phaseHint,
+  // In the spot but not held 4 beats yet: "Hold it there.", as the header says (the step's praise says "Locked.").
+  hint: (c) => holding(phaseHint(c)),
 };
+
+const holding = (hint: string | null) => (hint === 'Locked.' ? HOLD_WORDS : hint);
 
 /** The by-ear lessons' align: on the record, as a nudge counts as a sync (no Marsta!). */
 const alignByHand: Step = {
   ...align,
   id: 'align-hand',
   say: (c) => `Line deck ${c.in}'s kicks up on its record. No nudge.`,
-  hint: recordHint,
+  hint: (c) => holding(recordHint(c)),
 };
 
 /** `matchHint` for the by-ear lessons: once the speeds match, the kicks' fix is on the record, not a nudge. */
