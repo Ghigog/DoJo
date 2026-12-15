@@ -68,6 +68,7 @@ const STEPS: Record<string, Spec> = {
   // By ear: the kicks go in line on the record.
   'align-hand': [IN('disc')],
   'kill-in-low': [IN('low')],
+  'kill-out-low': [OUT('low')],
   // Bringing a deck in: its fader and the crossfader, and only the one that's short stays marked (`MET`).
   'bring-in-up': [IN('fader'), [null, 'crossfader']],
   'cue-beat': [IN('play'), IN('cue')],
@@ -109,7 +110,7 @@ const LAND: Record<TrickId, Spec> = {
   raida: [IN('low')],
   blenda: BLEND_OUT,
   swop: [OUT('fader')],
-  drop: BLEND_OUT,
+  drop: [OUT('fader')],
   kat: [],
   wosha: BLEND_OUT,
   marsta: BLEND_OUT,
@@ -133,6 +134,7 @@ const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out' | 'centre
   'b-eq-scroll': { 'out:low': 'up' },
   'b-eq-key': { 'out:low': 'down' },
   'kill-in-low': { 'in:low': 'down' },
+  'kill-out-low': { 'out:low': 'down' },
   'in-low-down': { 'in:low': 'down' },
   'kill-in-all': { 'in:low': 'down', 'in:mid': 'down', 'in:high': 'down' },
   // Both decks heard: the crossfader goes to the middle, not over to the new deck's end (that would cut the old one).
@@ -160,7 +162,8 @@ const LAND_WAYS: Partial<Record<TrickId, Record<string, 'up' | 'down'>>> = {
   raida: { 'in:low': 'up' },
   swop: { 'out:fader': 'down' },
   dabbul: { 'out:fader': 'down' },
-  blenda: BLEND_OUT_WAYS, drop: BLEND_OUT_WAYS, wosha: BLEND_OUT_WAYS, marsta: BLEND_OUT_WAYS, chop: BLEND_OUT_WAYS, scratcha: BLEND_OUT_WAYS,
+  drop: { 'out:fader': 'down' },
+  blenda: BLEND_OUT_WAYS, wosha: BLEND_OUT_WAYS, marsta: BLEND_OUT_WAYS, chop: BLEND_OUT_WAYS, scratcha: BLEND_OUT_WAYS,
 };
 
 /** The spec for a step, or undefined when no entry exists (a test keeps every lesson step covered). */
