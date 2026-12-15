@@ -253,6 +253,8 @@ body::before {
   z-index: 5;
 }
 .app-coach[data-sync-room='left'] > .app-sync { left: auto; right: calc(100% + 16px); justify-content: flex-end; }
+/* While the coach says a line there, the sync status waits. */
+.app-sync:has(> .dojo-coach-say:not([hidden])) > .dojo-sync-status { display: none; }
 .app-coach[data-sync-room='none'] > .app-sync,
 .app-coach:not([data-sync-room]) > .app-sync { display: none; }
 /* Trick cards hang over the DoJo logo at the top left, never over the score or heat (Nico). With no gap beside the

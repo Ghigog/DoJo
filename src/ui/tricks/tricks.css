@@ -1,5 +1,5 @@
-/* Trick scoring HUD, after Dylan's prototype: set score, heat meter and multiplier sticker in the
-   header; trick cards, the running total and the LANDED / bail stamps lie over the board itself. */
+/* Trick scoring HUD, after Dylan's prototype: set score, heat meter (its tier and multiplier) and the combo circle in
+   the header; trick cards, NOT BANKED YET and the landed / bail cards hang over the logo (app.ts). */
 
 .dojo-tricks-board {
   --tier-color: var(--color-heat-cold);
@@ -65,11 +65,47 @@
   background: var(--color-ink);
   color: var(--color-on-ink);
 }
+.dojo-tricks-heat-read { display: flex; align-items: center; gap: var(--space-1); }
 .dojo-tricks-heat-value {
   font-family: var(--font-mono);
   font-size: var(--text-1);
   color: var(--color-on-ink-soft);
   white-space: nowrap;
+}
+/* The tier's points multiplier: a chip in the tier's colour beside the value; On fire adds a flickering flame. */
+.dojo-tricks-heat-mult {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border: var(--line-thin) solid var(--color-on-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-2);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color var(--motion-base);
+}
+.dojo-tricks-board:not([data-tier='cold']) .dojo-tricks-heat-mult { background: var(--tier-color); border-color: var(--tier-color); }
+.dojo-tricks-heat { position: relative; }
+/* "+N heat", rising off the bar as a line banks. */
+.dojo-tricks-gain {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  z-index: 2;
+  padding: 0 var(--space-1);
+  background: var(--tier-color);
+  border: var(--line-thin) solid var(--color-ink);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-3);
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translate(-50%, -38px);
+  pointer-events: none;
 }
 .dojo-tricks-track {
   position: relative;
@@ -98,8 +134,8 @@
 }
 .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-fill { background: var(--halftone), var(--tier-color); }
 
-/* The multiplier sticker: round, tilted, the tier's colour; On fire adds a flickering flame. */
-.dojo-tricks-sticker {
+/* The combo circle: round, tilted; violet while the open line's combo is over ×1. */
+.dojo-tricks-combo {
   flex: none;
   display: flex;
   flex-direction: column;
@@ -115,14 +151,14 @@
   transform: rotate(8deg);
   transition: background-color var(--motion-base);
 }
-.dojo-tricks-board:not([data-tier='cold']) .dojo-tricks-sticker { background: var(--tier-color); }
-.dojo-tricks-sticker-mult {
+.dojo-tricks-combo[data-live='true'] { background: var(--color-tool-fx); color: var(--color-on-ink); }
+.dojo-tricks-combo-mult {
   font-family: var(--font-mono);
   font-size: var(--text-3);
   font-weight: 700;
   line-height: 1;
 }
-.dojo-tricks-sticker-tier {
+.dojo-tricks-combo-word {
   font-size: 9px;
   font-weight: 900;
   font-stretch: var(--stretch-title);
@@ -131,7 +167,7 @@
   line-height: 1.1;
   white-space: nowrap;
 }
-.dojo-tricks-flame { display: none; width: 16px; height: 13px; margin-top: -4px; color: var(--color-ink); }
+.dojo-tricks-flame { display: none; width: 13px; height: 11px; color: var(--color-ink); }
 .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame {
   display: block;
   animation: dojo-tricks-flicker 700ms steps(2) infinite;
@@ -347,34 +383,15 @@
 }
 .dojo-progress + .dojo-progress { margin-top: 4px; border-top: var(--line-thin) dashed var(--color-ink-faint); }
 
-/* Running total: an ink strip with a red shadow, NOT BANKED YET under it while the line is open. */
-/* Its children join the card's grid: the strip on the second row, NOT BANKED YET at the first's end. */
+/* NOT BANKED YET at the end of the card's row while the line is open (the combo shows in the board's circle). */
 .dojo-tricks-total { display: contents; }
-.dojo-tricks-strip { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin-left: var(--space-2); }
-.dojo-tricks-pops[data-state='bail'] .dojo-tricks-strip { display: none; }
 .dojo-tricks-unbanked { grid-column: 2; grid-row: 1; justify-self: end; }
-.dojo-tricks-strip {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  background: var(--color-ink);
-  color: var(--color-on-ink);
-  margin-bottom: 3px;
-  box-shadow: 3px 3px 0 var(--color-brand);
-  white-space: nowrap;
-}
-.dojo-tricks-num { font-family: var(--font-mono); font-size: var(--text-4); font-weight: 700; }
-.dojo-tricks-num.is-hot { color: var(--color-star); }
-.dojo-tricks-x { font-size: var(--text-3); font-weight: 900; }
-.dojo-tricks-unit,
 .dojo-tricks-unbanked {
   font-size: var(--text-1);
   font-weight: 800;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-.dojo-tricks-unit { color: var(--color-on-ink-soft); }
 .dojo-tricks-unbanked { color: var(--color-ink-soft); white-space: nowrap; text-align: right; }
 /* How to bank it (or why it didn't), under NOT BANKED YET. */
 .dojo-tricks-bank { display: block; color: var(--color-ink); text-transform: none; letter-spacing: 0; }
@@ -406,12 +423,47 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-/* The landed card: the tricks' stickers on the left, LANDED, the points and the heat, then one coach line. */
-.dojo-tricks-stamp.is-landed { grid-template-columns: auto auto auto auto; }
-.is-landed .dojo-trick-icons { grid-row: 1 / span 2; grid-column: 1; align-self: center; padding: 0 var(--space-1) 0 0; transform: rotate(-4deg); }
-.is-landed .dojo-trick-icon { width: 44px; height: 44px; }
+/* The landed card: the tricks' stickers on the left; the trick's name and stars, the points, and the multipliers
+   that hit them; one coach line only when the coach couldn't say it. */
+.dojo-tricks-stamp.is-landed { grid-template-columns: auto auto; align-items: center; }
+.is-landed .dojo-trick-icons { position: relative; grid-row: 1 / span 3; grid-column: 1; align-self: center; padding: 0 var(--space-1) 0 0; transform: rotate(-4deg); }
+.is-landed .dojo-tricks-stamp-title { grid-column: 2; display: flex; align-items: baseline; gap: var(--space-2); font-size: var(--text-5); }
+.is-landed .dojo-tricks-stamp-title .dojo-trick-stars { font-size: var(--text-2); }
+.is-landed .dojo-tricks-stamp-pts { grid-column: 2; font-size: var(--text-6); line-height: 1.05; font-variant-numeric: tabular-nums; transform-origin: 0 50%; }
+.is-landed .dojo-tricks-stamp-note { grid-column: 2; min-height: 1.2em; contain: inline-size; }
+.is-landed .dojo-tricks-stamp-note span { white-space: nowrap; }
+/* A hit's star burst behind the stickers. */
+.dojo-tricks-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  background: var(--color-star);
+  opacity: 0;
+  clip-path: polygon(50% 0, 61% 30%, 95% 20%, 72% 48%, 100% 62%, 66% 68%, 74% 100%, 50% 78%, 24% 100%, 32% 68%, 0 62%, 28% 48%, 5% 20%, 39% 30%);
+}
+/* A multiplier in flight from the board to the sticker (tricks.ts animates it). */
+.dojo-tricks-token {
+  position: fixed;
+  z-index: 50;
+  padding: 2px var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-4);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dojo-tricks-token small { margin-left: 4px; font-size: var(--text-1); text-transform: uppercase; }
+.dojo-tricks-token.is-heat { background: var(--color-ink); color: var(--color-heat-warm); }
+.dojo-tricks-token.is-combo { background: var(--color-tool-fx); color: var(--color-on-ink); }
+.is-landed .dojo-trick-icon { width: 40px; height: 40px; }
 .is-landed .dojo-trick-icons .dojo-trick-icon + .dojo-trick-icon { margin-left: -8px; }
-.is-landed .dojo-trick-next { grid-row: 2; grid-column: 2 / -1; margin: 0; color: var(--color-ink); }
+.is-landed .dojo-trick-next { grid-column: 1 / -1; margin: 2px 0 0; color: var(--color-ink); }
 .is-landed:not(:has(.dojo-trick-icons)) .dojo-trick-next { grid-column: 1 / -1; }
 
 /* The bail card: its sticker on the left, name and term, the tip, and what it cost. */
@@ -454,6 +506,7 @@
   .dojo-trick-pop,
   .dojo-tricks-stamp { animation: dojo-trick-fade var(--motion-fast) linear both; }
   .dojo-tricks-board[data-tier='on-fire'] .dojo-tricks-flame { animation: none; }
+  .dojo-tricks-gain { display: none; }
   .dojo-tricks-fill { transition: none; }
   .dojo-sparkle { animation: none; opacity: 1; }
   .dojo-progress-fill { transition: none; }
@@ -468,12 +521,18 @@
 @media (max-width: 759px), (orientation: landscape) and (max-height: 380px) {
   .dojo-tricks-score .dojo-tricks-label { display: none; }
   .dojo-tricks-points { font-size: var(--text-3); }
-  .dojo-tricks-heat { width: 88px; }
-  .dojo-tricks-heat-head { display: none; }
-  .dojo-tricks-track { height: 10px; margin: 2px; }
-  .dojo-tricks-sticker { width: 40px; height: 40px; }
-  .dojo-tricks-sticker-mult { font-size: var(--text-2); }
-  .dojo-tricks-sticker-tier { font-size: 7px; }
+  /* The bar with just the tier's multiplier at its end. */
+  .dojo-tricks-heat { width: 104px; display: flex; align-items: center; }
+  .dojo-tricks-heat-head { display: contents; }
+  .dojo-tricks-tier,
+  .dojo-tricks-heat-value { display: none; }
+  .dojo-tricks-heat-read { order: 2; padding-right: 2px; }
+  .dojo-tricks-heat-mult { font-size: var(--text-1); padding: 0 2px; border-color: var(--color-ink); }
+  .dojo-tricks-track { flex: 1; height: 10px; margin: 2px; }
+  .dojo-tricks-gain { font-size: var(--text-1); }
+  .dojo-tricks-combo { width: 40px; height: 40px; }
+  .dojo-tricks-combo-mult { font-size: var(--text-2); }
+  .dojo-tricks-combo-word { font-size: 7px; }
   .dojo-tricks-pops { column-gap: var(--space-2); row-gap: 2px; }
   .dojo-trick-mods { display: none; }
   .dojo-trick-stars { font-size: var(--text-1); }
@@ -487,12 +546,11 @@
   .dojo-trick-pts { font-size: var(--text-2); }
   .dojo-trick-icon { width: 24px; height: 24px; }
   .is-landed .dojo-trick-icon { width: 32px; height: 32px; }
-  .dojo-tricks-num { font-size: var(--text-2); }
-  .dojo-tricks-x { font-size: var(--text-1); }
-  .dojo-tricks-unit { display: none; }
   .dojo-tricks-unbanked { font-size: 9px; }
   .dojo-tricks-stamp-title { font-size: var(--text-4); }
-  .dojo-tricks-stamp-pts { font-size: var(--text-3); }
+  .dojo-tricks-stamp-pts,
+  .is-landed .dojo-tricks-stamp-pts { font-size: var(--text-4); }
+  .is-landed .dojo-tricks-stamp-title { font-size: var(--text-3); }
   .dojo-tricks-stamp-note { font-size: 9px; }
   .is-bail .dojo-trick-icon { width: 28px; height: 28px; }
   .is-bail .dojo-tricks-stamp-title { font-size: var(--text-3); }
