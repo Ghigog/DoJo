@@ -1,21 +1,41 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addTrick, restar, tierFor } from '../../game/tricks/scoring';
-import { createTricks, LAND_MS, LAND_TIP_MS, MAX_POPS, MOOD_MS, progressText } from './tricks';
+import { createTricks, FIRST_HIT_MS, HIT_GAP_MS, knockPower, LAND_MS, LAND_TIP_MS, MAX_POPS, MOOD_MS, progressText, SETTLE_MS } from './tricks';
 import { ICON_IDS, trickIcon } from './icons';
 import type { Progress } from '../../game/tricks/engine';
 
-function rig() {
-  const timers: { fn: () => void; ms: number }[] = [];
+function rig(onTip?: (tip: string) => boolean) {
+  const timers: { fn: () => void; ms: number; at: number; id: number }[] = [];
+  let now = 0;
+  let ids = 0;
   const onMood = vi.fn();
   const t = createTricks({
     onMood,
-    setTimeout: (fn, ms) => timers.push({ fn, ms }),
-    clearTimeout: () => {},
+    onTip,
+    setTimeout: (fn, ms) => {
+      const id = ++ids;
+      timers.push({ fn, ms, at: now + ms, id });
+      return id;
+    },
+    clearTimeout: (id) => {
+      const i = timers.findIndex((x) => x.id === id);
+      if (i >= 0) timers.splice(i, 1);
+    },
   });
-  const flush = () => {
-    while (timers.length) timers.shift()!.fn();
+  /** Runs the timers due in the next `ms`, in time order. */
+  const advance = (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      const next = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+      if (!next) break;
+      timers.splice(timers.indexOf(next), 1);
+      now = next.at;
+      next.fn();
+    }
+    now = end;
   };
-  return { t, timers, onMood, flush };
+  const flush = () => advance(60_000);
+  return { t, timers, onMood, flush, advance };
 }
 
 describe('trick HUD', () => {
@@ -26,7 +46,8 @@ describe('trick HUD', () => {
     const meter = t.board.querySelector('[role=meter]')!;
     expect(meter.getAttribute('aria-valuenow')).toBe('0');
     expect(meter.getAttribute('aria-valuetext')).toBe('Cold, points ×1');
-    expect(t.board.querySelector('.dojo-tricks-sticker')!.textContent).toBe('×1Cold');
+    expect(t.board.querySelector('.dojo-tricks-heat-head')!.textContent).toBe('Cold0 / 100×1');
+    expect(t.board.querySelector('.dojo-tricks-combo')!.textContent).toBe('×1Combo');
     expect(t.pops.dataset.state).toBe('idle');
   });
 
@@ -48,7 +69,11 @@ describe('trick HUD', () => {
     expect(flip.style.getPropertyValue('--stripe')).toBe('var(--color-group-special)');
     expect(t.pops.querySelector<HTMLElement>('[data-key="swop:high"]')!.style.getPropertyValue('--stripe')).toBe('var(--color-group-eq)');
     expect(t.pops.dataset.group).toBe('special');
-    expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('1,250××3Combo××1HeatNot banked yet');
+    // No points × combo × heat strip (Nico): the combo shows in the board's circle.
+    expect(t.pops.querySelector('.dojo-tricks-total')!.textContent).toBe('Not banked yet');
+    const combo = t.board.querySelector<HTMLElement>('.dojo-tricks-combo')!;
+    expect(combo.textContent).toBe('×3Combo');
+    expect(combo.dataset.live).toBe('true');
   });
 
   it('swaps a trick\'s card when it earns another star, and drops the Drop! a Dabbul Drop! replaced', () => {
@@ -156,16 +181,19 @@ describe('trick HUD', () => {
     expect(t.pops.querySelector('.dojo-trick-note')!.textContent).toBe('again · quarter');
   });
 
-  it('banks a landed line: its sticker, points, heat, a cheer, then fades', () => {
+  it('banks a landed line with no multipliers at once: its sticker, name, points, heat, a cheer, then fades', () => {
     const { t, timers, onMood, flush } = rig();
     const line = addTrick([], 'drop', undefined, [], new Set(), false, 3);
     t.handle({ type: 'trick', entries: line, line, pending: 300 });
     t.handle({ type: 'land', line, total: 300, heatGain: 20, heat: 30, tier: tierFor(30), score: 1300 });
+    // Cold (×1) and one trick (×1): nothing to fly in, so the score and the new tier show at once.
     expect(t.board.querySelector('output')!.textContent).toBe('1,300');
     expect(t.board.dataset.tier).toBe('warm');
+    expect(t.board.querySelector('.dojo-tricks-tier')!.textContent).toBe('Warm');
+    expect(t.board.querySelector('.dojo-tricks-gain')!.textContent).toBe('+20 heat');
     const stamp = t.pops.querySelector('.dojo-tricks-stamp')!;
-    expect(stamp.textContent).toBe('Landed+300Heat +20 · Warm');
-    expect(stamp.querySelector('.dojo-trick-icons')!.innerHTML).toBe(trickIcon('drop').join(''));
+    expect(stamp.textContent).toBe('Drop!★★★+300');
+    expect(stamp.querySelector('.dojo-trick-icons img')!.outerHTML).toBe(trickIcon('drop').join(''));
     expect(stamp.querySelector('.dojo-trick-next')).toBeNull(); // ★★★: nothing to tip
     expect(t.pops.querySelector('.dojo-tricks-unbanked')).toBeNull();
     expect(onMood).toHaveBeenLastCalledWith('cheer');
@@ -176,16 +204,73 @@ describe('trick HUD', () => {
     expect(onMood).toHaveBeenLastCalledWith('neutral');
   });
 
-  it('says the next star in one coach line on a landed trick short of ★★★, a little longer', () => {
-    const { t, timers } = rig();
+  it('lands the heat multiplier, then the combo, on the trick\'s points before the score banks', () => {
+    const { t, advance, onMood } = rig();
+    t.handle({ type: 'heat', heat: 30, tier: tierFor(30) }); // Warm, ×1.5
+    t.handle({ type: 'open' });
+    const first = addTrick([], 'raida', undefined, [], new Set(), false, 2);
+    const second = addTrick(first, 'swop', 'low', [], new Set(), false, 1);
+    const line = [...first, ...second];
+    t.handle({ type: 'trick', entries: second, line, pending: 0 });
+    const sum = line.reduce((n, e) => n + e.points, 0);
+    const n = new Set(line.map((e) => e.key)).size; // Raida!, Swop! and the Kickflip! they make
+    const total = Math.round(sum * n * 1.5);
+    t.handle({ type: 'land', line, total, heatGain: 15, heat: 45, tier: tierFor(45), score: total });
+    const pts = () => t.pops.querySelector('.dojo-tricks-stamp-pts')!.textContent;
+    const note = () => t.pops.querySelector('.dojo-tricks-stamp-note')!.textContent;
+    const combo = () => t.board.querySelector('.dojo-tricks-combo-mult')!.textContent;
+    // The newest trick's name (here the combo the two made), the points before any multiplier, the bar already full.
+    expect(t.pops.querySelector('.dojo-tricks-stamp-title')!.textContent).toBe('Kickflip!');
+    expect(pts()).toBe(`+${sum.toLocaleString('en-US')}`);
+    expect(t.board.querySelector('.dojo-tricks-heat-value')!.textContent).toBe('45 / 100');
+    expect(t.board.querySelector('output')!.textContent).toBe('0');
+    expect(combo()).toBe(`×${n}`);
+    expect(onMood).not.toHaveBeenCalled();
+    advance(FIRST_HIT_MS);
+    expect(pts()).toBe(`+${Math.round(sum * 1.5).toLocaleString('en-US')}`);
+    expect(note()).toBe('×1.5 Warm');
+    advance(HIT_GAP_MS);
+    expect(pts()).toBe(`+${total.toLocaleString('en-US')}`);
+    expect(note()).toBe(`×1.5 Warm · ×${n} Combo`);
+    expect(combo()).toBe('×1');
+    expect(t.board.querySelector('output')!.textContent).toBe('0');
+    advance(SETTLE_MS);
+    expect(t.board.querySelector('output')!.textContent).toBe(total.toLocaleString('en-US'));
+    expect(onMood).toHaveBeenLastCalledWith('cheer');
+  });
+
+  it('knocks the sticker back harder for a bigger multiplier', () => {
+    expect(knockPower(1.5)).toBeLessThan(knockPower(2));
+    expect(knockPower(2)).toBeLessThan(knockPower(3));
+  });
+
+  it('puts a landing\'s end in place at once when a new line opens mid-way', () => {
+    const { t } = rig();
+    t.handle({ type: 'heat', heat: 30, tier: tierFor(30) });
+    const line = addTrick([], 'kat', undefined, [], new Set(), false, 1);
+    t.handle({ type: 'land', line, total: 999, heatGain: 10, heat: 40, tier: tierFor(40), score: 999 });
+    expect(t.board.querySelector('output')!.textContent).toBe('0');
+    t.handle({ type: 'open' });
+    expect(t.board.querySelector('output')!.textContent).toBe('999');
+  });
+
+  it('gives the next-star tip to the coach when he can say it, else to the card, a little longer', () => {
+    const said: string[] = [];
+    const coach = rig((tip) => (said.push(tip), true));
     const line = addTrick([], 'marsta', undefined, [], new Set(), false, 2);
-    t.handle({ type: 'open', out: 'A', in: 'B', solo: true });
-    t.handle({ type: 'trick', entries: line, line, pending: 200 });
-    t.handle({ type: 'land', line, total: 200, heatGain: 10, heat: 10, tier: tierFor(10), score: 200 });
-    const stamp = t.pops.querySelector('.dojo-tricks-stamp')!;
-    expect(stamp.querySelector('.dojo-trick-icons img')).not.toBeNull();
-    expect(stamp.querySelector('.dojo-trick-next')!.textContent).toBe('Line up the bars and hold 4 for ★★★.');
-    expect(timers.some((x) => x.ms === LAND_TIP_MS)).toBe(true);
+    coach.t.handle({ type: 'open', out: 'A', in: 'B', solo: true });
+    coach.t.handle({ type: 'trick', entries: line, line, pending: 200 });
+    coach.t.handle({ type: 'land', line, total: 200, heatGain: 10, heat: 10, tier: tierFor(10), score: 200 });
+    expect(said).toEqual(['Line up the bars and hold 4 for ★★★.']);
+    expect(coach.t.pops.querySelector('.dojo-trick-next')).toBeNull();
+    expect(coach.timers.some((x) => x.ms === LAND_MS)).toBe(true);
+
+    const busy = rig(() => false);
+    busy.t.handle({ type: 'open', out: 'A', in: 'B', solo: true });
+    busy.t.handle({ type: 'trick', entries: line, line, pending: 200 });
+    busy.t.handle({ type: 'land', line, total: 200, heatGain: 10, heat: 10, tier: tierFor(10), score: 200 });
+    expect(busy.t.pops.querySelector('.dojo-trick-next')!.textContent).toBe('Line up the bars and hold 4 for ★★★.');
+    expect(busy.timers.some((x) => x.ms === LAND_TIP_MS)).toBe(true);
   });
 
   it('celebrates reaching On fire', () => {

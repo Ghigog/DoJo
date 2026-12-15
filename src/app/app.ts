@@ -38,6 +38,7 @@ import { startSampler, tapMixer, tapPlayer } from '../game/tricks/sampler';
 import { createTricks } from '../ui/tricks/tricks';
 import { createTrickCaller } from '../game/tricks/caller';
 import { createCoachCall } from '../ui/coach-call/coach-call';
+import { createCoachSay } from '../ui/coach-say/coach-say';
 import { createSyncStatus } from '../ui/sync-status/sync-status';
 import { createTrickList } from '../ui/trick-list/trick-list';
 import { createTutor } from '../game/tutorial/tutor';
@@ -109,7 +110,19 @@ export function createApp(root: HTMLElement): void {
   const trickList = createTrickList({ onCall: (ask) => caller.request(ask) });
   // "Syncing…" / "Synced!" in the header's gap beside the coach, while the decks come together (free play only).
   const sync = createSyncStatus();
-  const tricks = createTricks({ onMood: (mood) => coach?.setMood(mood), onOpenList: (part) => trickList.open(part) });
+  const tricks = createTricks({
+    onMood: (mood) => coach?.setMood(mood),
+    onOpenList: (part) => trickList.open(part),
+    // A landed trick's next-star tip comes from the coach himself (Nico), unless he's already saying something (a
+    // call, a lesson) or there's no gap beside him: then the trick card carries it.
+    onTip: (tip) => {
+      const room = coachSlot.dataset.syncRoom;
+      if (!room || room === 'none' || !coachCall.el.hidden || tutor.isOn()) return false;
+      coachSay.say(tip);
+      return true;
+    },
+  });
+  const coachSay = createCoachSay();
   // Lessons: the coach reads the same snapshots and engine events, one instruction at a time; it never
   // touches the music.
   const tutorial = createTutorial({
@@ -184,6 +197,8 @@ export function createApp(root: HTMLElement): void {
       if (probe) probe.call = view;
       engine.setCall(view.status === 'open' ? view.call : null);
       coachCall.render(view);
+      // A call takes the coach's voice: his tip makes way.
+      if (!coachCall.el.hidden) coachSay.clear();
       if (view.status === 'landed') coach?.setMood('cheer');
     },
   });
@@ -396,6 +411,7 @@ export function createApp(root: HTMLElement): void {
           if (practising) {
             tricks.clear();
             sync.clear();
+            coachSay.clear();
           }
           else tutorial.setProgress([]);
         }
@@ -764,7 +780,7 @@ export function createApp(root: HTMLElement): void {
   coachSlot.className = 'app-coach';
   const syncSlot = document.createElement('div');
   syncSlot.className = 'app-sync';
-  syncSlot.append(sync.el);
+  syncSlot.append(coachSay.el, sync.el);
   coachSlot.append(coach.el, syncSlot, tutorial.bubble, coachCall.el);
   const boardSync = document.createElement('div');
   boardSync.className = 'app-sync-board';
