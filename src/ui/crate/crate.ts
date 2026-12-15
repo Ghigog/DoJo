@@ -93,6 +93,11 @@ export interface CrateOptions {
   tags?: CrateAction[];
   /** Called after the crate closes (Esc, click outside, `close()`). */
   onClose?: () => void;
+  /**
+   * Esc in the crate, with no menu open. Default: put a pulled album back, else close.
+   * The app passes one that closes every open crate, the pulled album and all.
+   */
+  onEscape?: () => void;
   /** Close the crate once a tape is loaded (the toast stays up). Default false: the album goes back into the crate. */
   closeOnLoad?: boolean;
 }
@@ -166,7 +171,7 @@ function reducedMotion(): boolean {
 }
 
 export function createCrate(options: CrateOptions): Crate {
-  const { side, getPeerBpm, onLoad, onClose, actions = [], tags = [], closeOnLoad = false } = options;
+  const { side, getPeerBpm, onLoad, onClose, onEscape, actions = [], tags = [], closeOnLoad = false } = options;
   const uid = `dojo-crate-${crateCount++}`;
   const dir = dirFor(side);
   let sources: CrateSource[] = [];
@@ -1034,6 +1039,11 @@ export function createCrate(options: CrateOptions): Crate {
       const button = menuFor?.button;
       setList(false);
       button?.focus({ preventScroll: true });
+      return;
+    }
+    if (ev.key === 'Escape' && onEscape) {
+      ev.preventDefault();
+      onEscape();
       return;
     }
     if (pulled !== null) {
