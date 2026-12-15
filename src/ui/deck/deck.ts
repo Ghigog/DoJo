@@ -467,7 +467,7 @@ export function createDeck({
     close.addEventListener('click', () => setFxOpen(false));
     // Esc, or a tap anywhere outside the deck, closes it.
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && el.hasAttribute('data-fx-open')) setFxOpen(false);
+      if (e.key === 'Escape' && !e.defaultPrevented && el.hasAttribute('data-fx-open')) setFxOpen(false);
     });
     document.addEventListener('pointerdown', (e) => {
       if (el.hasAttribute('data-fx-open') && e.target instanceof Node && !el.contains(e.target)) setFxOpen(false);

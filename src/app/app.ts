@@ -55,6 +55,8 @@ const COACH_GAP = 16;
 const LESSON_STRIP_QUERY = '(min-width: 760px) and (min-height: 501px)';
 const COACH_NARROW_MAX = 380;
 /** The sync status's narrowest and widest (px) in the header's gap beside the coach. */
+/** Dialogs that handle their own Esc, so the crates' Esc leaves them alone. */
+const CRATE_ESC_SKIP = '.dojo-shortcuts, .dojo-genres, .dojo-lesson-picker, .dojo-trick-list, .dojo-source';
 const SYNC_MIN = 110;
 const SYNC_MAX = 300;
 const SOUND_ON_ICON =
@@ -603,6 +605,11 @@ export function createApp(root: HTMLElement): void {
     crates.B.close();
     genres.open(side);
   };
+  /** Esc in or over a crate: close both decks' crates. */
+  function closeCrates() {
+    crates.A.close();
+    crates.B.close();
+  }
   const makeCrate = (side: 'A' | 'B') =>
     createCrate({
       side,
@@ -610,10 +617,26 @@ export function createApp(root: HTMLElement): void {
       getPeerBpm: () => playingBpm(side === 'A' ? deckB : deckA),
       onLoad: (pick) => loadPick(side, pick),
       closeOnLoad: true,
+      onEscape: closeCrates,
       actions: actionsFor(side),
       tags: genres ? [{ label: 'Genres', key: 'G', onPress: () => openGenres(side) }] : [],
     });
   crates = { A: makeCrate('A'), B: makeCrate('B') };
+  // Esc closes every open crate, wherever focus is, and does nothing else with that press (a phone's
+  // FX card, the key list). A dialog (Genres, Trick list, Teach me, the source sheet, the key list) keeps
+  // its own Esc; inside a crate, the crate's handler calls `closeCrates` after closing any open menu.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !(crates.A.isOpen() || crates.B.isOpen())) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(`.dojo-crate, ${CRATE_ESC_SKIP}`)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeCrates();
+    },
+    true,
+  );
   function syncCrates() {
     for (const side of ['A', 'B'] as const) {
       const entry = crateFor(shelves[side]);

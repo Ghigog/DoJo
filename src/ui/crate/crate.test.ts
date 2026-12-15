@@ -196,6 +196,16 @@ describe('createCrate', () => {
     opener.remove();
   });
 
+  it('with onEscape, Esc hands over at once, even with an album pulled out', () => {
+    const onEscape = vi.fn();
+    const { crate, key, keyOn } = setup({ onEscape });
+    crate.open();
+    key('Enter');
+    vi.advanceTimersByTime(140);
+    keyOn(document.activeElement!, 'Escape');
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
   it('a click outside puts a pulled album back, then closes the crate', () => {
     const { crate, key, stage } = setup();
     crate.open();
