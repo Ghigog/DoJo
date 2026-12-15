@@ -25,8 +25,8 @@ export interface Target {
   way?: Way;
 }
 
-/** 'up' / 'down' for a fader or knob; a deck for the crossfader (toward that deck's end). */
-export type Way = 'up' | 'down' | DeckId;
+/** 'up' / 'down' for a fader or knob; a deck for the crossfader (toward that deck's end), or 'centre'. */
+export type Way = 'up' | 'down' | DeckId | 'centre';
 
 type Role = 'in' | 'out';
 type Spec = readonly (readonly [Role | null, Control])[];
@@ -68,6 +68,7 @@ const STEPS: Record<string, Spec> = {
   // By ear: the kicks go in line on the record.
   'align-hand': [IN('disc')],
   'kill-in-low': [IN('low')],
+  // Bringing a deck in: its fader and the crossfader, and only the one that's short stays marked (`MET`).
   'bring-in-up': [IN('fader'), [null, 'crossfader']],
   'cue-beat': [IN('play'), IN('cue')],
   'cue-phrase': [IN('play'), IN('cue')],
@@ -93,10 +94,10 @@ const STEPS: Record<string, Spec> = {
   'do-drop': [IN('play')],
   'do-kat': [IN('crossfader-end')],
   'do-wosha:high': [OUT('high')],
-  'do-marsta': [IN('fader')],
+  'do-marsta': [IN('fader'), [null, 'crossfader']],
   'do-backwud': [OUT('disc'), OUT('fader')],
   'do-chop:low': [OUT('low')],
-  'do-scratcha': [IN('fader'), IN('disc')],
+  'do-scratcha': [IN('fader'), [null, 'crossfader'], IN('disc')],
   'do-dabbul': [IN('play')],
   // After the double drop: the old track's bass goes, the nudge keys sit on the new deck's tempo row.
   'out-low-down': [OUT('low'), IN('nudge')],
@@ -122,7 +123,7 @@ const LAND: Record<TrickId, Spec> = {
 export const PICK_STEPS: ReadonlySet<string> = new Set(['pick-in', 'pick-out']);
 
 /** Which way each control should go, by step id and "role:control" ('in' for the crossfader: toward the new deck). */
-const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out'>> = {
+const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out' | 'centre'>> = {
   'fader-down': { 'in:fader': 'down' },
   'b-fader-down': { 'out:fader': 'down' },
   'b-fader-up': { 'out:fader': 'up' },
@@ -134,8 +135,9 @@ const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out'>> = {
   'kill-in-low': { 'in:low': 'down' },
   'in-low-down': { 'in:low': 'down' },
   'kill-in-all': { 'in:low': 'down', 'in:mid': 'down', 'in:high': 'down' },
-  'bring-in-up': { 'in:fader': 'up', 'null:crossfader': 'in' },
-  'open-paused': { 'in:fader': 'up', 'null:crossfader': 'in' },
+  // Both decks heard: the crossfader goes to the middle, not over to the new deck's end (that would cut the old one).
+  'bring-in-up': { 'in:fader': 'up', 'null:crossfader': 'centre' },
+  'open-paused': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'xfade-out': { 'null:crossfader': 'in' },
   'in-volume-up': { 'in:fader': 'up' },
   'in-low-up': { 'in:low': 'up' },
@@ -147,8 +149,8 @@ const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out'>> = {
   'do-wosha:high': { 'out:high': 'down' },
   'do-wosha:mid': { 'out:mid': 'down' },
   'do-wosha:low': { 'out:low': 'down', 'in:low': 'up' },
-  'do-marsta': { 'in:fader': 'up' },
-  'do-scratcha': { 'in:fader': 'up' },
+  'do-marsta': { 'in:fader': 'up', 'null:crossfader': 'centre' },
+  'do-scratcha': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'out-low-down': { 'out:low': 'down' },
 };
 
@@ -180,26 +182,52 @@ export function targetsFor(trick: TrickId | null, stepId: string | null, out: De
   });
 }
 
+/** A deck is in once fader × crossfader reaches this (the bring-in steps' bar). */
+export const IN_GAIN = 0.5;
+/** Under this, a fader or the crossfader's side of a deck is what holds it back (the crossfader's middle is 0.707). */
+const SHORT = 0.7;
+
+/** Which of a deck's two volume controls keep it out of the room. */
+export interface Short {
+  fader: boolean;
+  crossfader: boolean;
+}
+
+/**
+ * What holds deck `id` back from `need` (fader × crossfader): its channel fader, the crossfader, or both; null when
+ * it's already there. When neither is low on its own, the lower one is named, so there's always one to move.
+ */
+export function shortOf(s: Snapshot, id: DeckId, need = IN_GAIN): Short | null {
+  const g = crossfadeGains(s.crossfader);
+  const x = id === 'A' ? g.a : g.b;
+  const v = s.decks[id].volume;
+  if (v * x >= need) return null;
+  const fader = v < SHORT;
+  const crossfader = x < SHORT;
+  if (fader || crossfader) return { fader, crossfader };
+  return v <= x ? { fader: true, crossfader: false } : { fader: false, crossfader: true };
+}
+
 const UP = -0.1;
 const DOWN = -0.7;
 type Ids = { in: DeckId; out: DeckId };
 type Met = (s: Snapshot, ids: Ids) => boolean;
-const faderUp = (role: Role): Met => (s, ids) => s.decks[ids[role]].volume >= 0.5;
+/** The new deck's fader / the crossfader no longer what keeps it out (`shortOf`). */
+const faderIn: Met = (s, ids) => !shortOf(s, ids.in)?.fader;
+const xfadeIn: Met = (s, ids) => !shortOf(s, ids.in)?.crossfader;
+const bringIn = { 'in:fader': faderIn, 'null:crossfader': xfadeIn };
 const bandUp = (role: Role, band: Band): Met => (s, ids) => s.decks[ids[role]].eq[band] >= UP;
 const bandDown = (role: Role, band: Band): Met => (s, ids) => s.decks[ids[role]].eq[band] <= DOWN;
-const xfadeToIn: Met = (s, ids) => {
-  const g = crossfadeGains(s.crossfader);
-  return (ids.in === 'A' ? g.a : g.b) >= 0.5;
-};
 
 /**
  * A step's part already done, by step id and "role:control" ("null:crossfader" for the crossfader): its ring goes,
  * so only what is still left stays marked (Nico). Controls with no entry stay marked until the step moves on.
  */
 const MET: Record<string, Record<string, Met>> = {
-  'bring-in-up': { 'in:fader': faderUp('in'), 'null:crossfader': xfadeToIn },
-  'open-paused': { 'in:fader': faderUp('in'), 'null:crossfader': xfadeToIn },
-  'do-scratcha': { 'in:fader': faderUp('in') },
+  'bring-in-up': bringIn,
+  'open-paused': bringIn,
+  'do-marsta': bringIn,
+  'do-scratcha': bringIn,
   'kill-in-all': { 'in:low': bandDown('in', 'low'), 'in:mid': bandDown('in', 'mid'), 'in:high': bandDown('in', 'high') },
   'do-swop:low': { 'out:low': bandDown('out', 'low'), 'in:low': bandUp('in', 'low') },
   'do-swop:mid': { 'out:mid': bandDown('out', 'mid'), 'in:mid': bandUp('in', 'mid') },

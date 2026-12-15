@@ -91,11 +91,13 @@ export function markLayout(g: MarkGeometry, way?: Way, pad = MARK_PAD): MarkLayo
     if (Math.abs(goal - from) < MIN_SLIDE) from = goal + (way === 'up' ? MIN_SLIDE : -MIN_SLIDE);
     return { box, round: false, motion: 'sweep', path: `M${f1(x)} ${f1(from)}V${f1(goal)}` };
   }
-  if (kind === 'hslider' && fraction !== null && (way === 'A' || way === 'B')) {
+  if (kind === 'hslider' && fraction !== null && (way === 'A' || way === 'B' || way === 'centre')) {
     const y = box.height / 2;
-    const goal = way === 'A' ? pad : pad + rect.width;
+    const goal = way === 'A' ? pad : way === 'B' ? pad + rect.width : pad + rect.width / 2;
     let from = pad + fraction * rect.width;
-    if (Math.abs(goal - from) < MIN_SLIDE) from = goal + (way === 'A' ? MIN_SLIDE : -MIN_SLIDE);
+    // Toward the middle from whichever side it's on now.
+    const back = way === 'A' || (way === 'centre' && from > goal) ? MIN_SLIDE : -MIN_SLIDE;
+    if (Math.abs(goal - from) < MIN_SLIDE) from = goal + back;
     return { box, round: false, motion: 'sweep', path: `M${f1(from)} ${f1(y)}H${f1(goal)}` };
   }
   return { box, round: false, motion: 'orbit', path: boxPath(box.width, box.height, 12) };

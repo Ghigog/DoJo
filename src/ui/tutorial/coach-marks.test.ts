@@ -53,5 +53,8 @@ describe('the coach mark glow', () => {
     // Already nearly there: the sweep still has some length to read.
     const near = markLayout({ rect: { left: 0, top: 0, width: 200, height: 40 }, kind: 'hslider', round: false, fraction: 0.99 }, 'B');
     expect(near.path).toBe('M180 28H208');
+    // At deck A's end, to the middle: right to the centre of the track.
+    const centre = markLayout({ rect: { left: 0, top: 0, width: 200, height: 40 }, kind: 'hslider', round: false, fraction: 0 }, 'centre');
+    expect(centre.path).toBe('M8 28H108');
   });
 });
