@@ -15,6 +15,9 @@ function deck(over: Partial<DeckSnap> = {}): DeckSnap {
   };
 }
 
+/** A deck rolling in the headphones: playing, fader down. */
+const cued = (over: Partial<DeckSnap> = {}) => deck({ playing: true, volume: 0, ...over });
+
 /** The engine and the caller wired as the app wires them. */
 function rig(random = () => 0) {
   const views: CallView[] = [];
@@ -60,13 +63,14 @@ function rig(random = () => 0) {
 describe('trick caller', () => {
   it('waits for the warm-up, then calls a trick on a downbeat', () => {
     const r = rig();
+    r.state.B = cued();
     r.run(WARMUP_BARS * BAR - 0.5);
     expect(r.view().status).toBeNull();
     r.run(1.5);
     expect(r.view().status).toBe('open');
     expect(r.view().barsLeft).toBe(WINDOW_BARS);
-    // B is stopped, so a way to bring it in is on the list.
-    expect(['drop', 'scratcha', 'dabbul', 'raida', 'blenda', 'backwud', 'kat', 'swop', 'wosha', 'chop']).toContain(r.view().call?.id);
+    // B rolls in the headphones, so a way to bring it in is on the list.
+    expect(['scratcha', 'raida', 'blenda', 'backwud', 'kat', 'swop', 'wosha', 'chop']).toContain(r.view().call?.id);
     // The call fell on the start of a bar of A.
     const opened = r.views.findIndex((v) => v.status === 'open');
     const beat = r.beatsAt[opened] % 4;
@@ -75,6 +79,7 @@ describe('trick caller', () => {
 
   it('counts the bars down, gives a last chance, says when time is up, then waits a gap before the next', () => {
     const r = rig();
+    r.state.B = cued();
     r.run(WARMUP_BARS * BAR + 1);
     expect(r.view().status).toBe('open');
     r.run(4 * BAR);
@@ -134,7 +139,7 @@ describe('trick caller', () => {
     const ids = new Set<string>();
     for (const roll of [0.1, 0.3, 0.5, 0.7, 0.9]) {
       const o = rig(() => roll);
-      o.state.B = deck({ playing: false, bpm: 126 });
+      o.state.B = cued({ bpm: 126 });
       o.run(WARMUP_BARS * BAR + 1);
       ids.add(o.view().call!.id);
       if (o.view().call!.id !== 'marsta') expect(o.view().matchFirst).toBe(true);
@@ -142,7 +147,7 @@ describe('trick caller', () => {
     expect([...ids].some((id) => id !== 'marsta')).toBe(true);
     // Roll 0 picks the first option: Marsta!.
     const r = rig();
-    r.state.B = deck({ playing: false, bpm: 126 });
+    r.state.B = cued({ bpm: 126 });
     r.engine.note({ t: 0, deck: 'B', type: 'load' });
     r.run(WARMUP_BARS * BAR + 1);
     expect(r.view().call).toEqual({ id: 'marsta', out: 'A', in: 'B' });
@@ -185,6 +190,7 @@ describe('trick caller', () => {
 
   it('stays quiet while a lesson runs, and drops an open call when one starts', () => {
     const r = rig();
+    r.state.B = cued();
     r.run(WARMUP_BARS * BAR + 1);
     expect(r.view().status).toBe('open');
     r.caller.setPaused(true);
@@ -206,15 +212,41 @@ describe('trick caller', () => {
   });
 
   it('counts a called double drop in to the playing deck\'s next 8-bar section', () => {
-    // With B stopped the second candidate is the double drop.
-    const s0: Snapshot = { t: 0, decks: { A: deck(), B: deck({ playing: false }) }, crossfader: -1, level: 0.3 };
-    const n = candidates(s0, { out: 'A', in: 'B', both: false }, new Set()).length;
-    const r = rig(() => 1.5 / n);
+    const r = rig();
     r.run(WARMUP_BARS * BAR + 1); // A is on beat 34: the next section starts on beat 64
+    r.caller.request({ id: 'dabbul' });
+    r.run(STEP);
     expect(r.view().call).toMatchObject({ id: 'dabbul', out: 'A', in: 'B' });
     expect(r.view().sectionIn).toBe(30);
     r.run(15 * BAR + 0.1);
     expect(r.view().sectionIn).toBe(2);
+  });
+
+  it('waits until both tracks have played a bar (Nico), however long one has played alone', () => {
+    const r = rig();
+    r.run(60 * BAR);
+    expect(r.view().status).toBeNull();
+    // B starts (in the headphones): a call comes on the first downbeat after it has played a bar.
+    r.state.B = cued({ position: r.state.A.position });
+    r.run(BAR - 0.3);
+    expect(r.view().status).toBeNull();
+    r.run(BAR + 0.4);
+    expect(r.view().status).toBe('open');
+  });
+
+  it('drops the call when a deck loads another track, or its track is taken out', () => {
+    const r = rig();
+    r.state.B = cued();
+    r.run(WARMUP_BARS * BAR + 1);
+    expect(r.view().status).toBe('open');
+    r.caller.note({ t: r.now(), deck: 'B', type: 'load' });
+    expect(r.view().status).toBeNull();
+    // A tapped call goes too when the track goes.
+    r.caller.request({ id: 'raida' });
+    expect(r.view().status).toBe('open');
+    r.state.B = deck({ playing: false, bpm: null });
+    r.run(0.1);
+    expect(r.view().status).toBeNull();
   });
 
   it('makes no call without a track on both decks', () => {

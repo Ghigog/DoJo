@@ -205,6 +205,7 @@ export function createApp(root: HTMLElement): void {
   const note: typeof engine.note = (e) => {
     engine.note(e);
     tutor.note(e);
+    caller.note(e);
   };
   const clock = () => performance.now() / 1000;
   const sampled = {

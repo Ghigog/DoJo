@@ -1,7 +1,8 @@
 import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, TRICKS, type Band, type ComboId, type TrickId } from './catalog';
 import { CLOCK_SETTLE_SECONDS, JUMP_SECONDS, ON_BEAT, type Progress, type TrickEvent } from './engine';
 import {
-  audible, beatAt, beatSeconds, faderGain, matched, other, phaseGap, tempoGap, MATCHED, PHRASE_BEATS, type DeckId, type Snapshot,
+  audible, beatAt, beatSeconds, faderGain, matched, other, phaseGap, tempoGap, MATCHED, PHRASE_BEATS, type ControlEvent, type DeckId,
+  type Snapshot,
 } from './signals';
 
 /**
@@ -171,6 +172,8 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   let recent: TrickId[] = [];
   let last: Snapshot | null = null;
   const heardSince: Record<DeckId, number | null> = { A: null, B: null };
+  /** When each deck started playing (heard or not), for the rule that calls wait for both to play a bar. */
+  const playingSince: Record<DeckId, number | null> = { A: null, B: null };
   /** Until then a deck's playhead clock is settling after a start or jump, so its kicks aren't judged (as the engine). */
   const settleUntil: Record<DeckId, number> = { A: -Infinity, B: -Infinity };
   let shown = '';
@@ -242,6 +245,10 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
       else heardSince[id] = null;
       const d = s.decks[id];
       const p = prev?.decks[id];
+      if (d.playing) playingSince[id] ??= s.t;
+      else playingSince[id] = null;
+      // The track was taken out: a call about it goes.
+      if (p?.bpm && !d.bpm) gone();
       const jumped = p && Math.abs(d.position - p.position - (s.t - prev!.t) * (1 + d.tempo / 100)) > JUMP_SECONDS;
       if (d.playing && (!p?.playing || jumped)) settleUntil[id] = s.t + CLOCK_SETTLE_SECONDS;
     }
@@ -288,6 +295,9 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     // A quarter bar early still counts, so the call takes the downbeat that ends the wait.
     if (status !== null || quietBars < waitBars - 0.25) return emit();
     // Call on a downbeat of the playing track, so it lands with the music.
+    // Nico: only once both tracks have played for at least a bar (a tap on the coach doesn't wait).
+    const bothFor = Math.min(...(['A', 'B'] as const).map((id) => (playingSince[id] === null ? -Infinity : s.t - playingSince[id]!)));
+    if (bothFor < 4 * beat) return emit();
     const beats = beatAt(main);
     const before = prev ? beatAt(prev.decks[side!.out]) : null;
     if (beats === null || before === null || Math.floor(beats / 4) === Math.floor(before / 4) || beats < before) return emit();
@@ -391,6 +401,18 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     return true;
   }
 
+  /** A deck's track was replaced or taken out: any call on screen goes, and the next waits its usual gap. */
+  function gone() {
+    if (!status) return;
+    end();
+    emit();
+  }
+
+  /** Feed the decks' control events here: loading a track on either deck sets the call aside. */
+  function note(e: ControlEvent) {
+    if (e.type === 'load') gone();
+  }
+
   /** Feed the engine's events here, after the engine has seen the snapshot. */
   function trick(e: TrickEvent) {
     switch (e.type) {
@@ -431,6 +453,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
   return {
     sample,
     trick,
+    note,
     request,
     /** A lesson is running: no calls, and any open call goes. */
     setPaused(on: boolean) {
