@@ -205,6 +205,8 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       return;
     case 'in-low-down':
       return snapEq(dojo, inc, 'low', 'down');
+    case 'out-low-back-up':
+      return snapEq(dojo, out, 'low', 'up');
     case 'out-low-down':
     case 'kill-out-low':
       return snapEq(dojo, out, 'low', 'down');

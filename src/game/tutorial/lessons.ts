@@ -894,13 +894,21 @@ export const COMBO_LESSONS: readonly Lesson[] = [
     intro: 'Chop the old Low, then swap the Lows.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
+      // A real swap after the chops (Nico): the old bass back in, then traded for the new one on a beat, not the
+      // last chop left down with only the new Low brought up.
       awaits('chop:low', (c) => `Chop deck ${c.out}'s Low on the beat, 4 times in 2 bars.`, {
         praise: name('chop'),
       }),
+      {
+        id: 'out-low-back-up',
+        say: (c) => `Deck ${c.out}'s Low back up.`,
+        done: (c) => c.o.eq.low >= UP,
+        frees: 'all',
+      },
       swapBand('low', true),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Four chops on the beat, then swap.',
+    miss: () => 'Four chops, old Low back up, then swap on a beat.',
   },
   {
     trick: 'marsta',

@@ -104,6 +104,8 @@ const STEPS: Record<string, Spec> = {
   'eq-up': [IN('low'), IN('mid'), IN('high')],
   // After the double drop: the old track's bass goes, the nudge keys sit on the new deck's tempo row.
   'out-low-down': [OUT('low'), IN('nudge')],
+  // Tea!: the old Low back up after the chops, ready for a real swap.
+  'out-low-back-up': [OUT('low')],
 };
 
 /** "Land it" reads differently per lesson, so it's keyed by trick. */
@@ -156,6 +158,7 @@ const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out' | 'centre
   'do-marsta': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'do-scratcha': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'out-low-down': { 'out:low': 'down' },
+  'out-low-back-up': { 'out:low': 'up' },
   'eq-up': { 'in:low': 'up', 'in:mid': 'up', 'in:high': 'up' },
 };
 
