@@ -190,6 +190,8 @@ export function createTutor({
   let synced = false;
   /** Seconds of track the incoming deck's record was scratched through since the open step began. */
   let scratched = 0;
+  /** Seconds of track the same record was pushed through (two-finger scroll while it plays). */
+  let pushed = 0;
   let blendBeats = 0;
   let tries = 0;
   let mods: ModId[] = [];
@@ -259,7 +261,7 @@ export function createTutor({
     const incoming = other(out);
     return {
       s, out, in: incoming, o: s.decks[out], i: s.decks[incoming], beat: beatNow(s),
-      line: lineOpen, got, synced, blendBeats, wash: washRead(s, lesson()?.band), washes: Object.fromEntries(BANDS.map((b) => [b, washRead(s, b)])), scratched, swaps: swaps(),
+      line: lineOpen, got, synced, blendBeats, wash: washRead(s, lesson()?.band), washes: Object.fromEntries(BANDS.map((b) => [b, washRead(s, b)])), scratched, pushed, swaps: swaps(),
       holding: s.t - lastScratchAt <= 0.3, letGo,
       entry: entrySnap ?? s, pastCue, pressed: !!press, heldStill: press ? Math.max(0, s.t - Math.max(press.at, press.moved)) : 0,
     };
@@ -331,6 +333,7 @@ export function createTutor({
     got = new Set();
     synced = false;
     scratched = 0;
+    pushed = 0;
     blendBeats = 0;
     mods = [];
     best = 0;
@@ -356,6 +359,7 @@ export function createTutor({
     holdSince = null;
     enteredAt = last?.t ?? 0;
     scratched = 0;
+    pushed = 0;
     entrySnap = last;
     pastCue = 0;
     const step = lesson()!.steps[stepIndex];
@@ -493,6 +497,10 @@ export function createTutor({
       const b = beatAt(o);
       const at = b === null ? null : b + (o.playing ? Math.max(0, e.t - last.t) / beat : 0);
       playAt = { t: e.t, off: at === null ? null : at - Math.round(at), beat };
+      return;
+    }
+    if (e.type === 'push' && running() && e.deck === scratchDeck()) {
+      pushed += Math.abs(e.delta);
       return;
     }
     if (e.type === 'scratch' && running() && e.deck === scratchDeck()) {

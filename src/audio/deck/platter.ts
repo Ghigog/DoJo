@@ -59,6 +59,16 @@ export function moveHand(state: PlatterState, target: number, spread: number): v
   state.held = true;
 }
 
+/**
+ * Push the record on (or hold it back) by `delta` seconds of track over `spread` seconds, with the motor still
+ * turning it: like a finger on the label or the platter's edge, the record speeds up or slows down for a moment and
+ * ends up exactly `delta` from where the motor alone would have taken it. Pushes in a row add up.
+ */
+export function pushHand(state: PlatterState, delta: number, spread: number): void {
+  state.glide += delta;
+  state.glideRate = state.glide / Math.max(spread, 1e-3);
+}
+
 /** Let go: the motor turns the record at `rate` from here on. */
 export function release(state: PlatterState, rate: number): void {
   state.held = false;

@@ -5,6 +5,7 @@ import {
   MAX_RATE,
   moveHand,
   positionAfter,
+  pushHand,
   release,
   turningPlatter,
 } from './platter';
@@ -85,5 +86,25 @@ describe('platter', () => {
     for (let i = 0; i < 100; i++) expect(p.step()).toBeCloseTo(1.04, 6);
     p.advance(SR - 100);
     expect(s.position).toBeCloseTo(5 + 1.04, 6);
+  });
+
+  it('pushes a turning record on without stopping it, landing exactly that far ahead', () => {
+    const s = turningPlatter(5, 1, 100, SR);
+    const p = createPlatter(s, SR);
+    pushHand(s, 0.02, 0.05);
+    pushHand(s, 0.01, 0.05); // pushes add up
+    let slowest = Infinity;
+    for (let i = 0; i < SR; i++) slowest = Math.min(slowest, p.step());
+    expect(slowest).toBeGreaterThan(0.99); // never held still
+    expect(s.position).toBeCloseTo(5 + 1 + 0.03, 4);
+  });
+
+  it('holds a turning record back for a moment when pushed backwards', () => {
+    const s = turningPlatter(5, 1, 100, SR);
+    const p = createPlatter(s, SR);
+    pushHand(s, -0.05, 0.1);
+    p.advance(SR);
+    expect(s.position).toBeCloseTo(5 + 1 - 0.05, 4);
+    expect(s.held).toBe(false);
   });
 });

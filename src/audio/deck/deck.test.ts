@@ -59,6 +59,10 @@ function fakeVoice(ctx: { currentTime: number }, ready = false) {
       pos = target;
       log.push(`move ${target} ${spread}`);
     },
+    push(delta, spread) {
+      pos += delta;
+      log.push(`push ${delta} ${spread}`);
+    },
     start(p, r) {
       pos = p;
       rate = r;
@@ -399,6 +403,36 @@ describe('deck player', () => {
     ctx.currentTime = 0.2;
     shifters[0].timePlayed += 16384 / 48000; // soundtouch's first read-ahead
     expect(deck.getPosition()).toBeCloseTo(heard + 0.1 * 1.04, 2);
+  });
+
+  it('pushes a playing record on without stopping it, then hands back to the stretcher', async () => {
+    const { deck, shifters, log, ctx } = setup({ voiceReady: true });
+    await deck.load(audio);
+    deck.seek(30);
+    deck.play();
+    shifters[0].beforeBlock!(0); // the stretcher has taken over from the Play's record
+    ctx.currentTime = 0.5;
+    const from = deck.getPosition();
+    deck.push(0.02);
+    deck.push(0.01);
+    expect(log.some((l) => l.startsWith('grab'))).toBe(false);
+    expect(log.filter((l) => l.startsWith('push'))).toHaveLength(2);
+    expect(shifters[0].silent).toBe(true);
+    expect(deck.state).toBe('playing');
+    // The record turned on at tempo the whole time, the pushes on top.
+    ctx.currentTime = 0.6;
+    expect(deck.getPosition()).toBeCloseTo(from + 0.1 + 0.03, 6);
+    deck.endPush();
+    shifters[0].beforeBlock!(0.7);
+    expect(shifters[0].silent).toBe(false);
+    expect(shifters[0].timePlayed).toBeCloseTo(from + 0.2 + 0.03, 6);
+  });
+
+  it('a push on a paused deck does nothing (the disc scratches it instead)', async () => {
+    const { deck, log } = setup({ voiceReady: true });
+    await deck.load(audio);
+    deck.push(0.1);
+    expect(log.some((l) => l.startsWith('push') || l.startsWith('start'))).toBe(false);
   });
 
   it('scratching a paused deck moves the playhead and stays paused', async () => {

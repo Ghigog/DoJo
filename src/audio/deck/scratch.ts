@@ -21,6 +21,8 @@ export interface ScratchVoice {
   ready(): boolean;
   /** Move the hand to `target` seconds of track, getting there in `spread` seconds. */
   move(target: number, spread: number): void;
+  /** Push the turning record on by `delta` seconds of track over `spread` seconds, the motor still running. */
+  push(delta: number, spread: number): void;
   /**
    * Let go: the motor turns the record at `rate` (1 = normal speed, 0 = stopped). With `at` (context time), a
    * record held still plays as if let go then (see `start`).
@@ -148,6 +150,10 @@ export const createScratchVoice: ScratchVoiceFactory = (ctx, output) => {
     ready: () => node !== null && loaded && !copying,
     move(target, spread) {
       send({ type: 'move', target, spread });
+    },
+    push(delta, spread) {
+      // Where the record will be depends on this push: wait for a report that has it.
+      releaseSeq = send({ type: 'push', delta, spread });
     },
     release(rate, at) {
       releaseSeq = send({ type: 'release', rate, ...(at === undefined ? {} : { at }) });

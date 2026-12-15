@@ -31,6 +31,11 @@ const NOTCH_PX = 50;
 const COAST_CONFIRM_MS = 100;
 const COAST_CONFIRM_STEPS = 5;
 const COAST_FROM_PX = 6;
+/**
+ * Pushing a playing record (two-finger scroll): the share of macOS's coast after the fingers lift that still
+ * pushes it, like a record sliding on a little (Nico tried 35% in the Record feel lab and liked it).
+ */
+export const PUSH_COAST = 0.35;
 /** Pointer this close to the spindle (fraction of the radius) gives no usable angle. */
 const DEAD_ZONE = 0.12;
 /** Marker angle when motion is reduced: the disc does not turn. */
@@ -42,6 +47,13 @@ export interface DiscOptions {
   onScratch: (deltaSeconds: number) => void;
   /** `agoSeconds`: the hand let go that long before this call (a trackpad coast, told apart late). */
   onScratchEnd: (agoSeconds?: number) => void;
+  /**
+   * Two-finger scroll on a playing record pushes it on (or holds it back) by `deltaSeconds` without stopping it.
+   * Without this, scrolling a playing record scratches it.
+   */
+  onPush?: (deltaSeconds: number) => void;
+  /** The pushes stopped. */
+  onPushEnd?: () => void;
 }
 
 export interface Disc {
@@ -72,7 +84,22 @@ export function createDisc(options: DiscOptions): Disc {
   turn(0);
 
   let disabled = true;
+  let playing = false;
   let idle: ReturnType<typeof setTimeout> | undefined;
+  let pushIdle: ReturnType<typeof setTimeout> | undefined;
+  const endPush = () => {
+    if (pushIdle === undefined) return;
+    clearTimeout(pushIdle);
+    pushIdle = undefined;
+    el.classList.remove('is-pushing');
+    options.onPushEnd?.();
+  };
+  /** A hand took the record (a press, a scratch): the push is over, without handing back to the motor. */
+  const dropPush = () => {
+    clearTimeout(pushIdle);
+    pushIdle = undefined;
+    el.classList.remove('is-pushing');
+  };
   const momentum = createMomentumFilter({ from: COAST_FROM_PX / 100 });
   let lastWheel = Number.NaN;
   let gap = Number.NaN; // smoothed time between wheel events in this scratch
@@ -112,7 +139,20 @@ export function createDisc(options: DiscOptions): Disc {
       const now = Date.now();
       const notch = e.deltaMode !== 0 || Math.abs(e.deltaY || e.deltaX) >= NOTCH_PX;
       const scratching = el.classList.contains('is-dragging');
-      if (momentum.isMomentum(notches, now)) {
+      const coasting = momentum.isMomentum(notches, now);
+      if (options.onPush && playing && !notch && !scratching && !drag) {
+        // Trackpad on a playing record: push it, the motor still turning it. Part of the coast after the fingers
+        // lift slides it on too; it hands back to the motor once the steps stop.
+        const push = coasting ? notches * PUSH_COAST : notches;
+        if (push !== 0) {
+          el.classList.add('is-pushing');
+          options.onPush(secondsForNotches(push));
+        }
+        clearTimeout(pushIdle);
+        pushIdle = setTimeout(endPush, TRACKPAD_IDLE_MS);
+        return;
+      }
+      if (coasting) {
         if (!scratching || drag) return; // a coast after the scratch ended, or the hand has the record
         if (notch) {
           endScratch(); // a mouse wheel's free spin running down: let go now
@@ -178,6 +218,7 @@ export function createDisc(options: DiscOptions): Disc {
     clearTimeout(idle); // a wheel scratch hands over to the hand
     idle = undefined;
     dropCoast();
+    dropPush();
     el.setPointerCapture?.(e.pointerId);
     drag = { id: e.pointerId, angle: angleAt(e) ?? NaN };
     el.classList.add('is-dragging');
@@ -203,12 +244,15 @@ export function createDisc(options: DiscOptions): Disc {
     setPosition(seconds) {
       turn(reduced() ? REDUCED_ANGLE : angleFor(seconds));
     },
-    setPlaying(playing) {
-      el.classList.toggle('is-playing', playing);
+    setPlaying(next) {
+      playing = next;
+      if (!next) endPush();
+      el.classList.toggle('is-playing', next);
     },
     setDisabled(next) {
       disabled = next;
       if (next && drag) endDrag();
+      if (next) endPush();
       if (next && el.classList.contains('is-dragging')) endScratch();
       el.classList.toggle('is-disabled', next);
       el.setAttribute('aria-disabled', String(next));

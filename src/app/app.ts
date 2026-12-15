@@ -40,6 +40,7 @@ import { createTrickCaller } from '../game/tricks/caller';
 import { createCoachCall } from '../ui/coach-call/coach-call';
 import { createCoachSay } from '../ui/coach-say/coach-say';
 import { createSyncStatus } from '../ui/sync-status/sync-status';
+import { createMatchView } from '../ui/match-view/match-view';
 import { createTrickList } from '../ui/trick-list/trick-list';
 import { createTutor } from '../game/tutorial/tutor';
 import { beltFor } from '../game/tutorial/belt';
@@ -378,6 +379,8 @@ export function createApp(root: HTMLElement): void {
   };
   /** Audio clock to speakers: decks draw, and the trick engine judges, where the music is heard. */
   const heardLatency = () => (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+  // The beatmatch view in each deck bar while its record is pushed or scratched, or it is nudged.
+  const matchViews = { A: createMatchView({ id: 'A', clock }), B: createMatchView({ id: 'B', clock }) };
   const deckA = createDeck({
     id: 'A',
     player: players.A,
@@ -387,6 +390,7 @@ export function createApp(root: HTMLElement): void {
     onSync: () => note({ t: clock(), deck: 'A', type: 'sync' }),
     onTempo: () => note({ t: clock(), deck: 'A', type: 'tempo' }),
     latency: heardLatency,
+    match: matchViews.A,
   });
   const deckB = createDeck({
     id: 'B',
@@ -397,6 +401,7 @@ export function createApp(root: HTMLElement): void {
     onSync: () => note({ t: clock(), deck: 'B', type: 'sync' }),
     onTempo: () => note({ t: clock(), deck: 'B', type: 'tempo' }),
     latency: heardLatency,
+    match: matchViews.B,
   });
   decks = { A: deckA, B: deckB };
   deckA.setPeer(deckB);
@@ -417,6 +422,8 @@ export function createApp(root: HTMLElement): void {
         }
         engine.sample(snap);
         tutor.sample(snap);
+        matchViews.A.sample(snap);
+        matchViews.B.sample(snap);
         lastSnap = snap;
         if (markView) marks.set(pendingTargets(markView.trick, markView.stepId, markView.out, snap));
         caller.setPaused(tutor.isOn());

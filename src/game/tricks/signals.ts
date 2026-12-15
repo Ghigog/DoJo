@@ -41,7 +41,12 @@ export interface Snapshot {
 export type ControlEvent =
   /** `nudge`: a nudge key went down (, or .): Marsta! then counts it as synced, not matched by hand. */
   | { t: number; deck: DeckId; type: 'load' | 'sync' | 'play' | 'scratch-end' | 'tempo' | 'nudge' }
-  | { t: number; deck: DeckId; type: 'scratch'; delta: number };
+  | { t: number; deck: DeckId; type: 'scratch'; delta: number }
+  /**
+   * Two fingers pushed a playing record on (or held it back) by `delta` seconds without stopping it: lining the kicks
+   * up on the record, legal for Marsta!. Not a scratch: no Scratcha! or Backwud! reads it.
+   */
+  | { t: number; deck: DeckId; type: 'push'; delta: number };
 
 /** Stopped at the end of its track: it played out, rather than being stopped. */
 export const atEnd = (d: DeckSnap, slack: number): boolean =>
