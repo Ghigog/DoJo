@@ -138,7 +138,7 @@ const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out' | 'centre
   // Both decks heard: the crossfader goes to the middle, not over to the new deck's end (that would cut the old one).
   'bring-in-up': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'open-paused': { 'in:fader': 'up', 'null:crossfader': 'centre' },
-  'xfade-out': { 'null:crossfader': 'in' },
+  'xfade-out': { 'null:crossfader': 'out' },
   'in-volume-up': { 'in:fader': 'up' },
   'in-low-up': { 'in:low': 'up' },
   'do-raida': { 'null:crossfader': 'in' },

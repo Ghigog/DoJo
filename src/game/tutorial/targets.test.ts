@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TUTORIAL } from './lessons';
+import { TUTORIAL, type Ctx } from './lessons';
 import type { DeckSnap, Snapshot } from '../tricks/signals';
 import { pendingTargets, targetSpec, targetsFor } from './targets';
 
@@ -7,6 +7,25 @@ describe('lesson step targets', () => {
   it('has an entry for every step of every lesson', () => {
     const missing = TUTORIAL.flatMap((l) => l.steps.filter((s) => !targetSpec(l.trick, s.id)).map((s) => `${l.key} ${s.id}`));
     expect(missing).toEqual([]);
+  });
+
+  it('sends the crossfader the way the step says, in every lesson, either deck out', () => {
+    // Nico: the Raida! lesson said "Crossfader to deck A." while the mark ran toward B.
+    const d: DeckSnap = { playing: true, position: 0, cue: 0, bpm: 120, beatOffset: 0, tempo: 0, key: null, volume: 1, eq: { low: 0, mid: 0, high: 0 } };
+    const wrong: string[] = [];
+    for (const out of ['A', 'B'] as const) for (const l of TUTORIAL) for (const step of l.steps) {
+      const c: Ctx = {
+        s: { t: 0, decks: { A: d, B: d }, crossfader: 0, level: 0 }, out, in: out === 'A' ? 'B' : 'A', o: d, i: d, beat: 0.5,
+        line: false, got: new Set(), synced: false, blendBeats: 0, wash: null, washes: {}, swaps: {}, letGo: null,
+      };
+      const said = step.say(c);
+      const named = /crossfader[^.]*?(?:to|toward|snap to) deck ([AB])|snap to deck ([AB])|(?:slide it|back) to deck ([AB])/i.exec(said);
+      const deck = named && (named[1] ?? named[2] ?? named[3]);
+      if (!deck) continue;
+      const xf = targetsFor(l.trick, step.id, out).find((t) => t.control === 'crossfader');
+      if (xf?.way && xf.way !== deck) wrong.push(`${l.key} ${step.id} (out ${out}): says ${deck}, mark goes ${xf.way}`);
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('points at the incoming deck for its steps', () => {
