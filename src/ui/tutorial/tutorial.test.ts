@@ -134,24 +134,16 @@ describe('lesson picker', () => {
     expect(t.isPickerOpen()).toBe(false);
   });
 
-  it('shows the trick under way as a bar in the bubble, only the lesson\'s own, with no helper line (the coach says what to do)', () => {
+  it('shows no trick progress bars in a lesson: the step and the coach\'s hint say what to do', () => {
     const { t } = setup();
     t.render(view({ trick: 'raida', hint: 'Keep fading.' }));
-    t.setProgress([
-      { key: 'marsta', id: 'marsta', value: 0, max: 4, unit: 'beats', marks: [], hint: 'Locked.' },
-      { key: 'raida', id: 'raida', value: 8, max: 16, unit: 'beats', marks: [{ at: 16, stars: 1 }], hint: 'Keep fading.' },
-    ]);
-    const rows = t.bubble.querySelectorAll('.dojo-tutorial-progress .dojo-progress');
-    expect(rows).toHaveLength(1);
-    expect(rows[0].querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('2 / 4 bars');
-    expect(rows[0].querySelector('.dojo-progress-hint')).toBeNull();
-    t.setProgress([]);
-    expect(t.bubble.querySelector('.dojo-tutorial-progress')!.children).toHaveLength(0);
+    expect(t.bubble.querySelector('.dojo-progress')).toBeNull();
+    expect(t.bubble.querySelector('.dojo-tutorial-hint')!.textContent).toBe('Keep fading.');
   });
 });
 
 describe('lesson strip', () => {
-  it('splits the bubble over the strip: what to do beside the coach, progress and the plan on the other card', () => {
+  it('splits the bubble over the strip: what to do beside the coach, the plan on the other card with the live read under the open step', () => {
     const { t } = setup();
     document.body.append(t.side);
     t.setPlace('deck');
@@ -170,6 +162,8 @@ describe('lesson strip', () => {
     const steps = [...t.side.querySelectorAll<HTMLElement>('.dojo-lesson-plan-step')];
     expect(steps.map((s) => s.dataset.state)).toEqual(['done', 'now', 'next']);
     expect(steps[1].getAttribute('aria-current')).toBe('step');
+    expect(steps[1].querySelector('.dojo-tutorial-hint')!.textContent).toBe('Turn it all the way down.');
+    expect(t.side.querySelector('.dojo-progress')).toBeNull();
     // Back in the header, the bubble holds it all again and the side card goes.
     t.setPlace('header');
     expect(t.bubble.querySelector('.dojo-tutorial-hint')).not.toBeNull();
