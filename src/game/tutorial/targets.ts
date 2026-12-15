@@ -100,6 +100,8 @@ const STEPS: Record<string, Spec> = {
   'do-chop:low': [OUT('low')],
   'do-scratcha': [IN('fader'), [null, 'crossfader'], IN('disc')],
   'do-dabbul': [IN('play')],
+  // After a lesson's mix lands with the playing deck's EQ still down (the tutor's restore step).
+  'eq-up': [IN('low'), IN('mid'), IN('high')],
   // After the double drop: the old track's bass goes, the nudge keys sit on the new deck's tempo row.
   'out-low-down': [OUT('low'), IN('nudge')],
 };
@@ -154,6 +156,7 @@ const WAYS: Record<string, Record<string, 'up' | 'down' | 'in' | 'out' | 'centre
   'do-marsta': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'do-scratcha': { 'in:fader': 'up', 'null:crossfader': 'centre' },
   'out-low-down': { 'out:low': 'down' },
+  'eq-up': { 'in:low': 'up', 'in:mid': 'up', 'in:high': 'up' },
 };
 
 /** The landing step's ways, by trick (the landing's controls are LAND's). */
@@ -236,6 +239,7 @@ const MET: Record<string, Record<string, Met>> = {
   'do-swop:mid': { 'out:mid': bandDown('out', 'mid'), 'in:mid': bandUp('in', 'mid') },
   'do-swop:high': { 'out:high': bandDown('out', 'high'), 'in:high': bandUp('in', 'high') },
   'out-low-down': { 'out:low': bandDown('out', 'low') },
+  'eq-up': { 'in:low': bandUp('in', 'low'), 'in:mid': bandUp('in', 'mid'), 'in:high': bandUp('in', 'high') },
   'do-wosha:low': { 'in:low': bandUp('in', 'low') },
   // "Swap the Lows, then fade deck A out": each Low goes once it's where it should be.
   land: { 'in:low': bandUp('in', 'low'), 'out:low': bandDown('out', 'low') },

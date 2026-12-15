@@ -301,6 +301,18 @@ export function recordHint(c: Ctx): string | null {
   return recordWords(c.o, c.i, c.in, c.beat) ?? 'Locked.';
 }
 
+/** The playing deck's EQ bands still down once a lesson's mix has landed. */
+export const bandsDown = (d: DeckSnap): Band[] => (['low', 'mid', 'high'] as const).filter((b) => d.eq[b] < UP);
+
+/**
+ * After the mix lands, what puts the deck left playing back to a full sound (Nico: Backwud! left the new track
+ * playing with no bass): "Deck B Low up.", or with more than one band down, the whole EQ back to flat (Q / E).
+ */
+export function eqUpWords(id: DeckId, down: readonly Band[]): string {
+  if (down.length === 1) return `Deck ${id} ${BAND_LABEL[down[0]].replace(/s$/, '')} up.`;
+  return `Deck ${id} EQ back to flat (${id === 'A' ? 'Q' : 'E'}).`;
+}
+
 const killInLow: Step = {
   id: 'kill-in-low',
   say: (c) => `Kill deck ${c.in}'s Low.`,

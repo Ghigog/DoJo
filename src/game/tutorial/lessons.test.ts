@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createTrickEngine } from '../tricks/engine';
 import type { ControlEvent, DeckSnap, Snapshot } from '../tricks/signals';
 import { matchHint, TUTORIAL, type Ctx } from './lessons';
-import { createTutor } from './tutor';
+import { createTutor, type TutorView } from './tutor';
 
 /**
  * Every lesson can be finished: a scripted DJ follows the coach's steps (by step id) through the real
@@ -18,7 +18,7 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type']; delta?: number }) => void; hint: () => string | null; say: () => string; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type']; delta?: number }) => void; hint: () => string | null; say: () => string; view: () => TutorView; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
 
 /** Trick keys the engine awarded in the last play-through. */
 const landedKeys: string[] = [];
@@ -97,7 +97,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     done.add(id);
     visited.push(id);
     if (scripts[id]) {
-      scripts[id]({ st, o, note, hint: () => tutor.view().hint, say: () => tutor.view().text, run, waitBeat, tick });
+      scripts[id]({ st, o, note, hint: () => tutor.view().hint, say: () => tutor.view().text, view: () => tutor.view(), run, waitBeat, tick });
       tick();
       continue;
     }
@@ -183,6 +183,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
         break;
       case 'do-dabbul': waitBeat(32); i.playing = true; tick(); break;
       case 'out-low-down': o.eq.low = -1; break;
+      case 'eq-up': i.eq.low = 0; i.eq.mid = 0; i.eq.high = 0; break;
       case 'land':
         if (i.eq.low < 0) {
           i.eq.low = 0;
@@ -205,6 +206,32 @@ describe('every lesson can be finished', () => {
       const v = playThrough(lesson.key);
       expect(v.tone, v.text).toBe('done');
       expect(v.stars[0]).toBeGreaterThanOrEqual(1);
+    });
+  }
+});
+
+describe('no lesson ends with the playing deck missing its bass', () => {
+  // Nico: Backwud! left the new track playing with its Low killed.
+  for (const key of ['backwud', 'combo:pull-up']) {
+    it(`${key}: after the cut the coach has deck B's Low put back before the result`, () => {
+      let said = '';
+      let step: string | null = null;
+      let card: unknown = 'none';
+      const v = playThrough(key, {
+        // Leave the Low where it is: the coach must ask for it.
+        land: ({ say, view, run }) => {
+          // The line banks a little after the cut.
+          for (let k = 0; k < 40 && view().stepId !== 'eq-up' && view().tone !== 'done'; k++) run(0.25);
+          run(1);
+          said = say();
+          step = view().stepId;
+          card = view().card;
+        },
+      });
+      expect(said).toBe('Deck B Low up.');
+      expect(step).toBe('eq-up');
+      expect(card).toBeNull();
+      expect(v.tone, v.text).toBe('done');
     });
   }
 });
