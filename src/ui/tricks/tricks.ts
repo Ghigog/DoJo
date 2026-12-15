@@ -10,7 +10,7 @@ export interface TricksOptions {
   /** The coach reacts: cheer on a landed line, celebrate on reaching On fire, hmm on a bail. */
   onMood?: (mood: CoachMood) => void;
   /** The score or the heat was clicked: open the trick list on that part. */
-  onOpenList?: (part: 'tricks' | 'heat') => void;
+  onOpenList?: (part: 'tricks' | 'heat' | 'combos') => void;
   /**
    * A landed line's next-star tip, for the coach to say in his own bubble. Return false when he can't (he's already
    * saying something, or there's no room beside him): the landed card shows it instead.
@@ -197,17 +197,22 @@ export function createTricks(options: TricksOptions = {}) {
   track.append(bar);
   heat.append(heatHead, track);
 
-  // The combo circle: the open line's combo, ×1 until a second trick joins it.
-  const comboBox = el('div', 'dojo-tricks-combo');
-  comboBox.setAttribute('aria-hidden', 'true');
+  // The combo circle: the open line's combo, ×1 until a second trick joins it. A button of its own (Nico): it opens
+  // the trick list on its Combos tab, as the heat card opens Heat & boosts.
+  const comboBox = el('button', 'dojo-tricks-combo dojo-tricks-open');
+  comboBox.type = 'button';
+  comboBox.addEventListener('click', () => options.onOpenList?.('combos'));
   const comboMult = el('span', 'dojo-tricks-combo-mult');
-  comboBox.append(comboMult, el('span', 'dojo-tricks-combo-word', 'Combo'));
+  comboMult.setAttribute('aria-hidden', 'true');
+  const comboWord = el('span', 'dojo-tricks-combo-word', 'Combo');
+  comboWord.setAttribute('aria-hidden', 'true');
+  comboBox.append(comboMult, comboWord);
   const heatBox = el('button', 'dojo-tricks-heat-box dojo-tricks-open');
   heatBox.type = 'button';
   heatBox.setAttribute('aria-description', 'Show heat and boosts');
   heatBox.addEventListener('click', () => options.onOpenList?.('heat'));
-  heatBox.append(heat, comboBox);
-  board.append(scoreBox, heatBox);
+  heatBox.append(heat);
+  board.append(scoreBox, heatBox, comboBox);
 
   const pops = el('div', 'dojo-tricks-pops');
   pops.setAttribute('aria-live', 'polite');
@@ -243,6 +248,7 @@ export function createTricks(options: TricksOptions = {}) {
   function setCombo(n: number) {
     comboMult.textContent = multText(Math.max(1, n));
     comboBox.dataset.live = String(n > 1);
+    comboBox.setAttribute('aria-label', `Combo ${multText(Math.max(1, n))}. Show the combos`);
   }
   renderHeat(0, lastTier);
   setCombo(1);
