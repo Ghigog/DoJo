@@ -620,3 +620,9 @@ describe('every step is short enough for the coach\'s bubble', () => {
     expect(long).toEqual([]);
   });
 });
+
+describe('Rank! in lessons', () => {
+  it('only the Raida! lesson, faders only with both basses up, turns Rank! off', () => {
+    expect(TUTORIAL.filter((l) => l.mudOk).map((l) => l.key)).toEqual(['raida']);
+  });
+});

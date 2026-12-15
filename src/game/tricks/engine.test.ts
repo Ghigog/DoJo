@@ -190,6 +190,25 @@ describe('trick engine', () => {
     expect(r.events.some((e) => e.type === 'bail' && e.id === 'rank')).toBe(true);
   });
 
+  it('calls no Rank! in a lesson that keeps both basses up on purpose (the Raida! lesson), only there', () => {
+    const lesson = rig();
+    lesson.engine.setPractice(true);
+    lesson.engine.setMudOk(true);
+    lesson.run(2);
+    lesson.state.B = deck({ playing: true });
+    lesson.state.crossfader = 0;
+    lesson.run(10);
+    expect(lesson.events.some((e) => e.type === 'bail' && e.id === 'rank')).toBe(false);
+    // Outside practice the flag does nothing: free play still calls it.
+    const free = rig();
+    free.engine.setMudOk(true);
+    free.run(2);
+    free.state.B = deck({ playing: true });
+    free.state.crossfader = 0;
+    free.run(10);
+    expect(free.events.some((e) => e.type === 'bail' && e.id === 'rank')).toBe(true);
+  });
+
   it('scores Kat! for a crossfader slam on the beat', () => {
     const r = rig();
     r.run(2);
