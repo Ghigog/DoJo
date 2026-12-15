@@ -19,6 +19,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-latest
@@ -38,8 +39,12 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Build and pack
-        run: npm run desktop:dist -- -c.extraMetadata.version=0.1.${{ github.run_number }}
+      - name: Build
+        run: npm run desktop:build
+
+      # The long --config. form: on Windows npm hands `-c.x=y` over as -c with a file name.
+      - name: Pack
+        run: npx electron-builder --publish never --config.extraMetadata.version=0.1.${{ github.run_number }}
 
       - uses: actions/upload-artifact@v4
         with:
