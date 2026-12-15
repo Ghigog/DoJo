@@ -1,8 +1,11 @@
 /// <reference types="node" />
 // Finds yt-dlp for the dev-only YouTube helper, fetching it when the machine has none.
 // Order: yt-dlp on PATH, else DoJo's own copy in .cache/yt-dlp/, else download the official
-// standalone build for this OS from yt-dlp's GitHub releases (checked against its SHA2-256SUMS).
-// DoJo's own copy updates itself (yt-dlp -U) once a week, since YouTube changes often.
+// build for this OS from yt-dlp's GitHub releases (checked against its SHA2-256SUMS).
+// On a Mac and on Windows (x64) that's the unpacked "onedir" build: the one-file build unpacks itself
+// on every run, which took 15–20 s per run on a Mac, before every listing and every track download.
+// DoJo's own copy is renewed once a week (a fresh download for the unpacked build, `yt-dlp -U` for
+// the one-file build), since YouTube changes often.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -25,6 +28,34 @@ export function assetFor(platform: string, arch: string): string | null {
     if (arch === 'x64') return 'yt-dlp_linux';
     if (arch === 'arm64') return 'yt-dlp_linux_aarch64';
     return null;
+  }
+  return null;
+}
+
+/** The unpacked ("onedir") build for this OS and CPU: its zip and the program in it; null where there is none. */
+export function bundleFor(platform: string, arch: string): { zip: string; exe: string } | null {
+  if (platform === 'darwin') return { zip: 'yt-dlp_macos.zip', exe: 'yt-dlp_macos' }; // universal
+  if (platform === 'win32' && arch === 'x64') return { zip: 'yt-dlp_win.zip', exe: 'yt-dlp.exe' };
+  return null;
+}
+
+/** Unpacks a zip into a folder, with the OS's own tool (ditto on a Mac, tar on Windows 10+). */
+export type Unpack = (zip: string, into: string) => Promise<void>;
+
+function runTool(cmd: string, args: string[]): Promise<void> {
+  return new Promise((done, fail) => {
+    const child = spawn(cmd, args, { stdio: 'ignore' });
+    child.on('error', fail);
+    child.on('close', (code) => (code === 0 ? done() : fail(new Error(`${cmd} exited with ${code}`))));
+  });
+}
+
+export function unpackFor(platform: string): Unpack | null {
+  if (platform === 'darwin') return (zip, into) => runTool('/usr/bin/ditto', ['-x', '-k', zip, into]);
+  // Windows' own bsdtar reads zips; a GNU tar earlier on PATH (Git's) wouldn't.
+  if (platform === 'win32') {
+    const tar = process.env.SystemRoot ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    return (zip, into) => runTool(tar, ['-xf', zip, '-C', into]);
   }
   return null;
 }
@@ -56,8 +87,10 @@ export interface EnsureOptions {
   log?: (message: string) => void;
   /** Checks a binary works; default runs `--version`. */
   check?: (bin: string) => Promise<boolean>;
-  /** Updates DoJo's own copy in the background; default runs `-U`. */
+  /** Updates DoJo's own copy in the background; default runs `-U` (one-file) or fetches it again (unpacked). */
   update?: (bin: string) => void;
+  /** Unpacks the onedir build's zip; default the OS's own tool, none on Linux (the one-file build is used). */
+  unpack?: Unpack | null;
   now?: () => number;
 }
 
@@ -82,6 +115,50 @@ async function download(url: string, fetchFn: typeof globalThis.fetch): Promise<
   return Buffer.from(await res.arrayBuffer());
 }
 
+async function verified(asset: string, fetchFn: typeof globalThis.fetch): Promise<Buffer> {
+  const [file, sums] = await Promise.all([
+    download(`${RELEASES}/${asset}`, fetchFn),
+    download(`${RELEASES}/SHA2-256SUMS`, fetchFn).then((b) => b.toString('utf8')),
+  ]);
+  const expected = checksumFor(sums, asset);
+  const actual = createHash('sha256').update(file).digest('hex');
+  if (!expected || expected !== actual) throw new Error("the downloaded yt-dlp didn't match its checksum");
+  return file;
+}
+
+/** Marks when the unpacked build was fetched (its files keep the release's dates). */
+const FETCHED = '.fetched';
+
+/** Downloads, checks and unpacks the onedir build into `home`, replacing what was there. */
+async function fetchBundle(
+  home: string,
+  bundle: { zip: string; exe: string },
+  unpack: Unpack,
+  fetchFn: typeof globalThis.fetch,
+): Promise<string> {
+  const file = await verified(bundle.zip, fetchFn);
+  const parent = resolve(home, '..');
+  mkdirSync(parent, { recursive: true });
+  const stamp = `${process.pid}-${Date.now()}`;
+  const zip = join(parent, `${bundle.zip}.${stamp}`);
+  const fresh = `${home}.${stamp}`;
+  try {
+    writeFileSync(zip, file);
+    mkdirSync(fresh, { recursive: true });
+    await unpack(zip, fresh);
+    const exe = join(fresh, bundle.exe);
+    if (!existsSync(exe)) throw new Error(`${bundle.zip} has no ${bundle.exe}`);
+    chmodSync(exe, 0o755);
+    writeFileSync(join(fresh, FETCHED), '');
+    rmSync(home, { recursive: true, force: true });
+    renameSync(fresh, home);
+    return join(home, bundle.exe);
+  } finally {
+    rmSync(zip, { force: true });
+    rmSync(fresh, { recursive: true, force: true });
+  }
+}
+
 /** The yt-dlp to run: the one on PATH, DoJo's own copy, or a freshly downloaded one. */
 export async function ensureYtDlp({
   dir = resolve('.cache/yt-dlp'),
@@ -91,9 +168,46 @@ export async function ensureYtDlp({
   log = () => {},
   check = answers,
   update,
+  unpack = unpackFor(platform),
   now = Date.now,
 }: EnsureOptions = {}): Promise<string> {
   if (await check('yt-dlp')) return 'yt-dlp';
+
+  const bundle = bundleFor(platform, arch);
+  if (bundle && unpack) {
+    const home = join(dir, 'onedir');
+    const exe = join(home, bundle.exe);
+    if (existsSync(exe) && (await check(exe))) {
+      let fetchedAt = 0;
+      try {
+        fetchedAt = statSync(join(home, FETCHED)).mtimeMs;
+      } catch {
+        /* no mark: renew it */
+      }
+      if (now() - fetchedAt > UPDATE_AFTER_MS) {
+        const renew =
+          update ??
+          (() => {
+            fetchBundle(home, bundle, unpack, fetchFn).then(
+              () => log('  yt-dlp is up to date'),
+              () => {}, // in use or offline: the next start tries again
+            );
+          });
+        renew(exe);
+      }
+      return exe;
+    }
+    try {
+      log(`  Downloading yt-dlp (${bundle.zip}) for the YouTube helper…`);
+      const fetched = await fetchBundle(home, bundle, unpack, fetchFn);
+      if (await check(fetched)) {
+        log(`  yt-dlp ready (${fetched})`);
+        return fetched;
+      }
+    } catch (err) {
+      log(`  The unpacked yt-dlp didn't work (${err instanceof Error ? err.message : String(err)}); using the one-file build`);
+    }
+  }
 
   const asset = assetFor(platform, arch);
   if (!asset) throw new Error(`there is no ready-made yt-dlp for ${platform} ${arch}`);
@@ -105,13 +219,7 @@ export async function ensureYtDlp({
   }
 
   log(`  Downloading yt-dlp (${asset}) for the YouTube helper…`);
-  const [file, sums] = await Promise.all([
-    download(`${RELEASES}/${asset}`, fetchFn),
-    download(`${RELEASES}/SHA2-256SUMS`, fetchFn).then((b) => b.toString('utf8')),
-  ]);
-  const expected = checksumFor(sums, asset);
-  const actual = createHash('sha256').update(file).digest('hex');
-  if (!expected || expected !== actual) throw new Error("the downloaded yt-dlp didn't match its checksum");
+  const file = await verified(asset, fetchFn);
 
   mkdirSync(dir, { recursive: true });
   const tmp = `${bin}.download`;
