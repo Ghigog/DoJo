@@ -107,10 +107,6 @@
 }
 .dojo-tutorial-hint[hidden] { display: none; }
 
-/* The lesson's trick under way: its bar, filling in the group colour, with a star at each mark. */
-.dojo-tutorial-progress { display: grid; gap: 2px; min-width: 0; }
-.dojo-tutorial-progress:empty { display: none; }
-.dojo-tutorial-progress .dojo-progress { grid-template-columns: auto minmax(80px, 160px) auto; padding-top: 10px; }
 
 .dojo-tutorial-timing { display: flex; align-items: center; gap: var(--space-2); }
 .dojo-tutorial-timing[hidden] { display: none; }
@@ -205,8 +201,7 @@
 [data-room='wide'] .dojo-tutorial-head > .dojo-tutorial-action:not(.is-close) { margin-right: calc(28px + var(--space-2)); }
 [data-room='wide'] .dojo-tutorial-text,
 [data-room='wide'] .dojo-tutorial-timing,
-[data-room='wide'] .dojo-tutorial-hint,
-[data-room='wide'] .dojo-tutorial-progress { grid-column: 3; }
+[data-room='wide'] .dojo-tutorial-hint { grid-column: 3; }
 [data-room='wide'] .dojo-tutorial-text { grid-row: 1; font-size: var(--text-2); }
 [data-room='wide'] .dojo-tutorial-hint { font-size: var(--text-1); }
 [data-room='wide'] .dojo-tutorial-countdown { white-space: nowrap; }
@@ -254,8 +249,7 @@
    intro, its result, a failed try), with an OK. Never a modal over the decks. */
 .dojo-tutorial[data-card] > .dojo-tutorial-text,
 .dojo-tutorial[data-card] > .dojo-tutorial-timing,
-.dojo-tutorial[data-card] > .dojo-tutorial-hint,
-.dojo-tutorial[data-card] > .dojo-tutorial-progress { display: none; }
+.dojo-tutorial[data-card] > .dojo-tutorial-hint { display: none; }
 .dojo-tutorial-card-box {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -522,7 +516,7 @@
 .dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-text { font-size: var(--text-1); }
 .dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-note { display: none; }
 
-/* The strip's second card, on deck B: Progress (the lesson's bars and the coach's live read, big) | The plan. */
+/* The strip's second card, on deck B: The plan, with the coach's live read under the open step. */
 .dojo-lesson-side {
   flex: 1 1 auto;
   display: flex;
@@ -536,16 +530,8 @@
   color: var(--color-ink);
 }
 .dojo-lesson-side[hidden] { display: none; }
-.dojo-lesson-side-cols {
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
-  min-height: 0;
-}
 .dojo-lesson-side .dojo-tutorial-foot { flex-wrap: nowrap; }
-.dojo-lesson-side-progress,
-.dojo-lesson-side-plan { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
+.dojo-lesson-side-plan { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
 .dojo-lesson-side-head { display: flex; align-items: center; gap: var(--space-1); }
 .dojo-lesson-side-head .dojo-lesson-side-title { flex: 1; }
 .dojo-lesson-side .dojo-tutorial-foot-actions { flex-wrap: nowrap; gap: var(--space-1); }
@@ -559,13 +545,7 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-.dojo-lesson-side .dojo-tutorial-hint {
-  font: 800 var(--text-4) / 1.2 var(--font-body);
-  color: var(--color-ink);
-}
-.dojo-lesson-side .dojo-tutorial-progress .dojo-progress { grid-template-columns: auto minmax(60px, 1fr) auto; }
-.dojo-lesson-side-empty { margin: 0; font-size: var(--text-2); color: var(--color-ink-soft); }
-.dojo-lesson-side-empty[hidden] { display: none; }
+.dojo-lesson-plan-step > .dojo-tutorial-hint { grid-column: 2; color: var(--color-ink); text-decoration: none; }
 .dojo-lesson-plan { display: grid; align-content: start; gap: var(--space-1); margin: 0; padding: 0; list-style: none; flex: 1 1 auto; min-height: 2.6em; overflow: hidden; }
 .dojo-lesson-plan-step {
   display: grid;
@@ -596,11 +576,9 @@
 .dojo-lesson-plan-step[data-state='done']::before { background: var(--color-good); border-color: var(--color-ink); }
 .dojo-lesson-plan-step[data-state='now'] { color: var(--color-ink); }
 .dojo-lesson-plan-step[data-state='now']::before { background: var(--color-tool-volume); border-color: var(--color-ink); }
-/* Tablets: narrower decks, so the plan goes under Progress and shows less. */
+/* Tablets: narrower decks, so the plan shows less. */
 @media (max-width: 1099px) {
   .dojo-lesson-side { padding: var(--space-2) var(--space-3); }
-  .dojo-lesson-side-cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .dojo-lesson-side .dojo-tutorial-hint { font-size: var(--text-3); }
   .dojo-lesson-plan-step[data-state='done'],
   .dojo-lesson-plan-step[data-state='next'] ~ .dojo-lesson-plan-step[data-state='next'] { display: none; }
 }
