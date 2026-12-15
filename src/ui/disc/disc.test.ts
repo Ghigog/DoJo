@@ -7,14 +7,16 @@ const secondsFor = (px: number) => (px / 100) * 0.15;
 function setup() {
   const onScratch = vi.fn();
   const onScratchEnd = vi.fn();
-  const disc = createDisc({ label: 'Deck A record', onScratch, onScratchEnd });
+  const onPush = vi.fn();
+  const onPushEnd = vi.fn();
+  const disc = createDisc({ label: 'Deck A record', onScratch, onScratchEnd, onPush, onPushEnd });
   document.body.append(disc.el);
   const wheel = (deltaY: number, deltaX = 0) => {
     const e = new WheelEvent('wheel', { deltaY, deltaX, cancelable: true, bubbles: true });
     disc.el.dispatchEvent(e);
     return e;
   };
-  return { disc, onScratch, onScratchEnd, wheel };
+  return { disc, onScratch, onScratchEnd, onPush, onPushEnd, wheel };
 }
 
 describe('disc', () => {
@@ -240,6 +242,58 @@ describe('disc', () => {
       disc.setDisabled(true);
       expect(onScratchEnd).toHaveBeenCalledTimes(1);
       expect(disc.el.classList.contains('is-dragging')).toBe(false);
+    });
+  });
+
+  describe('on a playing record', () => {
+    it('two-finger scroll pushes it instead of grabbing it, and ends the push once the steps stop', () => {
+      const { disc, onScratch, onPush, onPushEnd, wheel } = setup();
+      disc.setDisabled(false);
+      disc.setPlaying(true);
+      wheel(7);
+      wheel(-3);
+      expect(onScratch).not.toHaveBeenCalled();
+      expect(onPush.mock.calls.map((c) => c[0])).toEqual([expect.closeTo(secondsFor(7)), expect.closeTo(secondsFor(-3))]);
+      expect(disc.el.classList.contains('is-pushing')).toBe(true);
+      vi.advanceTimersByTime(149);
+      expect(onPushEnd).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(onPushEnd).toHaveBeenCalledTimes(1);
+      expect(disc.el.classList.contains('is-pushing')).toBe(false);
+    });
+
+    it('lets part of the coast after the fingers lift slide it on', () => {
+      const { disc, onPush, wheel } = setup();
+      disc.setDisabled(false);
+      disc.setPlaying(true);
+      for (const px of [20, 30, 30, 24, 18, 13, 9]) {
+        wheel(px);
+        vi.advanceTimersByTime(16);
+      }
+      const pushed = onPush.mock.calls.reduce((sum, c) => sum + c[0], 0);
+      const full = secondsFor(20 + 30 + 30 + 24 + 18 + 13 + 9);
+      expect(pushed).toBeLessThan(full);
+      expect(pushed).toBeGreaterThan(secondsFor(20 + 30 + 30));
+    });
+
+    it('a mouse wheel notch still scratches it', () => {
+      const { disc, onScratch, onPush, wheel } = setup();
+      disc.setDisabled(false);
+      disc.setPlaying(true);
+      wheel(100);
+      expect(onPush).not.toHaveBeenCalled();
+      expect(onScratch).toHaveBeenCalledTimes(1);
+    });
+
+    it('a press mid-push takes hold of the record, with no push end', () => {
+      const { disc, onScratch, onPushEnd, wheel } = setup();
+      disc.setDisabled(false);
+      disc.setPlaying(true);
+      wheel(5);
+      disc.el.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true, cancelable: true }));
+      expect(onScratch).toHaveBeenCalledWith(0);
+      vi.advanceTimersByTime(500);
+      expect(onPushEnd).not.toHaveBeenCalled();
     });
   });
 });

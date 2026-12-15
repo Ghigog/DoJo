@@ -10,6 +10,8 @@ export type PlatterCommandBody =
    */
   | { type: 'start'; position: number; rate: number; at?: number }
   | { type: 'move'; target: number; spread: number }
+  /** Push the turning record on by `delta` seconds of track over `spread` seconds (negative holds it back). */
+  | { type: 'push'; delta: number; spread: number }
   /**
    * Let go at `rate`. With `at` (context time), a record held still starts as if let go then: the audio thread
    * gets the message later, so it starts that much further on.

@@ -37,6 +37,8 @@ export interface Ctx {
    * a Basics lesson the lesson's own deck (`out`).
    */
   scratched?: number;
+  /** Seconds of track the step's record has been pushed on or held back (two-finger scroll while it plays). */
+  pushed?: number;
   /** Basics: the snapshot when the open step came up. */
   entry?: Snapshot;
   /** Basics: the furthest `out`'s playhead got past its cue point (seconds) since the open step came up. */
@@ -738,7 +740,12 @@ export const BASICS_LESSONS: readonly Lesson[] = [
     steps: [
       playOut,
       { id: 'b-scratch-drag', say: (c) => `Drag deck ${c.out}'s record round to scratch.`, done: (c) => (c.scratched ?? 0) >= 0.5 },
-      { id: 'b-scratch-scroll', say: () => 'Now scroll on it.', done: (c) => (c.scratched ?? 0) >= 0.3 },
+      // Two fingers on a trackpad push the playing record on (Nico's Push); a mouse wheel scratches it.
+      {
+        id: 'b-scratch-scroll',
+        say: () => 'Now scroll on it: it speeds up or slows down.',
+        done: (c) => (c.scratched ?? 0) >= 0.3 || (c.pushed ?? 0) >= 0.1,
+      },
       {
         id: 'b-hold',
         say: () => 'Press and hold it: the music stops.',

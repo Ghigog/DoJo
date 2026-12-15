@@ -61,13 +61,13 @@ export function snapshotOf(src: SamplerSources, t: number): Snapshot {
 }
 
 /**
- * Taps a player in place so the engine hears what the DJ's hands did (load, play, scratch, let go)
+ * Taps a player in place so the engine hears what the DJ's hands did (load, play, scratch, push, let go)
  * and the sampler can read the nudge. Returns the player as the sampler reads it.
  */
 export function tapPlayer(player: DeckPlayer, id: DeckId, note: TrickEngine['note'], now: () => number): SampledPlayer {
   let nudge = 0;
   let scratching = false;
-  const { load, play, scratch, endScratch, setNudge } = player;
+  const { load, play, scratch, endScratch, push, setNudge } = player;
   player.load = (file) => {
     note({ t: now(), deck: id, type: 'load' });
     return load.call(player, file);
@@ -86,6 +86,10 @@ export function tapPlayer(player: DeckPlayer, id: DeckId, note: TrickEngine['not
     endScratch.call(player, ago);
     scratching = false;
     note({ t: now(), deck: id, type: 'scratch-end' });
+  };
+  player.push = (delta) => {
+    push.call(player, delta);
+    note({ t: now(), deck: id, type: 'push', delta });
   };
   player.setNudge = (percent) => {
     nudge = percent;

@@ -29,6 +29,7 @@ jobs:
           - combos
           - calls
           - conditions
+          - push
           - lessons-0
           - lessons-1
           - lessons-2

@@ -1,0 +1,83 @@
+import { beatSeconds, other, type DeckId, type DeckSnap, type Snapshot } from '../../game/tricks/signals';
+import { inSync, LOCK_HOLD_BEATS, signedPhase, steadySpeeds, unnudged } from '../../game/tricks/match-words';
+
+/**
+ * The match view's readings, pure: how far a deck's kicks sit from the other deck's (by the app's one sync rule,
+ * `inSync` in match-words.ts), where each deck's beats fall around now, and what the deck's badge says.
+ */
+
+export interface KickGap {
+  /** Milliseconds this deck's kicks land ahead of the other deck's (negative: behind). */
+  ms: number;
+  /** The other deck's beat, in seconds as it plays (unnudged). */
+  beat: number;
+  /** Synced by the app's one rule right now (speeds steady, no nudge held, within ±20 ms). */
+  synced: boolean;
+  /** The sliders' speeds match closely enough not to drift (`steadySpeeds`). */
+  steady: boolean;
+}
+
+/** This deck against the other one, or null unless both have a beat grid and the other is playing. */
+export function kickGap(snap: Snapshot, id: DeckId): KickGap | null {
+  const d = snap.decks[id];
+  const o = snap.decks[other(id)];
+  if (!o.playing) return null;
+  const beat = beatSeconds(unnudged(o));
+  const p = signedPhase(o, d);
+  if (beat === null || p === null) return null;
+  return { ms: p * beat * 1000, beat, synced: inSync(o, d, beat), steady: steadySpeeds(o, d) };
+}
+
+/**
+ * Seconds from now (as heard) to each of a deck's beats within `span` seconds either way, at the speed it plays (a held
+ * nudge included). Empty without a grid.
+ */
+export function beatTimes(d: DeckSnap, span: number): number[] {
+  if (!d.bpm) return [];
+  const rate = 1 + d.tempo / 100;
+  if (rate <= 0) return [];
+  const beat = 60 / d.bpm; // seconds of track
+  const first = Math.ceil((d.position - span * rate - d.beatOffset) / beat);
+  const out: number[] = [];
+  for (let k = first; ; k++) {
+    const at = (d.beatOffset + k * beat - d.position) / rate;
+    if (at > span) break;
+    if (at >= -span) out.push(at);
+  }
+  return out;
+}
+
+/** Keeps the "Locked" clock: synced readings in a row, held `LOCK_HOLD_BEATS` beats (like the header's Synced!). */
+export function createLockClock() {
+  let since: number | null = null;
+  return {
+    /** One reading at time `t`; true once the lock has held. */
+    read(t: number, gap: KickGap | null): boolean {
+      if (!gap?.synced) {
+        since = null;
+        return false;
+      }
+      since ??= t;
+      return t - since >= LOCK_HOLD_BEATS * gap.beat;
+    },
+  };
+}
+
+export interface BadgeWords {
+  /** Whole ms between the kicks, unsigned. */
+  ms: string;
+  /** `>` this deck's kicks land ahead of the other's, `<` behind. */
+  arrow: '<' | '>';
+  /** Green: synced by the app's one rule (within ±20 ms, speeds steady, no nudge); red otherwise. */
+  good: boolean;
+  /** For screen readers: "Deck B 36 ms behind", "Deck B locked". */
+  label: string;
+}
+
+/** What the deck's badge says while the view shows (Nico: "B 36 ms >", the arrow red or green). */
+export function badgeWords(id: DeckId, gap: KickGap, locked: boolean): BadgeWords {
+  const ms = Math.round(Math.abs(gap.ms));
+  const ahead = gap.ms > 0;
+  const label = locked ? `Deck ${id} locked, ${ms} ms` : `Deck ${id} ${ms} ms ${ahead ? 'ahead' : 'behind'}`;
+  return { ms: String(ms), arrow: ahead ? '>' : '<', good: gap.synced, label };
+}

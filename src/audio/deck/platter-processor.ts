@@ -1,6 +1,6 @@
 // AudioWorklet: plays the track from a record turned by hand (see platter.ts), at any
 // speed and either direction, interpolated sample by sample. Runs on the audio thread.
-import { createPlatter, initialPlatter, moveHand, release, turningPlatter, type Platter } from './platter';
+import { createPlatter, initialPlatter, moveHand, pushHand, release, turningPlatter, type Platter } from './platter';
 import type { PlatterCommand, PlatterReport } from './platter-messages';
 
 // The AudioWorkletGlobalScope is not in TypeScript's DOM lib.
@@ -72,6 +72,9 @@ class PlatterProcessor extends AudioWorkletProcessor {
       }
       case 'move':
         if (this.platter) moveHand(this.platter.state, c.target, c.spread);
+        break;
+      case 'push':
+        if (this.platter) pushHand(this.platter.state, c.delta, c.spread);
         break;
       case 'release': {
         const p = this.platter;

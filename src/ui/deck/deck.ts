@@ -43,6 +43,12 @@ export interface DeckOptions {
    * engine judges cuts at the heard position too).
    */
   latency?: () => number;
+  /**
+   * The beatmatch view (`src/ui/match-view/`): it takes over the deck bar while the record is pushed or scratched,
+   * or the deck is nudged. The deck puts its diagrams in the bar and its readout over the letter badge, and says when
+   * hands are on.
+   */
+  match?: { el: HTMLElement; badge: HTMLElement; setHands(on: boolean): void };
 }
 
 /** What a deck needs to know about the other deck to sync to it. */
@@ -126,6 +132,7 @@ export function createDeck({
   analyseKey = defaultAnalyseKey,
   fx,
   latency,
+  match,
 }: DeckOptions) {
   const el = document.createElement('section');
   el.className = 'panel dojo-deck';
@@ -182,6 +189,10 @@ export function createDeck({
     el.classList.add('has-browse');
   }
   header.append(title, browse ?? meta, bpmReadout);
+  if (match) {
+    header.append(match.el);
+    title.append(match.badge);
+  }
   // ← selects deck A, → deck B: shown on both badges, selected or not.
   title.append(keyCap(id === 'A' ? '←' : '→', { always: true }));
   title.dataset.coach = `${id}:badge`;
@@ -281,6 +292,7 @@ export function createDeck({
       clearTimeout(unzoom);
       waveform.setZoomed(true);
       player.scratch(delta);
+      match?.setHands(true);
       sync();
       if (!frame) frame = requestAnimationFrame(tick);
     },
@@ -288,6 +300,20 @@ export function createDeck({
       clearTimeout(unzoom);
       unzoom = setTimeout(() => waveform.setZoomed(false), ZOOM_LINGER_MS);
       player.endScratch(ago);
+      match?.setHands(false);
+      sync();
+    },
+    // Two-finger scroll on a playing record pushes it on or holds it back, the motor still turning (no zoom: the
+    // track plays on at tempo).
+    onPush(delta) {
+      player.push(delta);
+      match?.setHands(true);
+      sync();
+      if (!frame) frame = requestAnimationFrame(tick);
+    },
+    onPushEnd() {
+      player.endPush();
+      match?.setHands(false);
       sync();
     },
   });
@@ -741,6 +767,7 @@ export function createDeck({
 
   function nudge(direction: -1 | 0 | 1) {
     player.setNudge(direction * NUDGE_PERCENT);
+    match?.setHands(direction !== 0);
     tempo.setHeld(direction !== 0);
     // The slider shows the bend too: it moves to the tempo heard and comes back on let-go.
     // Only the thumb moves; the slider's own tempo (tempoPercent) is what the DJ set.

@@ -39,6 +39,14 @@ export interface DeckPlayer {
    * hand left a record held still that long ago, so it plays on from where it would be by now.
    */
   endScratch(agoSeconds?: number): void;
+  /**
+   * Push a playing record on by `deltaSeconds` of track (negative holds it back) without stopping it: the motor
+   * keeps turning and the record speeds up or slows down for a moment, like a finger on the label or the platter's
+   * edge (Nico: two-finger scroll on a trackpad). Does nothing on a paused deck or with a hand on the record.
+   */
+  push(deltaSeconds: number): void;
+  /** The pushes stopped: the time-stretcher takes over again from where the record is. */
+  endPush(): void;
   getPosition(): number;
   getDuration(): number;
   getCuePoint(): number;
@@ -97,6 +105,8 @@ export function createDeckPlayer(
   let voice: ScratchVoice | null = null;
   // A hand is on the record (wheel or drag).
   let scratching = false;
+  // Fingers are pushing the turning record (the motor still runs it).
+  let pushing = false;
   // Where the hand is taking the record, and when it last moved.
   let handTarget = 0;
   let lastMoveAt = 0;
@@ -130,7 +140,7 @@ export function createDeckPlayer(
   const leadSeconds = () =>
     (INPUT_LEAD_FRAMES + BUFFER_SIZE * shifterTempo()) / ctx.sampleRate;
   const voiceHasIt = () =>
-    voice !== null && (scratching || handingOff || ctx.currentTime < handoffAt);
+    voice !== null && (scratching || pushing || handingOff || ctx.currentTime < handoffAt);
   const position = () => {
     if (voiceHasIt()) return Math.min(Math.max(voice!.position(), 0), duration());
     if (!shifter) return 0;
@@ -201,6 +211,7 @@ export function createDeckPlayer(
     voice.release(0);
     voice.fadeOut(t, GRAB_FADE);
     scratching = false;
+    pushing = false;
     handingOff = false;
     handoffAt = 0;
     if (shifter) {
@@ -342,17 +353,18 @@ export function createDeckPlayer(
       position(); // settle the clock at the old tempo first
       tempoPercent = percent;
       if (shifter) shifter.tempo = shifterTempo();
-      if (handingOff) voice?.release(shifterTempo());
+      if (handingOff || pushing) voice?.release(shifterTempo());
     },
     setNudge(percent) {
       position();
       nudgePercent = percent;
       if (shifter) shifter.tempo = shifterTempo();
-      if (handingOff) voice?.release(shifterTempo());
+      if (handingOff || pushing) voice?.release(shifterTempo());
     },
     scratch(deltaSeconds) {
       if (!shifter || !buffer || !voice) return;
       const t = now();
+      pushing = false; // a hand on the record stops it, pushed or not
       if (!scratching) {
         // Grab the record where it is heard, even mid-handoff from the last scratch.
         handTarget = position();
@@ -391,6 +403,39 @@ export function createDeckPlayer(
         fadeShifter(1, ctx.currentTime, GRAB_FADE, shifterGain.gain.value);
         seekTo(handTarget);
       }
+    },
+    push(deltaSeconds) {
+      if (!shifter || !buffer || !voice) return;
+      if (scratching || !connected) return; // a hand holds it, or it isn't turning: the disc scratches instead
+      const t = now();
+      if (!pushing) {
+        if (!voice.ready()) return;
+        // The record takes over, turning at tempo from where the stretcher is now, and the stretcher fades out under
+        // it, seamlessly: both positions are what leaves the graph now (no Play-style lead: the DJ is moving the
+        // record, not starting it on a beat). Already on the record (a let-go still handing back): it carries on.
+        const from = voiceHasIt() ? voice.position() : position();
+        voice.start(from, shifterTempo(), ctx.currentTime);
+        fadeShifter(0, ctx.currentTime, GRAB_FADE, shifterGain.gain.value);
+        shifter.silent = true;
+        shifter.beforeBlock = null;
+        handingOff = false;
+        handoffAt = 0;
+        resumeAfterScratch = true;
+        pushing = true;
+        lastMoveAt = Number.NaN;
+      }
+      const gap = t - lastMoveAt;
+      const spread = Number.isNaN(gap) ? FIRST_SPREAD : Math.min(Math.max(gap, MIN_SPREAD), MAX_SPREAD);
+      lastMoveAt = t;
+      voice.push(deltaSeconds, spread);
+    },
+    endPush() {
+      if (!pushing || !voice || !shifter) return;
+      pushing = false;
+      // The motor has been turning it all along: the stretcher picks up from it on its next block, like a let-go.
+      handingOff = true;
+      handoffWaits = 0;
+      shifter.beforeBlock = handOff;
     },
     getPosition: position,
     getDuration: duration,
