@@ -131,6 +131,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'sync': i.tempo = o.tempo; note({ deck: 'B', type: 'sync' }); break;
       case 'align': case 'align-hand': i.position = o.position; break;
       case 'kill-in-low': i.eq.low = -1; break;
+      case 'kill-out-low': o.eq.low = -1; break;
       case 'bring-in-up': i.volume = 1; break;
       case 'cue-beat': case 'cue-phrase': i.playing = false; i.position = 0; i.cue = 0; break;
       case 'open-paused': i.volume = 1; break;

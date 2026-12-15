@@ -308,6 +308,21 @@ const killInLow: Step = {
   undone: (c) => `Deck ${c.in}'s Low came back up.`,
 };
 
+const inLowUp: Step = {
+  id: 'in-low-up',
+  say: (c) => `Deck ${c.in} Low up.`,
+  done: (c) => c.i.eq.low >= UP,
+  undone: (c) => `Deck ${c.in}'s Low went down.`,
+};
+
+/** Before a drop: the old track's bass makes room for the new one's. */
+const killOutLow: Step = {
+  id: 'kill-out-low',
+  say: (c) => `Kill deck ${c.out}'s Low.`,
+  done: (c) => c.o.eq.low <= DOWN,
+  undone: (c) => `Deck ${c.out}'s Low came back up.`,
+};
+
 /**
  * What still holds the incoming deck out, named (Nico: a step names the control that's short, never a fader that's
  * already up): "Deck B fader up.", "Crossfader to centre (C).", or both; null once it's in. The crossfader goes to the
@@ -492,14 +507,16 @@ export const LESSONS: readonly Lesson[] = [
   {
     trick: 'drop',
     key: 'drop',
-    intro: 'Start the new track on the beat.',
+    // The new track comes in bass and all, so the drop is what you hear (Nico: with its Low killed and a bass swap
+    // after it, the lesson sounded like a Swop!). The old track's bass makes room first.
+    intro: 'Drop the new track in on the beat, bass and all.',
     steps: [
-      cueIn(), sync, killInLow, openPausedFader,
+      cueIn(), sync, killOutLow, openPausedFader, inLowUp,
       awaits('drop', (c) => `Play deck ${c.in} on the count.`, {
         countdown: true,
         praise: name('drop'),
       }),
-      { ...finishBlend, hint: phaseHint },
+      { ...landIt((c) => `Fade deck ${c.out} out.`), hint: phaseHint },
     ],
     miss: () => 'Play it right on a beat.',
   },
@@ -782,13 +799,6 @@ const killInAll: Step = {
   done: (c) => c.i.eq.low <= DOWN && c.i.eq.mid <= DOWN && c.i.eq.mid > KILLED && c.i.eq.high <= DOWN,
   hint: (c) => (c.i.eq.mid <= KILLED ? `Mid up a touch.` : null),
   undone: (c) => `One of deck ${c.in}'s EQs came back up.`,
-};
-
-const inLowUp: Step = {
-  id: 'in-low-up',
-  say: (c) => `Deck ${c.in} Low up.`,
-  done: (c) => c.i.eq.low >= UP,
-  undone: (c) => `Deck ${c.in}'s Low went down.`,
 };
 
 const swapBand = (band: Band, first: boolean) => awaits(`swop:${band}`, (c) => {
