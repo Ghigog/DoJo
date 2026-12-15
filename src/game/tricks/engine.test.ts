@@ -46,14 +46,23 @@ function rig() {
 }
 
 describe('trick engine', () => {
-  it('scores Blenda! for 32 beats together with the beats a tenth of a beat apart (one bass down)', () => {
+  it('scores Blenda! for 32 beats together with the kicks synced, 15 ms apart (one bass down)', () => {
     const r = rig();
     r.run(4);
-    // B in on the beat but 0.05 s (a tenth of a beat) late, its bass down so the basses don't clash.
-    r.state.B = deck({ playing: true, position: r.state.A.position - 0.05, eq: { low: -1, mid: 0, high: 0 } });
+    // B in on the beat but 15 ms late (inside the ±20 ms synced rule), its bass down so the basses don't clash.
+    r.state.B = deck({ playing: true, position: r.state.A.position - 0.015, eq: { low: -1, mid: 0, high: 0 } });
     r.state.crossfader = 0;
     r.run(17);
     expect(r.names()).toContain('blenda');
+  });
+
+  it('gives no Blenda! with the kicks 50 ms apart: a flam is not synced', () => {
+    const r = rig();
+    r.run(4);
+    r.state.B = deck({ playing: true, position: r.state.A.position - 0.05, eq: { low: -1, mid: 0, high: 0 } });
+    r.state.crossfader = 0;
+    r.run(17);
+    expect(r.names()).not.toContain('blenda');
   });
 
   it('in practice (a lesson) still lands the line, but score and heat stay put', () => {
@@ -551,6 +560,22 @@ describe('trick engine', () => {
     // Judged once both clocks settle after the start, then held on the beat for a bar.
     r.run(9);
     expect(r.names()).toContain('marsta');
+  });
+
+  it('Marsta! needs the kicks synced (±20 ms): 50 ms apart is a flam, 15 ms is ★, 5 ms is ★★', () => {
+    const play = (late: number) => {
+      const r = rig();
+      r.engine.note({ t: r.now(), deck: 'B', type: 'load' });
+      r.run(1);
+      r.state.B = deck({ playing: true, position: r.state.A.position - late, volume: 0 });
+      r.run(9);
+      let stars = 0;
+      for (const e of r.events) if (e.type === 'trick') for (const x of e.entries) if (x.key === 'marsta') stars = Math.max(stars, x.stars ?? 0);
+      return stars;
+    };
+    expect(play(0.05)).toBe(0);
+    expect(play(0.015)).toBe(1);
+    expect(play(0.005)).toBe(2);
   });
 
   it('lands Marsta! on its own once the match holds a bar in the headphones, then clears it until the decks come apart', () => {

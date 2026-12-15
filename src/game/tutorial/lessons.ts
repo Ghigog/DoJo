@@ -5,7 +5,7 @@ import {
   type Snapshot, type SwapTurns,
 } from '../tricks/signals';
 import { shortOf, type Short } from './targets';
-import { LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, signedPhase, speedWords } from '../tricks/match-words';
+import { HOLD_WORDS, inSync, LOCK_HOLD_BEATS, phaseWords, steadySpeeds, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -227,11 +227,9 @@ export function phaseHint(c: Ctx): string | null {
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;
-// Locked = the kicks within LOCK_MS (10 ms), where the live ms readout stops: the step waits as long as the hint helps.
-const locked = (c: Ctx) => {
-  const ms = phaseMs(c.o, c.i, c.beat);
-  return c.i.playing && matched(c.o, c.i) && ms !== null && ms <= LOCK_MS;
-};
+// Locked = the app's one "synced" rule (`inSync`: speeds steady, no nudge held, kicks within ±20 ms), held 4 beats
+// by the align step, like the header's "Synced!".
+const locked = (c: Ctx) => inSync(c.o, c.i, c.beat);
 const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08;
 
 // Steps the lessons share. Setup steps pass without a pause; the music breathes after the ones that change
@@ -255,7 +253,8 @@ const playIn: Step = {
 const sync: Step = {
   id: 'sync',
   say: (c) => `Sync deck ${c.in}.`,
-  done: (c) => matched(c.o, c.i),
+  // Close enough not to drift apart before the lesson ends (`steadySpeeds`), not just `matched`.
+  done: (c) => steadySpeeds(c.o, c.i),
   undone: (c) => `Deck ${c.in}'s tempo moved.`,
   hint: matchHint,
 };
@@ -264,25 +263,28 @@ const align: Step = {
   id: 'align',
   say: (c) => `Nudge deck ${c.in} (, or .) till the kicks lock.`,
   done: locked,
-  // Looser than locked, so the coach only goes back when the beats have really drifted apart.
+  // Looser than lined up, so the coach only goes back when the beats have really drifted apart (Minging!'s quarter beat).
   keep: (c) => {
     const g = phaseGap(c.o, c.i);
-    return c.i.playing && matched(c.o, c.i) && g !== null && g <= 1 / 8;
+    return c.i.playing && matched(c.o, c.i) && g !== null && g <= 1 / 4;
   },
   undone: (c) => (c.i.playing ? 'The beats drifted apart.' : `Deck ${c.in} stopped.`),
   // Held there, like the sync status's "Synced!": sweeping past the spot isn't a lock (Nico).
   holdBeats: LOCK_HOLD_BEATS,
   breathe: 1,
   praise: 'Locked.',
-  hint: phaseHint,
+  // In the spot but not held 4 beats yet: "Hold it there.", as the header says (the step's praise says "Locked.").
+  hint: (c) => holding(phaseHint(c)),
 };
+
+const holding = (hint: string | null) => (hint === 'Locked.' ? HOLD_WORDS : hint);
 
 /** The by-ear lessons' align: on the record, as a nudge counts as a sync (no Marsta!). */
 const alignByHand: Step = {
   ...align,
   id: 'align-hand',
   say: (c) => `Line deck ${c.in}'s kicks up on its record. No nudge.`,
-  hint: recordHint,
+  hint: (c) => holding(recordHint(c)),
 };
 
 /** `matchHint` for the by-ear lessons: once the speeds match, the kicks' fix is on the record, not a nudge. */
@@ -548,7 +550,7 @@ export const LESSONS: readonly Lesson[] = [
       {
         id: 'match-ear',
         say: (c) => `Match deck ${c.in}'s tempo slider by ear.`,
-        done: (c) => matched(c.o, c.i),
+        done: (c) => steadySpeeds(c.o, c.i),
         undone: (c) => `Deck ${c.in}'s tempo moved.`,
         frees: ['tempo-off'],
         holdBeats: 2,
@@ -890,7 +892,7 @@ export const COMBO_LESSONS: readonly Lesson[] = [
       {
         id: 'match-ear',
         say: (c) => `Match deck ${c.in}'s tempo slider by ear.`,
-        done: (c) => matched(c.o, c.i),
+        done: (c) => steadySpeeds(c.o, c.i),
         undone: (c) => `Deck ${c.in}'s tempo moved.`,
         frees: ['tempo-off'],
         holdBeats: 2,

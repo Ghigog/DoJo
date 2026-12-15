@@ -1,9 +1,10 @@
 import { BANDS, comboKey, comboParts, COMBOS, meets, needLabel, TRICKS, type Band, type ComboId, type TrickId } from './catalog';
-import { CLOCK_SETTLE_SECONDS, JUMP_SECONDS, ON_BEAT, type Progress, type TrickEvent } from './engine';
+import { CLOCK_SETTLE_SECONDS, JUMP_SECONDS, type Progress, type TrickEvent } from './engine';
 import {
-  audible, beatAt, beatSeconds, faderGain, matched, other, phaseGap, tempoGap, MATCHED, PHRASE_BEATS, type ControlEvent, type DeckId,
+  audible, beatAt, beatSeconds, faderGain, other, tempoGap, PHRASE_BEATS, type ControlEvent, type DeckId,
   type Snapshot,
 } from './signals';
+import { LOCK_MS, phaseMs, STEADY, steadySpeeds } from './match-words';
 
 /**
  * The coach calls a trick now and then during free play; land it while the call is open and it earns the
@@ -107,8 +108,9 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
   const gap = tempoGap(out, inc);
   // With `evenIfApart` (the coach's own calls and a tap on it), what would fit once the tempos match: the call
   // says to match first. Marsta! (matching by ear) is then just one more trick among them, never forced.
-  const apart = gap !== null && gap > MATCHED;
-  const isMatched = evenIfApart || matched(out, inc);
+  // Matched = the speeds of the app's one synced rule (within 0.1%, `STEADY`).
+  const apart = gap !== null && gap > STEADY;
+  const isMatched = evenIfApart || !apart;
   const list: CalledTrick[] = evenIfApart && apart ? [{ id: 'marsta' }] : [];
   if (!sides.both) {
     // Strict (a combo's next part): tempos apart, so matching by ear is the only trick that doesn't trainwreck.
@@ -163,7 +165,7 @@ export function tempoApart(s: Snapshot): boolean {
   const { A, B } = s.decks;
   if (!A.bpm || !B.bpm) return false;
   const gap = tempoGap(A, B);
-  return gap !== null && gap > MATCHED;
+  return gap !== null && gap > STEADY;
 }
 
 /** A combo's checklist against the keys in the line. */
@@ -221,12 +223,13 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
       : {}),
     ...(status === 'open' && call && last && needsLowDown(call) && bothLowsUp(last) ? { lowFirst: true } : {}),
   });
-  /** Both decks play at matched speeds, settled, with the kicks over 1/8 beat apart: no Blenda! until they line up. */
+  /** Both decks play at matched speeds, settled, with the kicks over ±20 ms apart (not synced): no Blenda! until they are. */
   function kicksApart(s: Snapshot): boolean {
     const { A, B } = s.decks;
-    if (!A.playing || !B.playing || !matched(A, B) || s.t < settleUntil.A || s.t < settleUntil.B) return false;
-    const gap = phaseGap(A, B);
-    return gap !== null && gap > ON_BEAT;
+    if (!A.playing || !B.playing || !steadySpeeds(A, B) || s.t < settleUntil.A || s.t < settleUntil.B) return false;
+    const beat = beatSeconds(A) ?? beatSeconds(B);
+    const ms = beat === null ? null : phaseMs(A, B, beat);
+    return ms !== null && ms > LOCK_MS;
   }
   function emit() {
     const v = view();
