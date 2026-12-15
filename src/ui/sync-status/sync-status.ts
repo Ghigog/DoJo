@@ -1,4 +1,5 @@
 import type { Progress } from '../../game/tricks/engine';
+import { HOLD_WORDS } from '../../game/tricks/match-words';
 import './sync-status.css';
 
 /** How long "Synced!" stays before it fades, and the fade. */
@@ -22,7 +23,10 @@ export const hintMs = (hint: string) => {
   const m = /(\d+) ms\b/.exec(hint);
   return m ? Number(m[1]) : null;
 };
-/** The hint says the decks are locked: kicks within `LOCK_MS` (by hand, "Locked.", or after a Sync, "Synced! …"). */
+/**
+ * The hint says the decks are locked: kicks within `LOCK_MS` for `LOCK_HOLD_BEATS` (by hand, "Locked.", or after a
+ * Sync, "Synced! …"). Passing over the spot only reads "Hold it there.", which is still "Syncing…".
+ */
 const isLocked = (hint: string) => firstSentence(hint) === 'Locked.' || hint.startsWith('Synced!');
 
 type State = 'idle' | 'syncing' | 'synced';
@@ -106,8 +110,9 @@ export function createSyncStatus(options: SyncStatusOptions = {}) {
     }
     if (spent) {
       const ms = hintMs(hint);
-      // Still close (a wobble round the lock): stay quiet. A speed gap names no ms: that's apart.
-      if (ms !== null && ms <= UNLOCK_MS) return;
+      // Still close (a wobble round the lock, or back on the spot and holding): stay quiet. A speed gap names no
+      // ms: that's apart.
+      if (firstSentence(hint) === HOLD_WORDS || (ms !== null && ms <= UNLOCK_MS)) return;
       spent = false;
     }
     if (state === 'synced') return; // let it fade
