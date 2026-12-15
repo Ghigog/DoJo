@@ -7,6 +7,7 @@ import { createButton, createSlider } from '../controls';
 import { keyCap } from '../key-hints/key-hints';
 import { playBlip } from '../ui-sounds';
 import { createDisc } from '../disc/disc';
+import { lookForName, type DiscLook } from '../disc/look';
 import { computePeaksSliced } from '../waveform/peaks';
 import { createWaveform } from '../waveform/waveform';
 import type { DeckFx } from '../../audio/fx/fx';
@@ -52,6 +53,9 @@ export interface DeckOptions {
 }
 
 /** What a deck needs to know about the other deck to sync to it. */
+/** The record's colours for a load: the sleeve's, or art still being read (null: use the track's name). */
+export type LookSource = DiscLook | Promise<DiscLook | null> | null;
+
 export interface SyncPeer {
   getBpm(): number | null;
   getTempoPercent(): number;
@@ -564,6 +568,7 @@ export function createDeck({
     name: string;
     download: (onProgress: (loaded: number, total: number | null) => void, signal: AbortSignal) => Promise<Blob>;
     source: string;
+    look?: LookSource;
   } | null = null;
 
   function cancelRemote() {
@@ -604,13 +609,22 @@ export function createDeck({
     pending = null;
     remoteJob = null;
     remote.hidden = true;
-    await loadFile(new File([blob], job.name), true);
+    await loadFile(new File([blob], job.name), job.look, true);
   }
 
-  async function loadFile(file: File, fromRemote = false) {
+  /** Each load's turn: a newer load supersedes an older one's record swap. */
+  let loadTurn = 0;
+
+  async function loadFile(file: File, look?: LookSource, fromRemote = false) {
     if (!fromRemote) cancelRemote();
     fileName = file.name;
+    const turn = ++loadTurn;
     await player.load(file);
+    if (turn !== loadTurn || (player.state !== 'ready' && player.state !== 'playing')) return;
+    // The new track's record, in its sleeve's colours, takes the old one's place.
+    const sleeve = await Promise.resolve(look).catch(() => null);
+    if (turn !== loadTurn) return;
+    disc.swap(sleeve ?? lookForName(file.name.replace(/\.[a-z0-9]{2,4}$/i, '')));
   }
 
   /** Back to the cue point, playing or paused as before; the readout flashes. */
@@ -794,8 +808,8 @@ export function createDeck({
     getBeatOffset: () => beatOffset,
     /** The loaded track's key as a Camelot code, once found. */
     getKey: () => musicKey,
-    /** Loads a local file, like a drop (cancels a pending remote download). */
-    load: (file: File) => loadFile(file),
+    /** Loads a local file, like a drop (cancels a pending remote download); `look`: its sleeve's colours. */
+    load: (file: File, look?: LookSource) => loadFile(file, look),
     getTempoPercent: () => tempoPercent,
     onChange(listener: () => void) {
       listeners.add(listener);
@@ -810,14 +824,16 @@ export function createDeck({
     },
     /**
      * Downloads a remote track while the current one keeps playing, then loads it like a local
-     * file. A newer loadRemote, a local pick or a drop aborts and supersedes it.
+     * file. A newer loadRemote, a local pick or a drop aborts and supersedes it. `look`: the
+     * sleeve's colours for the record.
      */
     loadRemote(
       name: string,
       download: (onProgress: (loaded: number, total: number | null) => void, signal: AbortSignal) => Promise<Blob>,
       source = 'cloud',
+      look?: LookSource,
     ) {
-      remoteJob = { name, download, source };
+      remoteJob = { name, download, source, look };
       return startRemote();
     },
     /** Marks this deck as the one the keyboard shortcuts act on. */
