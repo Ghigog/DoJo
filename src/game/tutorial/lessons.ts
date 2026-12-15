@@ -136,6 +136,8 @@ export interface Lesson {
   steps: Step[];
   /** Sync isn't allowed: pressing it (or a nudge, from the align step on) starts the try again. */
   noSync?: boolean;
+  /** Both basses stay up on purpose (no EQ in the lesson): the engine calls no Rank! (Nico, the Raida! lesson). */
+  mudOk?: boolean;
   /** Why a try that landed without the trick missed, from what the tutor measured. */
   miss?: (m: Measure) => string;
 }
@@ -472,6 +474,8 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'raida',
     key: 'raida',
     intro: 'Fade one track into the next.',
+    // Faders only, so both basses play through the ride: no Rank! here (Nico).
+    mudOk: true,
     steps: [
       // Faders only: no EQ in this one.
       xfadeOut, inFaderUp, playIn, sync, align,

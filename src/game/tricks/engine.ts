@@ -247,6 +247,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let score = 0;
   /** A lesson is running: tricks are still read (the coach scores the lesson on them), but nothing banks. */
   let practice = false;
+  /** A lesson that keeps both basses up on purpose (Raida!, faders only): Rank! is not called. Practice only. */
+  let mudOk = false;
   let lines = 0;
   let recent: string[][] = [];
   let lastLineEnd: number | null = null;
@@ -946,7 +948,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // A fader ride still moving one way (up to 2 bars) isn't mud yet: a Raida! needs no EQ.
     const mud = both && out.eq.low > -0.3 && inc.eq.low > -0.3 && s.t - L.dabbulAt > 32 * beat && !fading(s, L, beat);
     L.mudSince = mud ? (L.mudSince ?? s.t) : null;
-    if (L.mudSince !== null && s.t - L.mudSince > 8 * beat) return bail(s, 'rank');
+    if (L.mudSince !== null && s.t - L.mudSince > 8 * beat && !(practice && mudOk)) return bail(s, 'rank');
 
     // Naff!: the room goes quiet (master under 0.02) for over a second.
     const none = s.level < NAFF_LEVEL;
@@ -1201,6 +1203,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     /** Practice (a lesson): tricks and lines are still read and sent, but score, heat and history stay as they were. */
     setPractice: (on: boolean) => {
       practice = on;
+    },
+    /** In practice, lets both basses play together without a Rank! (a lesson with no EQ, like Raida!'s). */
+    setMudOk: (on: boolean) => {
+      mudOk = on;
     },
     getState: (): TrickState => ({ heat, tier: tierFor(heat), score, lines, line: line ? [...line.entries] : [] }),
   };

@@ -425,6 +425,7 @@ export function createApp(root: HTMLElement): void {
             coachSay.clear();
           }
         }
+        engine.setMudOk(tutor.mudOk());
         engine.sample(snap);
         tutor.sample(snap);
         matchViews.A.sample(snap);
