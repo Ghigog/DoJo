@@ -138,6 +138,8 @@ export interface Lesson {
   noSync?: boolean;
   /** Both basses stay up on purpose (no EQ in the lesson): the engine calls no Rank! (Nico, the Raida! lesson). */
   mudOk?: boolean;
+  /** Marsta! lands on its own, no transition: the lesson ends once the kicks are matched by hand (Nico). */
+  soloMarsta?: boolean;
   /** Why a try that landed without the trick missed, from what the tutor measured. */
   miss?: (m: Measure) => string;
 }
@@ -570,6 +572,8 @@ export const LESSONS: readonly Lesson[] = [
     trick: 'marsta',
     key: 'marsta',
     noSync: true,
+    // Marsta! is just the sync by hand (Nico): it lands on its own once matched and held, no bring-in or fade.
+    soloMarsta: true,
     intro: 'Beatmatch by ear. No Sync.',
     steps: [
       faderDown,
@@ -593,9 +597,8 @@ export const LESSONS: readonly Lesson[] = [
         praise: 'Matched.',
         hint: matchByEarHint,
       },
-      alignByHand, killInLow,
-      awaits('marsta', (c) => bringInWords(c) ?? `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: recordHint }),
-      finishBlend,
+      alignByHand,
+      awaits('marsta', () => 'Keep the kicks locked a bar.', { id: 'hold-marsta', praise: name('marsta'), hint: recordHint }),
     ],
     miss: () => 'Match by slider, lock the kicks on the record (no nudge), hold a bar.',
   },

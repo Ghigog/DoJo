@@ -43,6 +43,11 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     if (e.type === 'trick') landedKeys.push(...e.entries.map((x) => x.key));
     tutor.trick(e);
   });
+  // As the app runs a lesson: practice, with the lesson's own engine rules.
+  const lesson = TUTORIAL.find((l) => l.key === key);
+  engine.setPractice(true);
+  engine.setMudOk(!!lesson?.mudOk);
+  engine.setSoloMarsta(!!lesson?.soloMarsta);
   let t = 0;
   const st = { A: deck(), B: deck({ playing: false }), crossfader: 0, level: 0.3, selected: 'A' as 'A' | 'B' };
   const snap = (): Snapshot => ({
@@ -155,6 +160,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
       case 'do-wosha:mid': run(9, (p) => (o.eq.mid = -p)); break;
       case 'do-wosha:low': run(9, (p) => { o.eq.low = -p; i.eq.low = Math.min(0, -1 + 2 * p); }); break;
       case 'do-marsta': i.volume = 1; break;
+      case 'hold-marsta': run(4 * BEAT); break;
       case 'do-backwud':
         for (let k = 0; k < 4; k++) {
           note({ deck: 'A', type: 'scratch', delta: -0.5 });
@@ -618,6 +624,15 @@ describe('every step is short enough for the coach\'s bubble', () => {
       if (said.length > SAY_MAX) long.push(`${l.key} ${step.id}: ${said}`);
     }
     expect(long).toEqual([]);
+  });
+});
+
+describe('the Marsta! lesson', () => {
+  it('ends on the match by hand: no bring-in, no fade', () => {
+    const v = playThrough('marsta');
+    expect(v.tone, v.text).toBe('done');
+    expect(visited).not.toContain('do-marsta');
+    expect(visited).not.toContain('land');
   });
 });
 

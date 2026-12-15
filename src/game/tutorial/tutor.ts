@@ -819,6 +819,8 @@ export function createTutor({
     isOn: () => phase !== 'off',
     /** The lesson running keeps both basses up on purpose (`Lesson.mudOk`): the engine should call no Rank!. */
     mudOk: () => phase !== 'off' && !!lesson()?.mudOk,
+    /** The lesson running lets Marsta! land on its own (`Lesson.soloMarsta`). */
+    soloMarsta: () => phase !== 'off' && !!lesson()?.soloMarsta,
     /** Starts (or resumes) the tutorial at the saved lesson; after the last one, starts over. */
     start() {
       if (index >= lessons.length) index = 0;

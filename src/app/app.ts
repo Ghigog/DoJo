@@ -426,6 +426,7 @@ export function createApp(root: HTMLElement): void {
           }
         }
         engine.setMudOk(tutor.mudOk());
+        engine.setSoloMarsta(tutor.soloMarsta());
         engine.sample(snap);
         tutor.sample(snap);
         matchViews.A.sample(snap);
