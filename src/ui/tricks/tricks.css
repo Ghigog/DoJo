@@ -151,6 +151,10 @@
   transform: rotate(8deg);
   transition: background-color var(--motion-base);
 }
+/* The circle keeps its tilt when it lifts on hover. */
+.dojo-tricks-combo.dojo-tricks-open { text-align: center; }
+.dojo-tricks-combo.dojo-tricks-open:hover { transform: rotate(8deg) translateY(-2px); }
+.dojo-tricks-combo.dojo-tricks-open:active { transform: rotate(8deg) translateY(1px); }
 .dojo-tricks-combo[data-live='true'] { background: var(--color-tool-fx); color: var(--color-on-ink); }
 .dojo-tricks-combo-mult {
   font-family: var(--font-mono);
@@ -513,6 +517,9 @@
   .dojo-tricks-open,
   .dojo-tricks-open:hover,
   .dojo-tricks-open:active { transition: none; transform: none; }
+  .dojo-tricks-combo.dojo-tricks-open,
+  .dojo-tricks-combo.dojo-tricks-open:hover,
+  .dojo-tricks-combo.dojo-tricks-open:active { transform: rotate(8deg); }
 }
 @keyframes dojo-trick-fade { from { opacity: 0; } to { opacity: 1; } }
 

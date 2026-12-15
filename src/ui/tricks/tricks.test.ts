@@ -311,12 +311,14 @@ describe('trick icons', () => {
 });
 
 describe('trick HUD buttons', () => {
-  it('opens the trick list from the score and the heat', () => {
+  it('opens the trick list from the score, the heat and the combo, each on its own tab', () => {
     const opened: string[] = [];
     const t = createTricks({ onOpenList: (part) => opened.push(part) });
     t.board.querySelector<HTMLButtonElement>('button.dojo-tricks-score')!.click();
     t.board.querySelector<HTMLButtonElement>('button.dojo-tricks-heat-box')!.click();
-    expect(opened).toEqual(['tricks', 'heat']);
+    t.board.querySelector<HTMLButtonElement>('button.dojo-tricks-combo')!.click();
+    expect(opened).toEqual(['tricks', 'heat', 'combos']);
+    expect(t.board.querySelector('.dojo-tricks-combo')!.getAttribute('aria-label')).toBe('Combo ×1. Show the combos');
     expect(t.board.querySelector('.dojo-tricks-heat-box')!.getAttribute('aria-label')).toContain('Cold');
   });
 });
