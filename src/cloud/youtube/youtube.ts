@@ -33,11 +33,41 @@ const filesOf = (root: string, entries: HelperListing['entries']): Listing['file
     tags: videoTrackInfo(e.title, e),
   }));
 
+/** Background (BPM) downloads at once, across every crate on this source. */
+export const BACKGROUND_FETCHES = 2;
+
 /**
  * A MusicSource over the dev-only yt-dlp helper. Paths are "/video/<id>" and
  * "/playlist/<id>" (as folders); their files are "<folder path>/<videoId>".
  */
 export function createYouTubeSource({ fetch: doFetch, baseUrl = '/__yt' }: YouTubeSourceOptions): MusicSource {
+  let backgroundRunning = 0;
+  const backgroundWaiting: (() => void)[] = [];
+  function backgroundTurn(signal?: AbortSignal): Promise<void> {
+    if (backgroundRunning < BACKGROUND_FETCHES) {
+      backgroundRunning++;
+      return Promise.resolve();
+    }
+    return new Promise((go, fail) => {
+      const turn = () => {
+        signal?.removeEventListener('abort', quit);
+        backgroundRunning++;
+        go();
+      };
+      const quit = () => {
+        const i = backgroundWaiting.indexOf(turn);
+        if (i >= 0) backgroundWaiting.splice(i, 1);
+        fail(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      signal?.addEventListener('abort', quit, { once: true });
+      backgroundWaiting.push(turn);
+    });
+  }
+  function backgroundDone() {
+    backgroundRunning--;
+    backgroundWaiting.shift()?.();
+  }
+
   async function request(path: string, signal?: AbortSignal): Promise<Response> {
     let res: Response;
     try {
@@ -130,13 +160,23 @@ export function createYouTubeSource({ fetch: doFetch, baseUrl = '/__yt' }: YouTu
       return listing;
     },
 
-    async download(path, { onProgress, signal }: DownloadOptions = {}) {
+    async download(path, { onProgress, signal, background }: DownloadOptions = {}) {
       const id = videoIdOf(path);
       if (!id) throw new SourceError('unreachable', "That isn't a YouTube video.");
-      const res = await request(`/audio?id=${encodeURIComponent(id)}`, signal);
+      // Background reads take at most BACKGROUND_FETCHES of the browser's ~6 connections to the dev
+      // server, across every crate, so a deck's load is never queued behind them.
+      if (background) await backgroundTurn(signal);
+      let res: Response;
+      try {
+        res = await request(`/audio?id=${encodeURIComponent(id)}${background ? '&bg=1' : ''}`, signal);
+      } catch (err) {
+        if (background) backgroundDone();
+        throw err;
+      }
       const parsed = Number(res.headers.get('Content-Length'));
       const total = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
       const type = res.headers.get('Content-Type') ?? '';
+      if (background) return res.blob().finally(backgroundDone);
       if (!res.body) {
         const blob = await res.blob();
         onProgress?.(blob.size, total ?? blob.size);

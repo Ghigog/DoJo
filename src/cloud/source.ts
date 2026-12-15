@@ -38,6 +38,8 @@ export interface Listing {
 export interface DownloadOptions {
   onProgress?: (loaded: number, total: number | null) => void;
   signal?: AbortSignal;
+  /** A background read (the crate's BPM), not a deck's load: a slow source lets it wait its turn. */
+  background?: boolean;
 }
 
 export interface MusicSource {

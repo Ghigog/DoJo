@@ -12,6 +12,7 @@ import {
   isAllowedRequest,
   isBotCheck,
   listingFromInfo,
+  BACKGROUND_DOWNLOADS,
   mixFromData,
   mixFromWatchPage,
   mixSeed,
@@ -417,6 +418,43 @@ describe('createYouTubeHelper with a stand-in yt-dlp', () => {
     expect(readdirSync(cacheDir)).toEqual(['aaaaaaaaaaa.m4a']);
     const { readFileSync } = await import('node:fs');
     expect(readFileSync(join(dir, 'downloads.log'), 'utf8').trim().split('\n')).toHaveLength(1);
+  });
+
+  it("runs at most BACKGROUND_DOWNLOADS background downloads, and a deck's never waits behind them", async () => {
+    const slowDir = mkdtempSync(join(tmpdir(), 'dojo-yt-slow-'));
+    const bin = join(slowDir, 'yt-dlp');
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+case " $* " in
+  *--version*) echo 2026.12.06 ;;
+  *)
+    out=""; prev=""
+    for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+    id=$(basename "$out" | cut -c1-11)
+    echo "start $id" >> "${slowDir}/runs.log"
+    sleep 0.3
+    echo "end $id" >> "${slowDir}/runs.log"
+    printf 'm4adata' > "$(echo "$out" | sed 's/%(ext)s/m4a/')" ;;
+esac
+`,
+    );
+    chmodSync(bin, 0o755);
+    const slow = createYouTubeHelper({ bin, cacheDir: join(slowDir, 'cache'), fetch: offline });
+    const ids = ['bg000000001', 'bg000000002', 'bg000000003', 'bg000000004'];
+    const background = ids.map((id) => slow.audio(id, { background: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    const deck = slow.audio('deck0000001');
+    const promoted = slow.audio('bg000000004'); // a deck asks for one still waiting
+    await Promise.all([...background, deck, promoted]);
+    const runs = readFileSync(join(slowDir, 'runs.log'), 'utf8').trim().split('\n');
+    let now = 0;
+    let most = 0;
+    for (const r of runs) most = Math.max(most, (now += r.startsWith('start') ? 1 : -1));
+    expect(most).toBe(BACKGROUND_DOWNLOADS + 2); // two background, plus the deck's and the one it asked for
+    const started = runs.filter((r) => r.startsWith('start')).map((r) => r.slice(6));
+    expect(started.indexOf('deck0000001')).toBeLessThan(started.indexOf('bg000000003'));
+    expect(started.indexOf('bg000000004')).toBeLessThan(started.indexOf('bg000000003'));
   });
 
   it('says yt-dlp is missing', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SourceError } from '../source';
 import { HELPER_HEADER } from './links';
-import { createYouTubeSource, youtubeLinkPath } from './youtube';
+import { BACKGROUND_FETCHES, createYouTubeSource, youtubeLinkPath } from './youtube';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -105,6 +105,31 @@ describe('createYouTubeSource', () => {
     expect(blob.size).toBe(3);
     expect(blob.type).toBe('audio/mp4');
     expect(progress).toHaveBeenLastCalledWith(3, 3);
+  });
+  it("holds background downloads to a few at once, across crates, and never holds a deck's", async () => {
+    const pending: { url: string; done: () => void }[] = [];
+    const fetch = vi.fn(
+      (url: string) =>
+        new Promise<Response>((resolve) => pending.push({ url, done: () => resolve(new Response('m4a')) })),
+    );
+    const source = createYouTubeSource({ fetch: fetch as unknown as typeof globalThis.fetch });
+    const bg = ['a', 'b', 'c', 'd'].map((n) => source.download(`/playlist/PLx/${n.repeat(11)}`, { background: true }));
+    const deck = source.download('/playlist/PLx/zzzzzzzzzzz');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pending.map((p) => p.url).sort()).toEqual([
+      '/__yt/audio?id=aaaaaaaaaaa&bg=1',
+      '/__yt/audio?id=bbbbbbbbbbb&bg=1',
+      '/__yt/audio?id=zzzzzzzzzzz',
+    ]);
+    const first = pending.find((p) => p.url.includes('aaaa'))!;
+    expect(BACKGROUND_FETCHES).toBe(2);
+    first.done();
+    await bg[0];
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pending.map((p) => p.url)).toContain('/__yt/audio?id=ccccccccccc&bg=1');
+    for (const p of pending) p.done();
+    await deck;
   });
 });
 
