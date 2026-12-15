@@ -182,7 +182,8 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
         note({ deck: 'B', type: 'scratch-end' });
         break;
       case 'do-dabbul': waitBeat(32); i.playing = true; tick(); break;
-      case 'out-low-down': case 'keep-out-low-down': o.eq.low = -1; break;
+      case 'out-low-down': o.eq.low = -1; break;
+      case 'out-low-back-up': o.eq.low = 0; break;
       case 'eq-up': i.eq.low = 0; i.eq.mid = 0; i.eq.high = 0; break;
       case 'land':
         if (i.eq.low < 0) {
@@ -493,7 +494,8 @@ describe('a swap made one knob after the other', () => {
     expect(v.tone, v.text).toBe('done');
   });
 
-  it('takes the Tea! swap from the last chop left down, with just the new Low brought up', () => {
+  it('asks for the old Low back up when the Tea! chops end with it down, then takes a real swap', () => {
+    let asked = '';
     const v = playThrough('combo:tea', {
       'do-chop:low': (k) => {
         for (let n = 0; n < 4; n++) {
@@ -506,11 +508,13 @@ describe('a swap made one knob after the other', () => {
         }
         k.tick();
       },
-      'do-swop:low': (k) => {
+      'out-low-back-up': (k) => {
+        asked = k.say();
         k.run(BEAT / 2);
-        k.st.B.eq.low = 0;
+        k.o.eq.low = 0;
       },
     });
+    expect(asked).toMatch(/Deck A's Low back up\.$/);
     expect(landedKeys).toEqual(expect.arrayContaining(['chop:low', 'swop:low', 'combo:tea']));
     expect(v.tone, v.text).toBe('done');
   });

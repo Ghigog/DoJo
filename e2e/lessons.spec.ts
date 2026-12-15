@@ -205,9 +205,8 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
       return;
     case 'in-low-down':
       return snapEq(dojo, inc, 'low', 'down');
-    case 'keep-out-low-down':
-      if (s.decks[out].eq.low <= -0.7) return;
-      return snapEq(dojo, out, 'low', 'down');
+    case 'out-low-back-up':
+      return snapEq(dojo, out, 'low', 'up');
     case 'out-low-down':
     case 'kill-out-low':
       return snapEq(dojo, out, 'low', 'down');
@@ -246,8 +245,6 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
     case 'do-chop:low':
       return chopOnBeats(dojo, out, 'low', 5);
     case 'do-swop:low':
-      // Tea!: the old Low already down (the last chop), so the swap is just the new Low up, at once.
-      if (s.decks[out].eq.low <= -0.7) return snapEq(dojo, inc, 'low', 'up');
       return swopOnBeat(dojo, 'low', 4, 0, out);
     case 'do-swop:high':
       return swopOnBeat(dojo, 'high', 4, 0, out);
