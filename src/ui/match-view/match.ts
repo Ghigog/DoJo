@@ -1,9 +1,9 @@
 import { beatSeconds, other, type DeckId, type DeckSnap, type Snapshot } from '../../game/tricks/signals';
-import { HOLD_WORDS, inSync, LOCK_HOLD_BEATS, signedPhase, speedWords, steadySpeeds, unnudged } from '../../game/tricks/match-words';
+import { inSync, LOCK_HOLD_BEATS, signedPhase, steadySpeeds, unnudged } from '../../game/tricks/match-words';
 
 /**
  * The match view's readings, pure: how far a deck's kicks sit from the other deck's (by the app's one sync rule,
- * `inSync` in match-words.ts), where each deck's beats fall around now, and the words to show.
+ * `inSync` in match-words.ts), where each deck's beats fall around now, and what the deck's badge says.
  */
 
 export interface KickGap {
@@ -63,26 +63,21 @@ export function createLockClock() {
   };
 }
 
-export interface MatchWords {
-  /** The big line: "Locked", "12 ms", or "B 36 ms behind". */
-  head: string;
-  /** The small line under it. */
-  sub: string;
-  /** Green: synced (held or not yet). */
+export interface BadgeWords {
+  /** Whole ms between the kicks, unsigned. */
+  ms: string;
+  /** `>` this deck's kicks land ahead of the other's, `<` behind. */
+  arrow: '<' | '>';
+  /** Green: synced by the app's one rule (within ±20 ms, speeds steady, no nudge); red otherwise. */
   good: boolean;
+  /** For screen readers: "Deck B 36 ms behind", "Deck B locked". */
+  label: string;
 }
 
-/** What the view says for deck `id`. */
-export function matchWords(snap: Snapshot, id: DeckId, gap: KickGap, locked: boolean): MatchWords {
+/** What the deck's badge says while the view shows (Nico: "B 36 ms >", the arrow red or green). */
+export function badgeWords(id: DeckId, gap: KickGap, locked: boolean): BadgeWords {
   const ms = Math.round(Math.abs(gap.ms));
-  if (locked) return { head: 'Locked', sub: `${ms} ms`, good: true };
-  if (gap.synced) return { head: `${ms} ms`, sub: HOLD_WORDS, good: true };
-  const head = `${id} ${ms} ms ${gap.ms < 0 ? 'behind' : 'ahead'}`;
-  if (!gap.steady) {
-    const words = speedWords(snap.decks[other(id)], snap.decks[id], id);
-    return { head, sub: words ? words.replace(/^Deck \S+ /, 'Speed ') : 'Speeds apart.', good: false };
-  }
-  const nudged = snap.decks[id].nudge || snap.decks[other(id)].nudge;
-  if (nudged) return { head, sub: 'Nudging…', good: false };
-  return { head, sub: gap.ms < 0 ? 'Push the record on.' : 'Hold the record back.', good: false };
+  const ahead = gap.ms > 0;
+  const label = locked ? `Deck ${id} locked, ${ms} ms` : `Deck ${id} ${ms} ms ${ahead ? 'ahead' : 'behind'}`;
+  return { ms: String(ms), arrow: ahead ? '>' : '<', good: gap.synced, label };
 }

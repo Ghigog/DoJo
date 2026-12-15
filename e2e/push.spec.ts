@@ -54,7 +54,7 @@ test('Marsta! lands with the kicks pushed into line on the record', async ({ pag
     await push(dojo, 'B', -gap);
     await page.waitForTimeout(700);
   }
-  await expect(page.locator('.dojo-deck[data-deck="B"] .dojo-match')).toContainText(/Locked|ms/);
+  await expect(page.locator('.dojo-deck[data-deck="B"] .dojo-match-badge')).toContainText('ms');
   await dojo.waitBeats('A', 8);
   await snapFader(dojo, 'B', 'up');
   await dojo.expectTrick('marsta', 1, 10_000);

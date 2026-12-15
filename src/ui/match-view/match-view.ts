@@ -1,7 +1,7 @@
 import './match-view.css';
 import { LOCK_MS } from '../../game/tricks/match-words';
 import { other, type DeckId, type Snapshot } from '../../game/tricks/signals';
-import { beatTimes, createLockClock, kickGap, matchWords } from './match';
+import { badgeWords, beatTimes, createLockClock, kickGap } from './match';
 
 /** The view stays this long after the hands leave the record or the nudge. */
 export const LINGER_MS = 3000;
@@ -20,6 +20,8 @@ export interface MatchViewOptions {
 
 export interface MatchView {
   el: HTMLElement;
+  /** The readout over the deck's letter badge ("B 36 ms >"); the deck puts it in the badge. */
+  badge: HTMLElement;
   /** Hands on this deck's record or nudge: on shows the view; off lets it go after `LINGER_MS`. */
   setHands(on: boolean): void;
   /** Every snapshot (about 30 a second), shown or not, so the trace has the lead-up. */
@@ -29,21 +31,29 @@ export interface MatchView {
 
 /**
  * The beatmatch view that takes over a deck's bar while its record is pushed or scratched, or it is nudged (Nico,
- * from the Record feel lab): how far its kicks sit from the other deck's ("Locked" once synced by the app's rule), the
- * kicks of both decks around now, and the gap over the last 10 seconds.
+ * from the Record feel lab): the kicks of both decks around now and the gap over the last 10 seconds, side by side,
+ * and over the letter badge how far its kicks sit from the other deck's (green once synced by the app's rule).
  */
 export function createMatchView({ id, clock }: MatchViewOptions): MatchView {
   const el = document.createElement('div');
   el.className = 'dojo-match';
   el.dataset.deck = id;
-  el.setAttribute('aria-hidden', 'true'); // the coach's words and the sync status say it in text
-  const words = document.createElement('div');
-  words.className = 'dojo-match-words';
-  const head = document.createElement('span');
-  head.className = 'dojo-match-head';
-  const sub = document.createElement('span');
-  sub.className = 'dojo-match-sub';
-  words.append(head, sub);
+  el.setAttribute('aria-hidden', 'true'); // the badge's readout says it in text
+  // Over the letter badge (Nico): the letter, the kicks' gap in ms, and > ahead / < behind, green once synced.
+  const badge = document.createElement('span');
+  badge.className = 'dojo-match-badge';
+  badge.setAttribute('role', 'status');
+  const letter = document.createElement('span');
+  letter.className = 'dojo-match-letter';
+  letter.textContent = id;
+  const value = document.createElement('span');
+  value.className = 'dojo-match-ms';
+  const unit = document.createElement('span');
+  unit.className = 'dojo-match-unit';
+  unit.textContent = 'ms';
+  const arrow = document.createElement('span');
+  arrow.className = 'dojo-match-arrow';
+  badge.append(letter, value, unit, arrow);
   const strip = document.createElement('canvas');
   strip.className = 'dojo-match-strip';
   const trace = document.createElement('canvas');
@@ -51,7 +61,7 @@ export function createMatchView({ id, clock }: MatchViewOptions): MatchView {
   // Inside an absolute box, so the canvases never make the bar taller.
   const inner = document.createElement('div');
   inner.className = 'dojo-match-in';
-  inner.append(words, strip, trace);
+  inner.append(strip, trace);
   el.append(inner);
 
   const lock = createLockClock();
@@ -72,6 +82,7 @@ export function createMatchView({ id, clock }: MatchViewOptions): MatchView {
     if (next === shown) return;
     shown = next;
     el.toggleAttribute('data-show', shown);
+    badge.toggleAttribute('data-show', shown);
     if (shown && !frame) frame = requestAnimationFrame(draw);
   };
   let linger: ReturnType<typeof setTimeout> | undefined;
@@ -157,6 +168,7 @@ export function createMatchView({ id, clock }: MatchViewOptions): MatchView {
 
   return {
     el,
+    badge,
     setHands(on) {
       if (on === hands) return;
       clearTimeout(linger);
@@ -176,10 +188,11 @@ export function createMatchView({ id, clock }: MatchViewOptions): MatchView {
       if (!snap.decks[id].playing && !hands) history.length = 0;
       else if (gap) history.push({ t: snap.t, ms: gap.ms });
       if (gap) {
-        const said = matchWords(snap, id, gap, locked);
-        if (head.textContent !== said.head) head.textContent = said.head;
-        if (sub.textContent !== said.sub) sub.textContent = said.sub;
-        el.toggleAttribute('data-good', said.good);
+        const said = badgeWords(id, gap, locked);
+        if (value.textContent !== said.ms) value.textContent = said.ms;
+        if (arrow.textContent !== said.arrow) arrow.textContent = said.arrow;
+        badge.toggleAttribute('data-good', said.good);
+        badge.setAttribute('aria-label', said.label);
       } else history.length = 0;
       while (history.length && snap.t - history[0].t > TRACE_SECONDS) history.shift();
       update();

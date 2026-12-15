@@ -1,6 +1,7 @@
 /*
- * The beatmatch view: takes over a deck's bar (all but the letter badge) while its record is pushed or scratched,
- * or it is nudged. Ink like the bar; this deck's kicks in cue green, the other deck's in paper, the playhead red.
+ * The beatmatch view: takes over a deck's bar while its record is pushed or scratched, or it is nudged: the two
+ * diagrams fill the bar and the kicks' gap sits over the letter badge. Ink like the bar; this deck's kicks in cue
+ * green, the other deck's in paper, the playhead red.
  */
 .dojo-match {
   --match-own: var(--color-tool-cue);
@@ -13,7 +14,6 @@
   flex: 1 1 auto;
   min-width: 0;
   direction: ltr;
-  container-type: inline-size;
 }
 .dojo-match[data-show] { display: block; }
 /* Everything else in the bar steps aside while it shows. */
@@ -22,37 +22,51 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(9.5em, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-2);
   align-items: stretch;
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2);
 }
-.dojo-match-words {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
+/* Over the letter badge: "B 36 ms >", black on the brand red, the arrow on a small ink chip, red until synced. */
+.dojo-deck-title:has(> .dojo-match-badge) { position: relative; }
+.dojo-match-badge {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  grid-template-columns: auto auto;
+  grid-template-areas: 'letter arrow' 'ms ms' 'unit unit';
+  place-content: center;
+  place-items: center;
+  column-gap: 3px;
+  background: var(--color-brand);
+  color: var(--color-ink);
+  font-size: var(--text-2);
+  line-height: 1;
+  direction: ltr;
 }
-.dojo-match-head {
-  font-size: clamp(var(--text-3), 2.6dvh, var(--text-4));
+.dojo-match-badge[data-show] { display: grid; }
+.dojo-match-letter { grid-area: letter; font-weight: 900; font-size: var(--text-3); }
+.dojo-match-ms {
+  grid-area: ms;
   font-weight: 900;
   font-stretch: var(--stretch-title);
-  line-height: 1.1;
+  font-size: clamp(var(--text-4), 3.4dvh, var(--text-6));
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.dojo-match-sub {
+.dojo-match-unit { grid-area: unit; font-family: var(--font-mono); font-size: 11px; text-transform: none; }
+.dojo-match-arrow {
+  grid-area: arrow;
+  display: grid;
+  place-items: center;
+  min-width: 1.4em;
+  padding: 1px 2px;
+  background: var(--color-ink);
+  color: var(--color-brand);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--color-on-ink-soft);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 700;
 }
-.dojo-match[data-good] .dojo-match-head { color: var(--color-good); }
+.dojo-match-badge[data-good] .dojo-match-arrow { color: var(--color-good); }
 .dojo-match-strip,
 .dojo-match-trace {
   display: block;
@@ -60,9 +74,4 @@
   height: 100%;
   min-height: 0;
   border: var(--line-thin) solid var(--color-on-ink-soft);
-}
-/* Narrow decks: the words and the kicks; the trace goes. */
-@container (max-width: 360px) {
-  .dojo-match-in { grid-template-columns: minmax(9.5em, 1.3fr) minmax(0, 1fr); }
-  .dojo-match-trace { display: none; }
 }

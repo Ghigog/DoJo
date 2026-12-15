@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeckSnap, Snapshot } from '../../game/tricks/signals';
-import { beatTimes, createLockClock, kickGap, matchWords } from './match';
+import { badgeWords, beatTimes, createLockClock, kickGap } from './match';
 
 const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   playing: true,
@@ -21,8 +21,8 @@ describe('match view readings', () => {
     const s = snap({ position: 10 }, { position: 10 - 0.036 });
     expect(kickGap(s, 'B')!.ms).toBeCloseTo(-36, 6);
     expect(kickGap(s, 'A')!.ms).toBeCloseTo(36, 6);
-    expect(matchWords(s, 'B', kickGap(s, 'B')!, false)).toEqual({ head: 'B 36 ms behind', sub: 'Push the record on.', good: false });
-    expect(matchWords(s, 'A', kickGap(s, 'A')!, false).sub).toBe('Hold the record back.');
+    expect(badgeWords('B', kickGap(s, 'B')!, false)).toEqual({ ms: '36', arrow: '<', good: false, label: 'Deck B 36 ms behind' });
+    expect(badgeWords('A', kickGap(s, 'A')!, false)).toMatchObject({ arrow: '>', label: 'Deck A 36 ms ahead' });
   });
 
   it('needs the other deck playing and both grids', () => {
@@ -30,21 +30,16 @@ describe('match view readings', () => {
     expect(kickGap(snap({}, { bpm: null }), 'B')).toBeNull();
   });
 
-  it('says hold it there within 20 ms, and Locked once that held 4 beats', () => {
+  it('turns green within 20 ms, and locks once that held 4 beats', () => {
     const lock = createLockClock();
     const at = (t: number) => snap({ position: 10 + t }, { position: 10 + t + 0.012 }, t);
     expect(lock.read(0, kickGap(at(0), 'B'))).toBe(false);
     const g = kickGap(at(1.9), 'B')!;
     expect(lock.read(1.9, g)).toBe(false);
-    expect(matchWords(at(1.9), 'B', g, false)).toEqual({ head: '12 ms', sub: 'Hold it there.', good: true });
+    expect(badgeWords('B', g, false)).toEqual({ ms: '12', arrow: '>', good: true, label: 'Deck B 12 ms ahead' });
     expect(lock.read(2.0, kickGap(at(2.0), 'B'))).toBe(true); // 4 beats at 120 BPM
-    expect(matchWords(at(2), 'B', g, true)).toEqual({ head: 'Locked', sub: '12 ms', good: true });
+    expect(badgeWords('B', g, true).label).toBe('Deck B locked, 12 ms');
     expect(lock.read(2.1, kickGap(snap({}, { position: 10.05 }), 'B'))).toBe(false);
-  });
-
-  it('points at the speed first while the sliders are apart', () => {
-    const s = snap({}, { position: 10 - 0.05, tempo: 1 });
-    expect(matchWords(s, 'B', kickGap(s, 'B')!, false).sub).toBe('Speed 1.0% too fast: tempo slider left.');
   });
 
   it('places each beat around now at the speed the deck plays', () => {

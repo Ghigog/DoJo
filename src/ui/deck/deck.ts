@@ -45,9 +45,10 @@ export interface DeckOptions {
   latency?: () => number;
   /**
    * The beatmatch view (`src/ui/match-view/`): it takes over the deck bar while the record is pushed or scratched,
-   * or the deck is nudged. The deck puts it in the bar and says when hands are on.
+   * or the deck is nudged. The deck puts its diagrams in the bar and its readout over the letter badge, and says when
+   * hands are on.
    */
-  match?: { el: HTMLElement; setHands(on: boolean): void };
+  match?: { el: HTMLElement; badge: HTMLElement; setHands(on: boolean): void };
 }
 
 /** What a deck needs to know about the other deck to sync to it. */
@@ -188,7 +189,10 @@ export function createDeck({
     el.classList.add('has-browse');
   }
   header.append(title, browse ?? meta, bpmReadout);
-  if (match) header.append(match.el);
+  if (match) {
+    header.append(match.el);
+    title.append(match.badge);
+  }
   // ← selects deck A, → deck B: shown on both badges, selected or not.
   title.append(keyCap(id === 'A' ? '←' : '→', { always: true }));
   title.dataset.coach = `${id}:badge`;

@@ -16,10 +16,12 @@ const badge = document.createElement('h2');
 badge.className = 'dojo-deck-title';
 badge.textContent = 'B';
 badge.style.cssText = 'margin:0;display:grid;place-items:center;flex:0 0 64px;background:var(--color-brand);color:var(--color-ink)';
+
 bar.append(badge);
 const clock = () => performance.now() / 1000;
 const view = createMatchView({ id: 'B', clock });
 bar.append(view.el);
+badge.append(view.badge);
 root.append(bar);
 
 const deck = (position: number): DeckSnap => ({

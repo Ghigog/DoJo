@@ -26,7 +26,8 @@ describe('match view', () => {
     view.setHands(true);
     expect(view.isShown()).toBe(true);
     expect(view.el.hasAttribute('data-show')).toBe(true);
-    expect(view.el.textContent).toContain('B 100 ms behind');
+    expect(view.badge.hasAttribute('data-show')).toBe(true);
+    expect(view.badge.textContent).toBe('B100ms<');
     view.setHands(false);
     vi.advanceTimersByTime(LINGER_MS - 100);
     expect(view.isShown()).toBe(true);
