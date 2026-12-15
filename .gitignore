@@ -5,3 +5,6 @@ dist/
 .cache/
 test-results/
 playwright-report/
+dist-desktop/
+dist-electron/
+release/

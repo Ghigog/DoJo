@@ -1,0 +1,38 @@
+# Packs the desktop app (npm run desktop:dist; CI: .github/workflows/desktop.yml). Unsigned for now (Nico):
+# Mac users open it once with System Settings › Privacy & Security › Open Anyway, Windows users with
+# More info › Run anyway. The file names are fixed so the site's download link
+# (releases/latest/download/<name>, src/ui/get-app/get-app.ts) always finds the newest build.
+appId: io.github.ghigog.dojo
+productName: DoJo
+copyright: DoJo
+directories:
+  output: release
+files:
+  - dist-desktop/**
+  - dist-electron/**
+  - package.json
+  # Everything the app runs is bundled into dist-desktop and dist-electron.
+  - '!node_modules/**'
+asar: true
+mac:
+  target:
+    - target: dmg
+      arch: universal
+  category: public.app-category.music
+  icon: public/icon-512.png
+  # Ad-hoc signature: unsigned, but Apple silicon Macs still run it (an unsigned app shows as "damaged").
+  identity: '-'
+  hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: DoJo asks once so the browser shows your audio outputs' names (no recording).
+dmg:
+  artifactName: DoJo-mac.${ext}
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: public/icon-512.png
+nsis:
+  artifactName: DoJo-windows.${ext}
+  oneClick: true
+  perMachine: false

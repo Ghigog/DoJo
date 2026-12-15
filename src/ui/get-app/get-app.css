@@ -1,0 +1,74 @@
+/* The desktop app's download card under the DoJo logo: a paper ticket that drops down on hover. */
+.dojo-get-app {
+  position: relative;
+}
+.dojo-get-app-card {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  /* The gap above the card is part of it, so the pointer can travel from the logo down to the link. */
+  margin-top: 0;
+  padding-top: var(--space-3);
+  width: 320px;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition:
+    opacity var(--motion-fast) ease-out,
+    transform var(--motion-fast) ease-out;
+}
+.dojo-get-app:hover > .dojo-get-app-card,
+.dojo-get-app:focus-within > .dojo-get-app-card {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.dojo-get-app-card::before {
+  /* The card itself (the padding above stays clear). */
+  content: '';
+  position: absolute;
+  inset: var(--space-3) 0 0;
+  z-index: -1;
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+  box-shadow: var(--shadow-md);
+}
+.dojo-get-app-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-3);
+  font-weight: 800;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--motion-fast) ease-out, box-shadow var(--motion-fast) ease-out;
+}
+.dojo-get-app-link:hover {
+  background: var(--color-brand);
+  color: var(--color-on-crossfader);
+}
+.dojo-get-app-link:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+.dojo-get-app-how {
+  margin: var(--space-2) var(--space-3) var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+/* No hover on touch screens, and the app isn't for them: no card. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .dojo-get-app-card { display: none; }
+}
+.dojo-get-app-link > svg { flex: none; }

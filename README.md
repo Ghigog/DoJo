@@ -90,9 +90,18 @@ The browser calls Koofr directly over HTTPS (`https://app.koofr.net`, which allo
 - It runs [yt-dlp](https://github.com/yt-dlp/yt-dlp). Nothing to install: if yt-dlp isn't on your PATH, the dev server downloads the official standalone build for your OS (macOS, Windows, Linux x64/arm64) into `.cache/yt-dlp/` on first start, checks it against the release's SHA2-256SUMS, and updates it (`yt-dlp -U`) once a week (`scripts/yt-dlp-install.ts`). A yt-dlp on your PATH (`brew install yt-dlp` or `pipx install yt-dlp`) wins; keep that one updated yourself (`yt-dlp -U` or `brew upgrade yt-dlp`), since YouTube changes often.
 - The dev server runs yt-dlp on your machine (`scripts/youtube-helper.ts`, routes under `/__yt`) and keeps fetched audio in `.cache/youtube/` (gitignored), so a track loads instantly the second time. A playlist crate fetches every track once in the background for its BPM. Delete the folder to clear it.
 - If a deck says **YouTube wants a sign-in check**, YouTube is asking your connection to prove it isn't a bot (it can happen after a playlist crate fetches many tracks in a row). Restart the dev server with your browser's YouTube cookies: `DOJO_YOUTUBE_COOKIES=chrome npm run dev` (or `firefox`, `safari`, `brave`, `edge`: the browser where you're signed in to YouTube; on a Mac, Chrome asks once for keychain access, and Safari needs Full Disk Access for your terminal). yt-dlp reads the cookies on your machine; nothing else gets them. After a bot check the helper stops fetching new tracks for 10 minutes (already-fetched tracks still load), so the crate's background reads don't make it worse; restarting the dev server clears that.
-- It's on by default in `npm run dev`; `DOJO_YOUTUBE=0 npm run dev` turns it off. It is never in `npm run build`, so the deployed site has no YouTube code or helper.
+- It's on by default in `npm run dev`; `DOJO_YOUTUBE=0 npm run dev` turns it off. It is never in `npm run build`, so the deployed site has no YouTube code or helper. The desktop app runs the same helper (see below).
 - Live streams and videos over 15 minutes are left out of crates and refused (no tracks over 15 minutes in any crate). Playlists stop at 300 tracks.
 - This downloads audio from YouTube, which YouTube's Terms of Service don't allow. It's for private practice on your own machine only; don't run the helper anywhere other people can reach it.
+
+## Desktop app (Mac and Windows)
+
+The desktop app is the same DoJo in its own window ([Electron](https://www.electronjs.org/)), with the YouTube helper built in, so the crate's **Stream** button works there too. The site offers it to Mac and Windows visitors: hover the DoJo logo for the download (`src/ui/get-app/`; never on touch screens or in the app itself).
+
+- `npm run desktop` builds and opens it here; `npm run desktop:dist` packs an installer for this OS into `release/`.
+- How it's put together: `vite build --mode desktop` (flags in `.env.desktop`) builds the page into `dist-desktop/`; `vite.electron.config.ts` bundles `electron/main.ts` into `dist-electron/main.js`. The window loads `dojo://app/` (one fixed origin, so saved settings and the track cache last between runs); `/__yt` is passed to the helper on a private local port that answers only the app. yt-dlp isn't shipped: the app uses one on PATH or fetches the official build into its data folder on first start, like the dev server.
+- Releases: **Actions → Desktop app → Run workflow** builds `DoJo-mac.dmg` (one universal app for Apple silicon and Intel) and `DoJo-windows.exe` on GitHub's Mac and Windows runners and publishes them as a new GitHub Release. The site links to `releases/latest/download/…`, so it always gets the newest one. Merging never releases.
+- The apps aren't signed (no Apple or Windows certificate). On a Mac, open it once, then **System Settings → Privacy & Security → Open Anyway**. On Windows, if SmartScreen warns, **More info → Run anyway**.
 
 ## More
 
