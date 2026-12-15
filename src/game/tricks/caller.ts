@@ -85,7 +85,8 @@ export interface Sides {
 /**
  * Tricks that make sense from where the decks are now. One deck heard: a way to bring the other in (a drop or a
  * double drop only while it's stopped; a scratch-in only while it rolls, matched, with its fader down, because
- * letting go of a stopped record leaves it stopped), or by-ear matching when the tempos are apart. Both
+ * letting go of a stopped record leaves it stopped), and by-ear matching when the tempos are apart (strict: only
+ * that; `evenIfApart`: one option among the rest, which fit once matched). Both
  * heard: something to do with the mix, on a band that can still move (a swap needs out's band up and in's
  * down). Tricks already in the open line are left out.
  */
@@ -94,12 +95,14 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
   const inc = s.decks[sides.in];
   if (!out.bpm || !inc.bpm) return [];
   const gap = tempoGap(out, inc);
-  // With `evenIfApart` (a tap on the coach), what would fit once the tempos match: the call says to match first.
+  // With `evenIfApart` (the coach's own calls and a tap on it), what would fit once the tempos match: the call
+  // says to match first. Marsta! (matching by ear) is then just one more trick among them, never forced.
+  const apart = gap !== null && gap > MATCHED;
   const isMatched = evenIfApart || matched(out, inc);
-  const list: CalledTrick[] = [];
+  const list: CalledTrick[] = evenIfApart && apart ? [{ id: 'marsta' }] : [];
   if (!sides.both) {
-    // Tempos apart: matching by ear is the only trick that doesn't trainwreck.
-    if (!evenIfApart && gap !== null && gap > MATCHED) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
+    // Strict (a combo's next part): tempos apart, so matching by ear is the only trick that doesn't trainwreck.
+    if (!evenIfApart && apart) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
     if (!inc.playing) list.push({ id: 'drop' }, { id: 'dabbul' });
     else if (isMatched) list.push({ id: 'scratcha' });
     list.push({ id: 'raida' }, { id: 'blenda' }, { id: 'backwud' });
@@ -288,7 +291,9 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     const beats = beatAt(main);
     const before = prev ? beatAt(prev.decks[side!.out]) : null;
     if (beats === null || before === null || Math.floor(beats / 4) === Math.floor(before / 4) || beats < before) return emit();
-    const list = candidates(s, side!, lineOpen ? inLine : new Set());
+    // Random among the tricks that fit once the tempos match (Marsta! one of them while they're apart); the
+    // view's `matchFirst` says to match first, as on a tap.
+    const list = candidates(s, side!, lineOpen ? inLine : new Set(), { evenIfApart: true });
     if (!list.length) return emit();
     call = { ...pick(list), out: side!.out, in: side!.in };
     recent = [call.id, ...recent].slice(0, 2);
