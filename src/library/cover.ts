@@ -20,8 +20,7 @@ export interface GeneratedCover {
   bw: number;
 }
 
-/** The colours a generated cover (and so a record) can take, as token names. */
-export const COVER_PALETTE = [
+const PALETTE = [
   '--color-tool-volume',
   '--color-tool-crossfader',
   '--color-tool-tempo',
@@ -46,7 +45,7 @@ export function hashString(s: string): number {
 /** Deterministic cover for `seed`; plain paper tones for folders. */
 export function generatedCover(seed: string, folder = false): GeneratedCover {
   const k = hashString(seed);
-  const pick = (offset: number) => COVER_PALETTE[(k + offset) % COVER_PALETTE.length];
+  const pick = (offset: number) => PALETTE[(k + offset) % PALETTE.length];
   // Keep the disc and the bands off the sleeve's own colour.
   const bg = pick(0);
   let c1: string = pick(3);
@@ -62,4 +61,19 @@ export function generatedCover(seed: string, folder = false): GeneratedCover {
     bx: 20 + ((k >>> 17) % 150),
     bw: 10 + ((k >>> 23) % 30),
   };
+}
+
+/** The crate's cassette shells, one per track, in turn down an album. */
+export const TAPE_COLOURS = [
+  '--color-tool-volume',
+  '--color-tool-eq',
+  '--color-tool-cue',
+  '--color-card',
+  '--color-tool-tempo',
+  '--color-tool-crossfader',
+] as const;
+
+/** The shell colour (token name) of track `index`'s cassette in the album `albumId`. */
+export function tapeColour(albumId: string, index: number): string {
+  return TAPE_COLOURS[(index + albumId.length) % TAPE_COLOURS.length];
 }

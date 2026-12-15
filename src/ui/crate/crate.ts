@@ -1,3 +1,4 @@
+import { tapeColour } from '../../library/cover';
 import type { Album, AlbumTrack } from '../../library/albums';
 import { groupArtists } from '../../library/artists';
 import { albumChip, trackChip, type Chip } from '../../library/bpm-chip';
@@ -148,7 +149,6 @@ const TOAST_MS = 1800;
 const DISARM_MS = 3000;
 const ACTIONS_TOP = 620;
 const SVG = 'http://www.w3.org/2000/svg';
-const TAPE_COLOURS = ['--color-tool-volume', '--color-tool-eq', '--color-tool-cue', '--color-card', '--color-tool-tempo', '--color-tool-crossfader'];
 
 let crateCount = 0;
 
@@ -501,7 +501,7 @@ export function createCrate(options: CrateOptions): Crate {
       const b = h('button', 'dojo-crate-tape');
       b.type = 'button';
       b.tabIndex = -1;
-      b.style.setProperty('--tape-shell', cssVar(TAPE_COLOURS[(t + e.album.id.length) % TAPE_COLOURS.length]));
+      b.style.setProperty('--tape-shell', cssVar(tapeColour(e.album.id, t)));
       const label = h('span', 'dojo-crate-tape-label');
       const row = h('span', 'dojo-crate-tape-row');
       const num = h('span', 'dojo-crate-tape-n mono', String(t + 1).padStart(2, '0'));
