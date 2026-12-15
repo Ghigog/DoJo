@@ -246,6 +246,22 @@ describe('createLibraryCrate', () => {
     for (const f of files) expect(f.open).toHaveBeenCalledTimes(1);
   });
 
+  it('drops a track over 15 minutes once its length is known, and keeps it out next time', async () => {
+    const long = fakeFile('mix.mp3', { bpm: 120 });
+    const short = fakeFile('tune.mp3', { bpm: 120 });
+    const cache = createMemoryCache();
+    const first = setup([long, short], cache);
+    first.decode.mockImplementation(async (blob: Blob) =>
+      blob === (await long.open()) ? ({ duration: 76 * 60, bpm: 120 } as unknown as AudioBuffer) : buffer(120),
+    );
+    await first.crate.idle();
+    expect(first.crate.state().albums.flatMap((a) => a.tracks.map((t) => t.key))).toEqual(['tune.mp3']);
+    const again = setup([long, short], cache);
+    await again.crate.idle();
+    expect(again.crate.state().albums.flatMap((a) => a.tracks.map((t) => t.key))).toEqual(['tune.mp3']);
+    expect(again.decode).not.toHaveBeenCalled();
+  });
+
   it('marks a track it cannot download as unknown without caching that', async () => {
     const file = fakeFile('x.mp3', { bpm: 100 });
     file.open = vi.fn(async () => {
