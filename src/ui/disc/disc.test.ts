@@ -297,3 +297,62 @@ describe('disc', () => {
     });
   });
 });
+
+describe('disc swap', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  const look = { vinyl: '--color-tool-eq', label: '--color-card' };
+
+  it('just takes the colours where there is nothing to see', () => {
+    const { disc } = setup();
+    disc.swap(look);
+    expect(disc.el.style.getPropertyValue('--disc-vinyl')).toBe('var(--color-tool-eq)');
+    expect(disc.el.style.getPropertyValue('--disc-label')).toBe('var(--color-card)');
+    expect(document.querySelectorAll('.is-flying')).toHaveLength(0);
+  });
+
+  it('marks light vinyls', () => {
+    const { disc } = setup();
+    disc.setLook({ vinyl: '--color-card', label: '--color-ink' });
+    expect(disc.el.hasAttribute('data-light')).toBe(true);
+    disc.setLook(look);
+    expect(disc.el.hasAttribute('data-light')).toBe(false);
+  });
+
+  it('flies the old record out and the new one in, then shows the real disc again', async () => {
+    const { disc } = setup();
+    const ends: (() => void)[] = [];
+    const animate = vi.fn(() => {
+      let done = () => {};
+      const finished = new Promise<void>((r) => (done = r));
+      ends.push(done);
+      return { finished, cancel: vi.fn() } as unknown as Animation;
+    });
+    HTMLElement.prototype.animate = animate as never;
+    vi.spyOn(disc.el, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 200, 120, 120));
+
+    disc.swap({ vinyl: '--color-ink', label: '--color-tool-cue' }); // first track: no old record
+    expect(document.querySelectorAll('.is-flying')).toHaveLength(1);
+    ends.splice(0).forEach((end) => end());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.querySelectorAll('.is-flying')).toHaveLength(0);
+
+    disc.swap(look);
+    const copies = [...document.querySelectorAll<HTMLElement>('.is-flying')];
+    expect(copies).toHaveLength(2);
+    expect(copies[0].style.getPropertyValue('--disc-vinyl')).toBe('var(--color-ink)'); // the old one, leaving
+    expect(copies[1].style.getPropertyValue('--disc-vinyl')).toBe('var(--color-tool-eq)'); // the new one
+    expect(copies.every((c) => c.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(disc.el.style.visibility).toBe('hidden');
+    ends.splice(0).forEach((end) => end());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelectorAll('.is-flying')).toHaveLength(0);
+    expect(disc.el.style.visibility).toBe('');
+    // @ts-expect-error jsdom has no animate: put it back
+    delete HTMLElement.prototype.animate;
+  });
+});

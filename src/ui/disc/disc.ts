@@ -1,6 +1,8 @@
 import './disc.css';
 import { wheelNotches } from '../controls';
 import { createMomentumFilter } from './momentum';
+import { isLightVinyl, type DiscLook } from './look';
+import { swapRecord, type Swap } from './swap';
 import { angleDelta, angleFor, pointerAngle, secondsForDegrees, secondsForNotches } from './angle';
 
 /**
@@ -61,6 +63,13 @@ export interface Disc {
   setPosition(seconds: number): void;
   setPlaying(playing: boolean): void;
   setDisabled(disabled: boolean): void;
+  /** Puts the record in these colours at once. */
+  setLook(look: DiscLook): void;
+  /**
+   * A new track is on: the old record (if any) flies out through the top and one in `look`'s
+   * colours rises from below the screen into its place. Without motion it just takes the colours.
+   */
+  swap(look: DiscLook): void;
 }
 
 export function createDisc(options: DiscOptions): Disc {
@@ -84,6 +93,14 @@ export function createDisc(options: DiscOptions): Disc {
   turn(0);
 
   let disabled = true;
+  /** A track's record has been put on (so a swap has one to fly out). */
+  let hasRecord = false;
+  let current: Swap | null = null;
+  function setLook(look: DiscLook) {
+    el.style.setProperty('--disc-vinyl', `var(${look.vinyl})`);
+    el.style.setProperty('--disc-label', `var(${look.label})`);
+    el.toggleAttribute('data-light', isLightVinyl(look));
+  }
   let playing = false;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let pushIdle: ReturnType<typeof setTimeout> | undefined;
@@ -248,6 +265,21 @@ export function createDisc(options: DiscOptions): Disc {
       playing = next;
       if (!next) endPush();
       el.classList.toggle('is-playing', next);
+    },
+    setLook,
+    swap(look) {
+      current?.finish();
+      if (reduced()) {
+        setLook(look);
+        hasRecord = true;
+        return;
+      }
+      const run = swapRecord(el, hasRecord, () => setLook(look));
+      hasRecord = true;
+      current = run;
+      void run?.done.then(() => {
+        if (current === run) current = null;
+      });
     },
     setDisabled(next) {
       disabled = next;

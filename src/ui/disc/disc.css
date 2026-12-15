@@ -1,6 +1,9 @@
 /* Paper-cutout record: ink disc, flat tool-colour label, ink position marker. */
 .dojo-disc {
   --disc-label: var(--color-tool-cue);
+  /* The vinyl: the track's sleeve colour (`setLook`); ink until a track is on. */
+  --disc-vinyl: var(--color-ink);
+  --disc-grooves: var(--color-on-ink-soft);
   width: min(100%, 220px);
   aspect-ratio: 1;
   margin-inline: auto;
@@ -24,7 +27,7 @@
   width: 100%;
   height: 100%;
   border-radius: var(--radius-full);
-  background: var(--color-ink);
+  background: var(--disc-vinyl);
   border: var(--line) solid var(--color-ink);
   rotate: var(--disc-angle, 0deg);
   transition: translate var(--motion-fast) var(--ease-out);
@@ -35,7 +38,7 @@
   position: absolute;
   inset: 12%;
   border-radius: var(--radius-full);
-  border: var(--line-thin) solid var(--color-on-ink-soft);
+  border: var(--line-thin) solid var(--disc-grooves);
   opacity: 0.35;
 }
 .dojo-disc-label {
@@ -62,6 +65,15 @@
   translate: -50% 0;
   background: var(--color-card);
   border: var(--line-thin) solid var(--color-ink);
+}
+/* Light vinyl (card, yellow): card grooves wouldn't show, so they're ink. */
+.dojo-disc[data-light] { --disc-grooves: var(--color-ink); }
+/* A copy flying in or out on a track change (swap.ts): over everything, untouchable. */
+.dojo-disc.is-flying {
+  position: fixed;
+  margin: 0;
+  z-index: 60;
+  pointer-events: none;
 }
 /* Held: lifted off the deck while scratching. */
 .dojo-disc.is-dragging { cursor: grabbing; }

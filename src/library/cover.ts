@@ -20,7 +20,8 @@ export interface GeneratedCover {
   bw: number;
 }
 
-const PALETTE = [
+/** The colours a generated cover (and so a record) can take, as token names. */
+export const COVER_PALETTE = [
   '--color-tool-volume',
   '--color-tool-crossfader',
   '--color-tool-tempo',
@@ -45,7 +46,7 @@ export function hashString(s: string): number {
 /** Deterministic cover for `seed`; plain paper tones for folders. */
 export function generatedCover(seed: string, folder = false): GeneratedCover {
   const k = hashString(seed);
-  const pick = (offset: number) => PALETTE[(k + offset) % PALETTE.length];
+  const pick = (offset: number) => COVER_PALETTE[(k + offset) % COVER_PALETTE.length];
   // Keep the disc and the bands off the sleeve's own colour.
   const bg = pick(0);
   let c1: string = pick(3);

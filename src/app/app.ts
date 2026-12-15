@@ -23,6 +23,8 @@ import { createCrateRegistry } from './crates';
 import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
 import { createCrate, type Crate, type CrateAction, type CrateMenuItem, type CratePick } from '../ui/crate/crate';
+import { sleeveLook } from '../ui/disc/look';
+import type { Album } from '../library/albums';
 import { loadButtonChoice, saveButtonChoice } from './source-buttons';
 import { extraCrates, loadShelves, saveShelves, shelfCrate, type Shelf } from './shelves';
 import { createGenreBrowser } from '../ui/genre-browser/genre-browser';
@@ -441,16 +443,21 @@ export function createApp(root: HTMLElement): void {
     const bpm = deck.getBpm();
     return bpm ? bpm * (1 + deck.getTempoPercent() / 100) : null;
   };
-  const loadPick = (side: 'A' | 'B', { source, track }: Pick<CratePick, 'track'> & { source: { id: string } }) => {
+  const loadPick = (
+    side: 'A' | 'B',
+    { source, track, album }: Pick<CratePick, 'track'> & { source: { id: string }; album?: Album },
+  ) => {
     const entry = registry.get(source.id);
     if (!entry) return;
+    const look = album ? sleeveLook(album) : null;
     if (entry.kind === 'local') {
-      void entry.crate.open(track.key).then((blob) => decks[side].load(new File([blob], track.title)));
+      void entry.crate.open(track.key).then((blob) => decks[side].load(new File([blob], track.title), look));
     } else {
       void decks[side].loadRemote(
         track.title,
         (onProgress, signal) => entry.crate.open(track.key, { onProgress, signal }),
         entry.sourceName,
+        look,
       );
     }
   };
@@ -460,7 +467,7 @@ export function createApp(root: HTMLElement): void {
     getSources: () => registry.list().map((e) => e.crate),
     getPeerBpm: (side) => playingBpm(side === 'A' ? deckB : deckA),
     getPeerKey: (side) => (side === 'A' ? deckB : deckA).getKey(),
-    onLoad: (side, pick) => loadPick(side, { source: { id: pick.sourceId }, track: pick.track }),
+    onLoad: (side, pick) => loadPick(side, { source: { id: pick.sourceId }, track: pick.track, album: pick.album }),
     // Only on the DJ's tap: artist names go to MusicBrainz (allowed in the CSP in index.html).
     artistGenres: createArtistGenres({
       lookup: createMusicBrainzLookup({ fetch: (...args) => fetch(...args) }),
