@@ -894,13 +894,25 @@ export const COMBO_LESSONS: readonly Lesson[] = [
     intro: 'Chop the old Low, then swap the Lows.',
     steps: [
       faderDown, playIn, sync, align, killInLow, bringInUp,
-      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low on the beat, 4 times in 2 bars.`, {
+      // The last chop is the swap's first half (Nico missed this): it stays down, and the new Low comes up within
+      // 2 beats, so no bar of breathing after the Chop!.
+      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low 4 times on the beat. End it down.`, {
         praise: name('chop'),
+        breathe: 0,
       }),
-      swapBand('low', true),
+      {
+        id: 'keep-out-low-down',
+        say: (c) => `Leave deck ${c.out}'s Low down.`,
+        done: (c) => c.o.eq.low <= DOWN,
+        frees: 'all',
+      },
+      awaits('swop:low', (c) => `Now deck ${c.in}'s Low up, within 2 beats.`, {
+        praise: `${name('swop')} ${BAND_LABEL.low}`,
+        hint: swapHint('low'),
+      }),
       landIt((c) => `Fade deck ${c.out} out to land it.`),
     ],
-    miss: () => 'Four chops on the beat, then swap.',
+    miss: () => 'Four chops on the beat, the last left down, then swap.',
   },
   {
     trick: 'marsta',

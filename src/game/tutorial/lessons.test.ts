@@ -182,7 +182,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
         note({ deck: 'B', type: 'scratch-end' });
         break;
       case 'do-dabbul': waitBeat(32); i.playing = true; tick(); break;
-      case 'out-low-down': o.eq.low = -1; break;
+      case 'out-low-down': case 'keep-out-low-down': o.eq.low = -1; break;
       case 'eq-up': i.eq.low = 0; i.eq.mid = 0; i.eq.high = 0; break;
       case 'land':
         if (i.eq.low < 0) {
@@ -490,6 +490,28 @@ describe('a swap made one knob after the other', () => {
       },
     });
     expect(got).toBe(true);
+    expect(v.tone, v.text).toBe('done');
+  });
+
+  it('takes the Tea! swap from the last chop left down, with just the new Low brought up', () => {
+    const v = playThrough('combo:tea', {
+      'do-chop:low': (k) => {
+        for (let n = 0; n < 4; n++) {
+          k.waitBeat();
+          k.o.eq.low = -1;
+          if (n === 3) break;
+          k.run(BEAT / 2);
+          k.o.eq.low = 0;
+          k.tick();
+        }
+        k.tick();
+      },
+      'do-swop:low': (k) => {
+        k.run(BEAT / 2);
+        k.st.B.eq.low = 0;
+      },
+    });
+    expect(landedKeys).toEqual(expect.arrayContaining(['chop:low', 'swop:low', 'combo:tea']));
     expect(v.tone, v.text).toBe('done');
   });
 
