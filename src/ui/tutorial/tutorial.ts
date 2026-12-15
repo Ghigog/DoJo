@@ -1,10 +1,9 @@
 import type { PlanItem, TutorView } from '../../game/tutorial/tutor';
 import { trickIcon } from '../tricks/icons';
 import { createButton } from '../controls';
-import { progressRow, setStripe, sparkles } from '../tricks/tricks';
-import type { Progress } from '../../game/tricks/engine';
+import { setStripe, sparkles } from '../tricks/tricks';
 import { lessonGroup, lessonTitle, TUTORIAL } from '../../game/tutorial/lessons';
-import { comboParts, GROUP_LABEL, GROUPS, type Group, type Stars } from '../../game/tricks/catalog';
+import { GROUP_LABEL, GROUPS, type Group, type Stars } from '../../game/tricks/catalog';
 import './tutorial.css';
 
 /** What the picker shows for one lesson. */
@@ -209,24 +208,19 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   const footActions = el('div', 'dojo-tutorial-foot-actions');
   footActions.append(reset, again);
   foot.append(stars, footActions);
-  // The lesson's trick under way, live: its bar and star marks (the same rows the score popup shows in free play).
-  const meters = el('div', 'dojo-tutorial-progress');
-  bubble.append(head, text, timing, hint, meters, foot);
+  // No trick progress bars in a lesson (Nico): the step and the coach's hint already say what to do.
+  bubble.append(head, text, timing, hint, foot);
 
-  // The lesson strip's second card (on deck B while a lesson runs where the decks show FX): Progress, the lesson's
-  // bars and the coach's live read, big; and The plan, the try's steps ticked off, with Skip, Reset and ×.
+  // The lesson strip's second card (on deck B while a lesson runs where the decks show FX): The plan, the try's
+  // steps ticked off, the coach's live read under the open one, with Skip, Reset and ×.
   const side = el('section', 'dojo-lesson-side');
-  side.setAttribute('aria-label', 'Lesson progress');
+  side.setAttribute('aria-label', 'Lesson plan');
   side.hidden = true;
-  const progressCol = el('div', 'dojo-lesson-side-progress');
-  const progressEmpty = el('p', 'dojo-lesson-side-empty', 'Your progress shows here as you go.');
   const planCol = el('div', 'dojo-lesson-side-plan');
   const planHead = el('div', 'dojo-lesson-side-head');
   const planTitle = el('h3', 'dojo-lesson-side-title', 'The plan');
   const planList = el('ol', 'dojo-lesson-plan');
-  const sideCols = el('div', 'dojo-lesson-side-cols');
-  sideCols.append(progressCol, planCol);
-  side.append(sideCols);
+  side.append(planCol);
   let place: BubblePlace = 'header';
 
   /** Moves the bubble's parts to suit where it is: all in one bubble in the header, or split over the strip. */
@@ -237,15 +231,14 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
       head.replaceChildren(icon, label);
       footActions.replaceChildren(skip, reset, again, close);
       bubble.replaceChildren(head, cardBox, timing, text);
-      progressCol.replaceChildren(el('h3', 'dojo-lesson-side-title', 'Progress'), meters, hint, progressEmpty);
       planHead.replaceChildren(planTitle);
       planCol.replaceChildren(planHead, planList);
       // The lesson squares and Skip, Reset, × run along the card's top.
-      side.replaceChildren(foot, sideCols);
+      side.replaceChildren(foot, planCol);
     } else {
       head.replaceChildren(icon, label, skip, close);
       footActions.replaceChildren(reset, again);
-      bubble.replaceChildren(head, cardBox, text, timing, hint, meters, foot);
+      bubble.replaceChildren(head, cardBox, text, timing, hint, foot);
       side.hidden = true;
     }
     fitKey = '';
@@ -327,26 +320,6 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
   }
 
   let lastIcon = '';
-  let progressItems: readonly Progress[] = [];
-  /** The lesson's own tricks (a combo's parts): only their bars show, never a guide for something else. */
-  let ownTricks: { trick: string | null; keys: Set<string> } = { trick: null, keys: new Set() };
-
-  /** The lesson's tricks under way as bars, two at most: the coach's own hint line says what to do, so the rows don't. */
-  function renderProgress() {
-    const rows = progressItems
-      .filter((p) => p.unit !== 'tip' && (p.id === ownTricks.trick || ownTricks.keys.has(p.key) || ownTricks.keys.has(p.id)))
-      .slice(0, 2)
-      .map((p) => progressRow({ ...p, hint: undefined }));
-    meters.replaceChildren(...rows);
-    progressEmpty.hidden = rows.length > 0 || !hint.hidden;
-  }
-
-  /** The engine's progress for tricks under way (empty when none is). */
-  function setProgress(items: readonly Progress[]) {
-    progressItems = items;
-    renderProgress();
-  }
-
   function render(v: TutorView) {
     on = v.on;
     button.setAttribute('aria-pressed', String(v.on));
@@ -387,8 +360,6 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     beats.hidden = pulse === null;
     beatSquares.forEach((b, i) => b.toggleAttribute('data-on', i === pulse));
     timing.hidden = countdown.hidden && beats.hidden;
-    ownTricks = { trick: v.trick, keys: new Set(v.combo ? comboParts(v.combo) : []) };
-    renderProgress();
     const plan = v.plan ?? [];
     const shown = planWindow(plan);
     const doneCount = plan.filter((p) => p.state === 'done').length;
@@ -397,9 +368,15 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
       const li = el('li', 'dojo-lesson-plan-step');
       li.append(el('span', '', p.text));
       li.dataset.state = p.state;
-      if (p.state === 'now') li.setAttribute('aria-current', 'step');
+      if (p.state === 'now') {
+        li.setAttribute('aria-current', 'step');
+        // In the strip the coach's live read (the kicks' gap, which way to go) sits under the open step.
+        if (place === 'deck') li.append(hint);
+      }
       return li;
     }));
+    // With no open step (an intro, a result) it goes under the plan, so it's never lost.
+    if (place === 'deck' && !planList.contains(hint)) planCol.append(hint);
     trimPlan();
     stars.replaceChildren(
       ...inGroup.map((i) => {
@@ -426,7 +403,7 @@ export function createTutorial({ onPick, getProgress, onStop, onSkip, onRestart,
     fit();
   }
 
-  return { button, bubble, side, card: cardBox, picker, render, setProgress, setPlace, place: () => place, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
+  return { button, bubble, side, card: cardBox, picker, render, setPlace, place: () => place, openPicker, closePicker, isPickerOpen: () => !picker.hidden };
 }
 
 export type Tutorial = ReturnType<typeof createTutorial>;

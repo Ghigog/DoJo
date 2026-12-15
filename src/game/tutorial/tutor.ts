@@ -9,6 +9,7 @@ import {
   beatsToPhrase, lessonGroup, lessonTitle, letGoWords, TUTORIAL, type Ctx, type Lesson, type LetGo, type Measure, type Step, type StepAct, type Wash,
 } from './lessons';
 import { signedPhase } from '../tricks/match-words';
+import { shortOf, type Short } from './targets';
 
 /** Spun back this far (seconds of track) within a beat is a Backwud!'s spin, not a scratch: the engine's rule. */
 const SPIN_BACK_SECONDS = 1.5;
@@ -212,7 +213,7 @@ export function createTutor({
   let scratchMoves: { t: number; delta: number }[] = [];
   let spunAt = -Infinity;
   /** A let-go of the incoming record waiting for its read two beats on, as the engine judges Scratcha!. */
-  let letGoAt: { t: number; closed: boolean; spun: boolean } | null = null;
+  let letGoAt: { t: number; closed: Short | null; spun: boolean } | null = null;
   /** The last let-go that didn't make a Scratcha!. */
   let letGo: LetGo | null = null;
   let cut: { seconds: number; beats: number | null } | null = null;
@@ -509,7 +510,7 @@ export function createTutor({
     }
     if (e.type === 'scratch-end' && running() && e.deck === scratchDeck()) press = null;
     if (e.type === 'scratch-end' && running() && last && e.deck === other(out) && e.t - lastScratchAt < 2) {
-      letGoAt = { t: e.t, closed: faderGain(last, e.deck) <= AUDIBLE_GAIN, spun: e.t - spunAt <= 1 };
+      letGoAt = { t: e.t, closed: shortOf(last, e.deck, AUDIBLE_GAIN), spun: e.t - spunAt <= 1 };
       return;
     }
     // A nudge lines the kicks up for you, so in a by-ear lesson it counts as a Sync, from the align step on.

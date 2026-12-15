@@ -105,6 +105,23 @@ describe('FX throws', () => {
     expect(state.bypass).toBe(false);
   });
 
+  it('a hold always starts with the puck in the middle, even at the window edge', () => {
+    const { fx, state } = fakeFx();
+    const pad = createFxPad({ deck: 'A', fx });
+    pad.select('filter');
+    pad.moveTo(0.9, 0.1);
+    pad.hold({ x: 5, y: 5 });
+    expect(state.x).toBeCloseTo(0.5);
+    expect(state.y).toBeCloseTo(0.5);
+    const float = document.querySelector<HTMLElement>('.dojo-fx-float[data-deck=A]')!;
+    expect(float.style.left).toBe('0px');
+    // The grid is kept inside the window, so the puck moves by the pointer's travel from there.
+    pad.follow({ x: 5 + 18, y: 5 - 36 });
+    expect(state.x).toBeCloseTo(0.6);
+    expect(state.y).toBeCloseTo(0.7);
+    pad.release();
+  });
+
   it('a hold with no effect on plays the first one (Filter), and later the one used last', () => {
     const { fx, state } = fakeFx();
     const pad = createFxPad({ deck: 'A', fx });

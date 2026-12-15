@@ -162,6 +162,8 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
   floatPad.append(floatLineX, floatLineY, floatPuck);
   floatEl.append(floatLabel, floatPad);
   let floatAt: { left: number; top: number } | null = null;
+  /** Where the pointer was when the hold began: the puck moves by how far it has gone since. */
+  let floatFrom = { x: 0, y: 0 };
 
   function render() {
     const s = fx.getState();
@@ -301,27 +303,33 @@ export function createFxPad({ deck, fx, getBpm = () => null }: FxPadOptions) {
     setBypass,
     moveTo,
     /**
-     * Holds the FX key (or the phone's FX button): shows the floating grid with the puck under the
-     * pointer and plays the effect (through Bypass) until `release`. With no effect on, it plays
-     * the one used last, or the first (Filter) if none has been picked yet.
+     * Holds the FX key (or the phone's FX button): shows the floating grid centred under the
+     * pointer, puts the puck in the middle (Nico: a hold always starts there) and plays the effect
+     * (through Bypass) until `release`. With no effect on, it plays the one used last, or the
+     * first (Filter) if none has been picked yet.
      */
     hold(pointer: { x: number; y: number }) {
       if (floatAt) return;
       if (!floatEl.isConnected) document.body.append(floatEl);
       // Nothing on: the hold plays the effect used last, or the first one.
       if (!fx.getState().effect) select(lastEffect ?? EFFECTS[0].id);
-      const s = fx.getState();
-      floatAt = floatPlacement(pointer, s, { width: window.innerWidth, height: window.innerHeight });
+      moveTo(0.5, 0.5);
+      floatFrom = { ...pointer };
+      floatAt = floatPlacement(pointer, { x: 0.5, y: 0.5 }, { width: window.innerWidth, height: window.innerHeight });
       floatEl.style.left = `${floatAt.left}px`;
       floatEl.style.top = `${floatAt.top}px`;
       floatEl.style.setProperty('--fx-float', `${FLOAT_SIZE}px`);
       floatEl.hidden = false;
       throwOn();
     },
-    /** The pointer moved while the FX key is held: the puck follows it over the floating grid. */
+    /**
+     * The pointer moved while the FX key is held: the puck moves with it from the middle, by the
+     * pointer's travel since the hold began (so a grid kept inside the window at an edge still
+     * starts in the middle rather than jumping to where the pointer is).
+     */
     follow(pointer: { x: number; y: number }) {
       if (!floatAt) return;
-      moveTo((pointer.x - floatAt.left) / FLOAT_SIZE, 1 - (pointer.y - floatAt.top) / FLOAT_SIZE);
+      moveTo(0.5 + (pointer.x - floatFrom.x) / FLOAT_SIZE, 0.5 - (pointer.y - floatFrom.y) / FLOAT_SIZE);
     },
     /** Lets go of the FX key: the grid goes and the effect goes off (Bypass on), whatever it was before. */
     release() {

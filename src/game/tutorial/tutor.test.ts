@@ -146,7 +146,7 @@ describe('tutor lesson', () => {
     r.ok.on = true;
 
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B in/.test(v.text));
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => v.tone === 'praise');
     r.until((v) => /swap the Low from deck A/.test(v.text));
@@ -176,7 +176,7 @@ describe('tutor lesson', () => {
     r.tutor.start();
     r.until((v) => v.step > 0);
     // Fader down, play, Sync, beats lined up and B's Low down are all met: straight to bringing B in.
-    expect(r.view().text).toMatch(/Bring deck B in/);
+    expect(r.view().text).toMatch(/Bring deck B in|Deck B fader up\.|Crossfader to centre/);
     // Nothing the DJ did just now: the coach doesn't cheer for steps that were already done.
     expect(r.moods).not.toContain('cheer');
   });
@@ -200,7 +200,7 @@ describe('tutor lesson', () => {
     const r = rig(['swop:low']);
     r.state.B = deck({ playing: true, volume: 0, eq: { low: -1, mid: 0, high: 0 } });
     r.tutor.start();
-    r.until((v) => /Bring deck B in/.test(v.text));
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text));
     // Both basses up together for too long: Rank!
     r.state.B.eq.low = 0;
     r.state.B.volume = 1;
@@ -217,7 +217,7 @@ describe('tutor lesson', () => {
     r.state.B.volume = 0;
     r.state.B.eq.low = -1;
     r.until((v) => /Let's go again/.test(v.text) || v.step > 0, 20);
-    r.until((v) => /Bring deck B in/.test(v.text), 20);
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text), 20);
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     r.state.A.eq.low = -1;
@@ -254,7 +254,7 @@ describe('tutor lesson', () => {
     expect(r.events.some((e) => e.type === 'trick' && e.entries.some((x) => x.key === 'marsta'))).toBe(true);
     expect(r.views.some((v) => v.tone === 'fix')).toBe(false);
     expect(r.retries).toEqual([]);
-    r.until((v) => /Bring deck B in/.test(v.text), 20);
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text), 20);
   });
 
   it('starts the by-ear lesson again on a nudge from the align step on, as it counts as a Sync', () => {
@@ -356,7 +356,7 @@ describe('tutor lesson', () => {
     r.state.B.position = r.state.A.position;
     r.until((v) => /Kill deck B's Low/.test(v.text));
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B in/.test(v.text));
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     r.state.A.eq.low = -1;
@@ -449,7 +449,7 @@ describe('tutor going back a step', () => {
     r.state.B.position = r.state.A.position;
     r.until((v) => /Kill deck B's Low/.test(v.text));
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B in/.test(v.text));
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     // Straight on, with the praise in front of it.
@@ -507,7 +507,7 @@ describe('tutor going back a step', () => {
   it("doesn't go back for what a later step undoes on purpose", () => {
     const r = setUp();
     r.state.B.eq.low = -1;
-    r.until((v) => /Bring deck B in/.test(v.text));
+    r.until((v) => /Bring deck B in|Deck B fader up\.|Crossfader to centre/.test(v.text));
     r.state.B.volume = 1;
     r.until((v) => /swap the Low from deck A/.test(v.text));
     expect(r.view().stepId).toBe('do-swop:low');

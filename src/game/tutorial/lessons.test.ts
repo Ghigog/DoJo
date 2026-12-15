@@ -18,7 +18,7 @@ const deck = (over: Partial<DeckSnap> = {}): DeckSnap => ({
   volume: 1, eq: { low: 0, mid: 0, high: 0 }, ...over,
 });
 
-type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type']; delta?: number }) => void; hint: () => string | null; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
+type Kit = { st: { crossfader: number; B: DeckSnap; selected: 'A' | 'B' }; o: DeckSnap; note: (e: { deck: 'A' | 'B'; type: ControlEvent['type']; delta?: number }) => void; hint: () => string | null; say: () => string; run: (seconds: number, each?: (p: number) => void) => void; waitBeat: () => void; tick: () => void };
 
 /** Trick keys the engine awarded in the last play-through. */
 const landedKeys: string[] = [];
@@ -97,7 +97,7 @@ function playThrough(key: string, scripts: Record<string, (k: Kit) => void> = {}
     done.add(id);
     visited.push(id);
     if (scripts[id]) {
-      scripts[id]({ st, o, note, hint: () => tutor.view().hint, run, waitBeat, tick });
+      scripts[id]({ st, o, note, hint: () => tutor.view().hint, say: () => tutor.view().text, run, waitBeat, tick });
       tick();
       continue;
     }
@@ -210,18 +210,50 @@ describe('every lesson can be finished', () => {
 
 describe('the crossfader counts as volume', () => {
   it('takes deck B out with the crossfader, then brings it in with the crossfader alone', () => {
-    let hint: string | null = null;
+    let said = '';
     const v = playThrough('blenda', {
       // Deck B's fader stays up the whole lesson.
       'fader-down': ({ st }) => { st.crossfader = -1; },
-      'bring-in-up': ({ st, hint: h, run }) => {
+      'bring-in-up': ({ st, say, run }) => {
         run(0.2);
-        hint = h();
+        said = say();
         st.crossfader = 0;
       },
     });
-    expect(hint).toBe('Crossfader toward deck B.');
+    // The step names the control that's short, never the fader that's already up (Nico).
+    expect(said).toBe('Crossfader to centre (C).');
     expect(v.tone, v.text).toBe('done');
+  });
+
+  it('names the fader when that is what holds deck B out, and both when both do', () => {
+    let fader = '';
+    let both = '';
+    playThrough('blenda', {
+      'bring-in-up': ({ st, say, run }) => {
+        run(0.2);
+        fader = say();
+        st.crossfader = -1;
+        run(0.2);
+        both = say();
+        st.B.volume = 1;
+        st.crossfader = 0;
+      },
+    });
+    expect(fader).toBe('Deck B fader up.');
+    expect(both).toBe('Deck B fader up, crossfader to centre (C).');
+  });
+
+  it('the by-ear Marsta! step names the crossfader when the fader is already up', () => {
+    let said = '';
+    playThrough('combo:old-skool', {
+      'kill-in-low': ({ st }) => { st.B.eq.low = -1; st.B.volume = 1; st.crossfader = -1; },
+      'do-marsta': ({ st, say, run }) => {
+        run(0.2);
+        said = say();
+        st.crossfader = 0;
+      },
+    });
+    expect(said).toBe('Crossfader to centre (C).');
   });
 });
 

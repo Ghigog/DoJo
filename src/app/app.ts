@@ -209,13 +209,12 @@ export function createApp(root: HTMLElement): void {
       const s = probe.snap;
       probe.events.push({ ...e, at: clock(), beatA: s ? beatAt(s.decks.A) : null, beatB: s ? beatAt(s.decks.B) : null });
     }
-    // In a lesson nothing scores: the popup stays quiet and the coach's bubble shows the trick under way.
+    // In a lesson nothing scores and no trick bars show: the popup stays quiet and the coach's steps say what to do.
     if (!tutor.isOn()) {
       tricks.handle(e);
       // "Synced!" comes from the guide once the kicks lock, not from Marsta! landing (★ lands with them 1/8 beat apart).
       if (e.type === 'progress') sync.progress(e.items);
     }
-    else if (e.type === 'progress') tutorial.setProgress(e.items);
     tutor.trick(e);
     caller.trick(e);
   });
@@ -415,7 +414,6 @@ export function createApp(root: HTMLElement): void {
             sync.clear();
             coachSay.clear();
           }
-          else tutorial.setProgress([]);
         }
         engine.sample(snap);
         tutor.sample(snap);

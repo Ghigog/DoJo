@@ -4,6 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, SWAP_GAP_BEATS, SWAP_TURN_BEATS, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, swapCounts, tempoGap, type DeckId, type DeckSnap,
   type Snapshot, type SwapTurns,
 } from '../tricks/signals';
+import { shortOf, type Short } from './targets';
 import { HOLD_WORDS, inSync, LOCK_HOLD_BEATS, phaseWords, steadySpeeds, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
@@ -56,8 +57,8 @@ export interface Ctx {
 
 /** Why a let-go of the record wasn't a Scratcha!, read when the engine judges it (two beats after). */
 export interface LetGo {
-  /** The incoming deck's fader was closed when the record was let go. */
-  closed: boolean;
+  /** What kept the incoming deck out when the record was let go (its fader, the crossfader), or null. */
+  closed: Short | null;
   /** The last moves were a spin back (a Backwud!), not a scratch. */
   spun: boolean;
   /** Beats the incoming deck's kick sits off the outgoing deck's (positive: ahead), or null when the speeds are apart. */
@@ -175,6 +176,8 @@ export function katMiss(m: Measure): string {
 
 /** Why a let-go of the record missed, in the coach's words. */
 export function letGoWords(g: LetGo, inId: DeckId): string {
+  if (g.closed?.fader && g.closed.crossfader) return `Deck ${inId}'s fader and the crossfader were shut when you let go. Open both, then scratch again.`;
+  if (g.closed?.crossfader) return `The crossfader kept deck ${inId} out when you let go. Centre it (C), then scratch again.`;
   if (g.closed) return `Deck ${inId}'s fader was down when you let go. Open it, then scratch again.`;
   if (g.spun) return 'That was a spin back. Small moves, then let go.';
   if (g.off === null) return 'The speeds are apart. Press Sync, then scratch again.';
@@ -303,22 +306,28 @@ const killInLow: Step = {
   undone: (c) => `Deck ${c.in}'s Low came back up.`,
 };
 
-/** The incoming deck's fader is up but the crossfader keeps it out: say so. */
-export function inHint(c: Ctx): string | null {
-  if (faderGain(c.s, c.in) >= 0.5) return null;
-  if (c.i.volume >= 0.7) return `Crossfader toward deck ${c.in}.`;
-  return null;
+/**
+ * What still holds the incoming deck out, named (Nico: a step names the control that's short, never a fader that's
+ * already up): "Deck B fader up.", "Crossfader to centre (C).", or both; null once it's in. The crossfader goes to the
+ * middle, not over to deck in's end, which would cut the old track out of the blend.
+ */
+export function bringInWords(c: Ctx): string | null {
+  const short = shortOf(c.s, c.in);
+  if (!short) return null;
+  if (short.fader && short.crossfader) return `Deck ${c.in} fader up, crossfader to centre (C).`;
+  return short.fader ? `Deck ${c.in} fader up.` : 'Crossfader to centre (C).';
 }
 
-// "In" is what the room hears: the channel fader and the crossfader together, so either one brings a deck in.
+// "In" is what the room hears: the channel fader and the crossfader together, so either one can hold a deck out;
+// the step says (and the coach rings) whichever is short.
 const bringInUp: Step = {
   id: 'bring-in-up',
-  say: (c) => `Bring deck ${c.in} in.`,
+  say: (c) => bringInWords(c) ?? `Bring deck ${c.in} in.`,
   done: (c) => audible(c.s, c.in) && faderGain(c.s, c.in) >= 0.5,
   frees: ['fader-down'],
   breathe: 1,
   praise: 'Both in.',
-  hint: (c) => inHint(c) ?? phaseHint(c),
+  hint: phaseHint,
 };
 
 const cueIn = (onPhrase = false): Step => ({
@@ -344,11 +353,10 @@ const cueIn = (onPhrase = false): Step => ({
 
 const openPausedFader: Step = {
   id: 'open-paused',
-  say: (c) => `Open deck ${c.in}.`,
+  say: (c) => bringInWords(c) ?? `Open deck ${c.in}.`,
   done: (c) => !c.i.playing && faderGain(c.s, c.in) >= 0.5,
   undone: (c) => (c.i.playing ? `Deck ${c.in} is playing.` : `Deck ${c.in} went quiet.`),
   frees: ['fader-down'],
-  hint: inHint,
 };
 
 const xfadeOut: Step = {
@@ -404,7 +412,16 @@ export const swapHint = (band: Band) => (c: Ctx): string | null => {
 };
 
 /** Scratch the incoming deck in with its fader open and let go on the beat, read live by `scratchHint`. */
-const scratchIn = awaits('scratcha', (c) => `Deck ${c.in} fader up, scratching its record. Let go on the beat.`, {
+/** Scratching the new deck in: says whichever of its fader and the crossfader still holds it out. */
+const scratchInWords = (c: Ctx): string => {
+  const short = shortOf(c.s, c.in);
+  if (short?.fader && short.crossfader) return `Deck ${c.in} fader up, crossfader to centre. Scratch it in on the beat.`;
+  if (short?.crossfader) return `Crossfader to centre, scratching deck ${c.in}. Let go on the beat.`;
+  if (short) return `Deck ${c.in} fader up, scratching its record. Let go on the beat.`;
+  return `Scratch deck ${c.in} in. Let go on the beat.`;
+};
+
+const scratchIn = awaits('scratcha', scratchInWords, {
   countdown: true,
   praise: name('scratcha'),
   hint: scratchHint,
@@ -542,7 +559,7 @@ export const LESSONS: readonly Lesson[] = [
         hint: matchByEarHint,
       },
       alignByHand, killInLow,
-      awaits('marsta', (c) => `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: inHint }),
+      awaits('marsta', (c) => bringInWords(c) ?? `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: recordHint }),
       finishBlend,
     ],
     miss: () => 'Match by slider, lock the kicks on the record (no nudge), hold a bar.',
@@ -884,7 +901,7 @@ export const COMBO_LESSONS: readonly Lesson[] = [
         hint: matchByEarHint,
       },
       alignByHand, killInLow,
-      awaits('marsta', (c) => `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: inHint }),
+      awaits('marsta', (c) => bringInWords(c) ?? `Bring deck ${c.in} in.`, { praise: name('marsta'), hint: recordHint }),
       awaits('blenda', () => 'Hold both together a bar.', { praise: comboName('old-skool') }),
       finishBlend,
     ],
