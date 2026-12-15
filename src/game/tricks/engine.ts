@@ -5,7 +5,7 @@ import {
   atEnd, audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
-import { HOLD_WORDS, LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, speedWords, unnudged } from './match-words';
+import { HOLD_WORDS, linedUp, LINED_UP_BEATS, LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, speedWords, unnudged } from './match-words';
 import { AUDIBLE_GAIN, swapCounts, swapTurns, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
@@ -335,16 +335,14 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
    * counts as synced; the kicks go in line on the record or by starting on the beat). Judged while both play, the
    * new deck's fader up or down (lining it up in the headphones counts).
    */
-  const MARSTA_BEATS = 4;
+  const MARSTA_BEATS = LINED_UP_BEATS;
   function trackByEar(s: Snapshot) {
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];
       const d = s.decks[id];
       const o = s.decks[other(id)];
       const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
-      const gap = phaseGap(d, o);
-      const ok = d.playing && o.playing && byHand(id) && matched(unnudged(d), unnudged(o)) && settled &&
-        gap !== null && gap <= ON_BEAT;
+      const ok = d.playing && o.playing && byHand(id) && settled && linedUp(d, o);
       tr.byEarSince = ok ? (tr.byEarSince ?? s.t) : null;
       tr.byEarTempo = ok
         ? { min: Math.min(tr.byEarTempo?.min ?? d.tempo, d.tempo), max: Math.max(tr.byEarTempo?.max ?? d.tempo, d.tempo) }

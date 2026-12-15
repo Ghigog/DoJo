@@ -337,6 +337,10 @@ describe('the beatmatch hint', () => {
     expect(matchHint(ctx({ tempo: 2 }))).toBe('Deck B 2.0% too fast: tempo slider left.');
     expect(matchHint(ctx({ tempo: -2 }))).toBe('Deck B 2.0% too slow: tempo slider right.');
   });
+  it('keeps on the speed until it is close enough not to drift into a Minging! (0.2% slow did)', () => {
+    expect(matchHint(ctx({ tempo: -0.2 }))).toBe('Deck B 0.2% too slow: tempo slider right.');
+    expect(matchHint(ctx({ tempo: -0.05 }))).toBe('Deck B 50 ms ahead: hold ,');
+  });
 });
 
 describe('the Basics', () => {

@@ -4,7 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, SWAP_GAP_BEATS, SWAP_TURN_BEATS, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, swapCounts, tempoGap, type DeckId, type DeckSnap,
   type Snapshot, type SwapTurns,
 } from '../tricks/signals';
-import { LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, signedPhase, speedWords } from '../tricks/match-words';
+import { LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, steadySpeeds, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -224,10 +224,11 @@ export function phaseHint(c: Ctx): string | null {
 }
 
 const inSilent = (c: Ctx) => faderGain(c.s, c.in) <= AUDIBLE_GAIN;
-// Locked = the kicks within LOCK_MS (10 ms), where the live ms readout stops: the step waits as long as the hint helps.
+// Locked = the kicks within LOCK_MS (10 ms), like the sync status's "Synced!", with the speeds close enough not to
+// drift apart again (`steadySpeeds`).
 const locked = (c: Ctx) => {
   const ms = phaseMs(c.o, c.i, c.beat);
-  return c.i.playing && matched(c.o, c.i) && ms !== null && ms <= LOCK_MS;
+  return c.i.playing && steadySpeeds(c.o, c.i) && ms !== null && ms <= LOCK_MS;
 };
 const atCue = (d: DeckSnap) => !d.playing && Math.abs(d.position - d.cue) < 0.08;
 
@@ -252,7 +253,8 @@ const playIn: Step = {
 const sync: Step = {
   id: 'sync',
   say: (c) => `Sync deck ${c.in}.`,
-  done: (c) => matched(c.o, c.i),
+  // Close enough not to drift apart before the lesson ends (`steadySpeeds`), not just `matched`.
+  done: (c) => steadySpeeds(c.o, c.i),
   undone: (c) => `Deck ${c.in}'s tempo moved.`,
   hint: matchHint,
 };
@@ -261,10 +263,10 @@ const align: Step = {
   id: 'align',
   say: (c) => `Nudge deck ${c.in} (, or .) till the kicks lock.`,
   done: locked,
-  // Looser than locked, so the coach only goes back when the beats have really drifted apart.
+  // Looser than lined up, so the coach only goes back when the beats have really drifted apart (Minging!'s quarter beat).
   keep: (c) => {
     const g = phaseGap(c.o, c.i);
-    return c.i.playing && matched(c.o, c.i) && g !== null && g <= 1 / 8;
+    return c.i.playing && matched(c.o, c.i) && g !== null && g <= 1 / 4;
   },
   undone: (c) => (c.i.playing ? 'The beats drifted apart.' : `Deck ${c.in} stopped.`),
   // Held there, like the sync status's "Synced!": sweeping past the spot isn't a lock (Nico).
@@ -531,7 +533,7 @@ export const LESSONS: readonly Lesson[] = [
       {
         id: 'match-ear',
         say: (c) => `Match deck ${c.in}'s tempo slider by ear.`,
-        done: (c) => matched(c.o, c.i),
+        done: (c) => steadySpeeds(c.o, c.i),
         undone: (c) => `Deck ${c.in}'s tempo moved.`,
         frees: ['tempo-off'],
         holdBeats: 2,
@@ -873,7 +875,7 @@ export const COMBO_LESSONS: readonly Lesson[] = [
       {
         id: 'match-ear',
         say: (c) => `Match deck ${c.in}'s tempo slider by ear.`,
-        done: (c) => matched(c.o, c.i),
+        done: (c) => steadySpeeds(c.o, c.i),
         undone: (c) => `Deck ${c.in}'s tempo moved.`,
         frees: ['tempo-off'],
         holdBeats: 2,
