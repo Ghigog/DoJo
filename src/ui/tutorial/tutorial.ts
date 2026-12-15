@@ -68,8 +68,12 @@ export function planWindow(plan: readonly PlanItem[], shown = PLAN_SHOWN): PlanI
 /** Where the bubble sits: in the header beside the coach, or in the decks' lesson strip (FX hidden while it runs). */
 export type BubblePlace = 'header' | 'deck';
 
-/** Text-size steps the bubble takes down, one by one, until its words fit the strip (data-fit). */
-export const FIT_STEPS = 3;
+/**
+ * Steps the bubble takes, one by one, until its words fit the strip (data-fit): smaller text, then (for a card)
+ * no head, no note, the strip's coach stepping aside to give the card his width and, at the last, the card rising
+ * over the deck above the strip.
+ */
+export const FIT_STEPS = 5;
 
 /**
  * The tutorial's face: a 'Teach me' switch for the header and the coach's speech bubble, which says one
