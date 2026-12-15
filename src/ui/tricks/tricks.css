@@ -48,10 +48,12 @@
 
 /* The meter: a paper card with an ink band, and an ink bar split into the four tiers. */
 .dojo-tricks-heat {
-  /* At least this wide, and always wide enough for 'HEAT 100 / 100', so the readout never runs out. */
+  /* One width at every level (Nico: it mustn't grow and push the header about), wide enough for the widest,
+     'ON FIRE 100 / 100' with the flame and ×3 (197px measured in Chrome). */
+  --heat-width: 204px;
   flex: none;
-  width: max-content;
-  min-width: clamp(96px, 11vw, 160px);
+  box-sizing: border-box;
+  width: var(--heat-width);
   background: var(--color-card);
   border: var(--line) solid var(--color-ink);
   box-shadow: var(--shadow-sm);
