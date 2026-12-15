@@ -224,25 +224,44 @@
 .dojo-mixer-out .dojo-knob { flex: none; }
 .dojo-mixer-out .dojo-knob { width: 40px; height: 40px; }
 .dojo-mixer-out-pick {
-  max-width: 17ch;
-  padding: 3px 20px 3px 6px;
-  appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--color-ink) 50%),
-    linear-gradient(135deg, var(--color-ink) 50%, transparent 50%);
-  background-position: calc(100% - 11px) 55%, calc(100% - 7px) 55%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
-  text-overflow: ellipsis;
+  position: relative;
+  display: inline-flex;
+  flex: none;
   border: var(--line-thin) solid var(--color-ink);
-  border-radius: 0;
-  background-color: var(--color-card);
+  background: var(--color-card);
   color: var(--color-ink);
   box-shadow: 2px 2px 0 var(--color-ink);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  cursor: pointer;
 }
+/* The chosen device's icon and a caret; the native list lies over it, unseen, to take the press. */
+.dojo-mixer-out-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 5px;
+  pointer-events: none;
+}
+.dojo-mixer-out-face svg { width: 26px; height: 26px; }
+.dojo-mixer-out-face::after {
+  content: '';
+  border-inline: 5px solid transparent;
+  border-top: 6px solid currentColor;
+}
+.dojo-mixer-out-face rect { fill: var(--color-card); }
+.dojo-mixer-out-face .is-lit { fill: var(--color-tool-cue); }
+.dojo-mixer-out-pick[data-ear='R'] .is-lit { fill: var(--color-tool-crossfader); }
+.dojo-mixer-out-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.dojo-mixer-out-pick:active { transform: translate(1px, 1px); box-shadow: none; }
+html[data-focus='keys'] .dojo-mixer-out-pick:focus-within { outline: var(--focus-ring); outline-offset: 3px; }
+/* No deck in the headphones: their dial and picker step back. */
+.dojo-mixer-out-item[data-idle] { opacity: 0.35; filter: grayscale(1); }
 .dojo-mixer-cross-head { flex-wrap: wrap; min-width: 0; }
 @media (min-width: 1100px) {
   .dojo-mixer-out {
@@ -256,7 +275,6 @@
   }
   /* The pickers give way first, so the row never runs past the mixer's edge. */
   .dojo-mixer-out-item { flex: 0 1 auto; }
-  .dojo-mixer-out-pick { min-width: 0; flex: 0 1 auto; }
 }
 @media (max-width: 1099px) {
   .dojo-mixer-out { order: 1; margin-left: auto; gap: var(--space-2); }

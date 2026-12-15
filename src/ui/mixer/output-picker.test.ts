@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Mixer } from '../../audio/mixer/mixer';
 import type { OutputChoice, OutputRoute } from '../../audio/mixer/route';
 import { routeFor } from '../../audio/mixer/route';
-import { createOutputPickers, deviceName } from './output-picker';
+import { createOutputPickers, deviceKind, deviceName } from './output-picker';
 
 function fakeMixer(cued: () => boolean) {
   let outputs: OutputChoice = { main: '', cue: '' };
@@ -41,27 +41,60 @@ describe('deviceName', () => {
   });
 });
 
+describe('deviceKind', () => {
+  it('tells the computer, headphones and other outputs apart by name', () => {
+    expect(deviceKind('MacBook Air Speakers')).toBe('laptop');
+    expect(deviceKind('External Headphones')).toBe('phones');
+    expect(deviceKind('AirPods Pro')).toBe('phones');
+    expect(deviceKind('USB Audio CODEC')).toBe('speaker');
+  });
+});
+
 describe('createOutputPickers', () => {
   it('lists the outputs and picks a device for the headphones', async () => {
     const { mixer } = fakeMixer(() => false);
     const pickers = createOutputPickers(mixer, devices, null);
     await flush();
-    expect([...pickers.cue.options].map((o) => o.textContent)).toEqual(['Default', 'MacBook Speakers', 'USB Audio CODEC']);
+    expect([...pickers.cue.options].map((o) => o.textContent)).toEqual(['MacBook Speakers', 'USB Audio CODEC']);
+    expect(pickers.cue.value).toBe('spk');
     pickers.cue.value = 'usb';
     pickers.cue.dispatchEvent(new Event('change'));
     await flush();
     expect(mixer.setOutputs).toHaveBeenLastCalledWith({ main: '', cue: 'usb' });
   });
 
-  it('names the ear on the shared device while the mix is split', async () => {
+  it('lights the ear each mix gets while split on one device', async () => {
     let cued = false;
     const { mixer, fire } = fakeMixer(() => cued);
     const pickers = createOutputPickers(mixer, devices, null);
     await flush();
+    expect(pickers.mainEl.querySelectorAll('.is-lit')).toHaveLength(0);
     cued = true;
     fire();
-    expect(pickers.main.selectedOptions[0].textContent).toBe('Default · R');
-    expect(pickers.cue.selectedOptions[0].textContent).toBe('Default · L');
+    expect(pickers.mainEl.dataset.ear).toBe('R');
+    expect(pickers.cueEl.dataset.ear).toBe('L');
+    expect(pickers.mainEl.querySelectorAll('.is-lit')).toHaveLength(1);
+    expect(pickers.cueEl.querySelectorAll('.is-lit')).toHaveLength(1);
+  });
+
+  it('keeps the default device as Default, so it follows the system', async () => {
+    const { mixer } = fakeMixer(() => false);
+    const pickers = createOutputPickers(mixer, devices, null);
+    await flush();
+    pickers.main.value = 'spk';
+    pickers.main.dispatchEvent(new Event('change'));
+    await flush();
+    expect(mixer.setOutputs).toHaveBeenLastCalledWith({ main: '', cue: '' });
+  });
+
+  it('keeps Default in the list while it is unknown which device that is', async () => {
+    const { mixer } = fakeMixer(() => false);
+    const pickers = createOutputPickers(mixer, {
+      enumerateDevices: async () => [{ kind: 'audiooutput', deviceId: 'x', label: '' }],
+      unlockNames: async () => {},
+    }, null);
+    await flush();
+    expect([...pickers.cue.options].map((o) => o.textContent)).toEqual(['Default', 'Output 1', 'Show device names…']);
   });
 
   it('splits when one picker is Default and the other names the device the default is', async () => {

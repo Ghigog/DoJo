@@ -224,6 +224,7 @@ export function createMixerPanel({ mixer, onActivate, devices = browserDevices()
     const setPhones = (on: boolean) => {
       channel.setCue(on);
       phones.setAttribute('aria-pressed', String(on));
+      showCued();
       playBlip(on ? 'press' : 'release');
     };
     phones.addEventListener('click', () => setPhones(phones.getAttribute('aria-pressed') !== 'true'));
@@ -255,7 +256,7 @@ export function createMixerPanel({ mixer, onActivate, devices = browserDevices()
   const outs = document.createElement('div');
   outs.className = 'dojo-mixer-out';
   const pickers = devices && mixer.canPickDevices() ? createOutputPickers(mixer, devices) : null;
-  const outDial = (label: string, icon: string, tool: Tool, set: (v: number) => void, picker?: HTMLSelectElement) => {
+  const outDial = (label: string, icon: string, tool: Tool, set: (v: number) => void, picker?: HTMLElement) => {
     const dial = createKnob({
       label, min: 0, max: 1, step: 0.01, value: 1, defaultValue: 1, tool, face: icon,
       format: (v) => `${Math.round(v * 100)}%`,
@@ -267,10 +268,17 @@ export function createMixerPanel({ mixer, onActivate, devices = browserDevices()
     if (picker) item.append(picker);
     return item;
   };
+  const phonesOut = outDial('Headphone volume', PHONES_ICON, 'cue', (v) => mixer.setPhonesVolume(v), pickers?.cueEl);
   outs.append(
-    outDial('Main volume', SPEAKER_ICON, 'crossfader', (v) => mixer.setMainVolume(v), pickers?.main),
-    outDial('Headphone volume', PHONES_ICON, 'cue', (v) => mixer.setPhonesVolume(v), pickers?.cue),
+    outDial('Main volume', SPEAKER_ICON, 'crossfader', (v) => mixer.setMainVolume(v), pickers?.mainEl),
+    phonesOut,
   );
+  // Greyed while no deck is in the headphones: the headphone buttons are what feed it.
+  const showCued = () => {
+    const { A, B } = mixer.getState().channels;
+    phonesOut.toggleAttribute('data-idle', !A.cue && !B.cue);
+  };
+  showCued();
   const head = document.createElement('div');
   head.className = 'dojo-mixer-cross-head';
   head.append(outs, caption, centreKey);
