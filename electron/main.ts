@@ -119,6 +119,12 @@ void app.whenReady().then(() => {
     const fixed = corsFor(origin, details.responseHeaders ?? {}, details.method);
     callback(fixed ? { responseHeaders: fixed.headers, statusLine: fixed.statusLine } : {});
   });
+  // The app's own page gets what it asks for, said outright rather than left to Electron's defaults: above
+  // all the audio devices ('media', 'speaker-selection'), so the mixer's pickers list every output by name
+  // and each mix plays on its chosen one. Any other origin gets nothing.
+  const ours = (origin: string | undefined) => Boolean(origin && (origin === ORIGIN || origin.startsWith(`${ORIGIN}/`)));
+  session.defaultSession.setPermissionCheckHandler((_contents, _permission, origin) => ours(origin));
+  session.defaultSession.setPermissionRequestHandler((contents, _permission, callback) => callback(ours(contents.getURL())));
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

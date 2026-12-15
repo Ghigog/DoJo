@@ -21,6 +21,7 @@ function setup(onActivate?: (id: DeckId) => void) {
     setPhonesVolume: vi.fn(),
     setOutputs: vi.fn(async () => {}),
     getOutputs: () => ({ main: '', cue: '' }),
+    setDefaultOutput: () => {},
     getRoute: () => 'stereo',
     canPickDevices: () => false,
     onRouteChange: vi.fn(),

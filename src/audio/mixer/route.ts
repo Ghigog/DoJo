@@ -14,7 +14,29 @@ export interface OutputChoice {
   cue: string;
 }
 
-export function routeFor(choice: OutputChoice, anyCued: boolean, canPickDevice: boolean): OutputRoute {
-  if (canPickDevice && choice.main !== choice.cue) return 'separate';
+/**
+ * `defaultId` is the device the system default is right now (plugging headphones into a Mac makes them
+ * the default), so "Default" on one picker and that same device named on the other is one device: split,
+ * not two mixes on top of each other in the same headphones.
+ */
+export function routeFor(choice: OutputChoice, anyCued: boolean, canPickDevice: boolean, defaultId = ''): OutputRoute {
+  const device = (id: string) => id || defaultId;
+  if (canPickDevice && device(choice.main) !== device(choice.cue)) return 'separate';
   return anyCued ? 'split' : 'stereo';
+}
+
+/**
+ * Which real device the system default is, from `enumerateDevices`: Chrome lists it twice, as 'default'
+ * ("Default - MacBook Air Speakers") and under its own id, with the same group. '' when it can't tell.
+ */
+export function defaultOutputId(devices: { kind: string; deviceId: string; label: string; groupId?: string }[]): string {
+  const outs = devices.filter((d) => d.kind === 'audiooutput');
+  const def = outs.find((d) => d.deviceId === 'default');
+  if (!def) return '';
+  const real = outs.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const name = def.label.replace(/^Default - /, '');
+  const byLabel = name ? real.filter((d) => d.label === name) : [];
+  if (byLabel.length === 1) return byLabel[0].deviceId;
+  const byGroup = def.groupId ? real.filter((d) => d.groupId === def.groupId) : [];
+  return byGroup.length === 1 ? byGroup[0].deviceId : '';
 }
