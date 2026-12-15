@@ -31,6 +31,8 @@ export const MISSED_SECONDS = 3;
 
 const UP = -0.1;
 const DOWN = -0.7;
+/** A Low over this counts as up for the engine's Rank! (`mud` in engine.ts). */
+const RANK_LOW = -0.3;
 
 export interface CalledTrick {
   id: TrickId;
@@ -69,6 +71,11 @@ export interface CallView {
   kicksFirst?: boolean;
   /** A Drop! or Dabbul Drop! call while the other deck still rolls: stop it on a beat first, then drop it. Live. */
   cueFirst?: boolean;
+  /**
+   * Both decks' Lows are up on a call that leaves both tracks heard for a while (a swap of another band, a wash, a
+   * blend, a drop, a scratch-in): kill the incoming deck's Low first, or two basses for two bars is a Rank!. Live.
+   */
+  lowFirst?: boolean;
 }
 
 export interface CallerOptions {
@@ -136,6 +143,21 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
  */
 export const TRANSITIONS: ReadonlySet<TrickId> = new Set<TrickId>(['drop', 'dabbul', 'raida', 'kat', 'swop', 'scratcha', 'backwud']);
 
+/**
+ * Calls that leave both tracks heard for more than a moment, so both Lows up would be a Rank! (the engine's mud: two
+ * basses heard for two bars). Not a fade (a ride that keeps moving is let through), a cut, a spin back or Marsta!,
+ * nor a double drop (both Lows up by design) or a move on the Low itself.
+ */
+export function needsLowDown(c: CalledTrick): boolean {
+  if (['swop', 'wosha', 'chop'].includes(c.id)) return c.band !== 'low' || c.id === 'wosha';
+  return ['blenda', 'drop', 'scratcha'].includes(c.id);
+}
+
+/** Both decks' Lows are up, as the engine's Rank! judges them. */
+export function bothLowsUp(s: Snapshot): boolean {
+  return s.decks.A.eq.low > RANK_LOW && s.decks.B.eq.low > RANK_LOW;
+}
+
 /** Both decks have a tempo and they're apart, so a trick between them would trainwreck. */
 export function tempoApart(s: Snapshot): boolean {
   const { A, B } = s.decks;
@@ -197,6 +219,7 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     ...(status === 'open' && (call?.id === 'drop' || call?.id === 'dabbul') && call.in && last?.decks[call.in].playing
       ? { cueFirst: true }
       : {}),
+    ...(status === 'open' && call && last && needsLowDown(call) && bothLowsUp(last) ? { lowFirst: true } : {}),
   });
   /** Both decks play at matched speeds, settled, with the kicks over 1/8 beat apart: no Blenda! until they line up. */
   function kicksApart(s: Snapshot): boolean {

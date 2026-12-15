@@ -384,6 +384,23 @@ describe('candidates', () => {
     expect(rolling.map((c) => c.id)).toEqual(expect.arrayContaining(['drop', 'dabbul', 'scratcha']));
   });
 
+  it('on a mid swap with both Lows up, says to kill the other deck\'s Low first until one is down', () => {
+    const r = rig();
+    r.state.B = cued();
+    r.run(1);
+    r.caller.request({ id: 'swop', band: 'mid' });
+    expect(r.view().lowFirst).toBe(true);
+    r.state.B.eq.low = -1;
+    r.run(0.1);
+    expect(r.view().lowFirst).toBeUndefined();
+    // A Low swap, a cut or a double drop needs nothing first.
+    r.state.B.eq.low = 0;
+    for (const ask of [{ id: 'swop', band: 'low' }, { id: 'kat' }, { id: 'dabbul' }, { id: 'raida' }] as const) {
+      r.caller.request(ask);
+      expect(r.view().lowFirst).toBeUndefined();
+    }
+  });
+
   it('on a drop call while the other deck rolls, says to stop it on a beat first until it does', () => {
     const r = rig();
     r.state.B = cued();

@@ -53,16 +53,20 @@ export function callWords(c: CalledTrick): CallWords {
 }
 
 /**
- * The step, led by "Sync first" while the decks' tempos are apart, or "Line up the kicks first" while they flam, and
- * for a drop by "Stop the other deck on a beat first" while it still rolls.
+ * The step, led by what has to happen first: "Sync" while the decks' tempos are apart, "stop the other deck on a
+ * beat" for a drop while it still rolls, "kill the other deck's Low" while both Lows are up (two basses heard
+ * together for two bars is a Rank!), or "Line up the kicks" while a blend's kicks flam.
  */
-export function stepText(how: string, matchFirst = false, kicksFirst = false, cueFirst = false): string {
-  const stop = 'stop the other deck on a beat';
-  const first = matchFirst && cueFirst ? `Sync and ${stop} first`
-    : matchFirst ? 'Sync first'
-      : cueFirst ? `${stop.charAt(0).toUpperCase()}${stop.slice(1)} first`
-        : kicksFirst ? 'Line up the kicks first' : null;
-  return first ? `${first}, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
+export function stepText(how: string, matchFirst = false, kicksFirst = false, cueFirst = false, lowFirst = false): string {
+  const parts = [
+    matchFirst ? 'sync' : null,
+    cueFirst ? 'stop the other deck on a beat' : null,
+    lowFirst ? "kill the other deck's Low" : null,
+    !matchFirst && kicksFirst ? 'line up the kicks' : null,
+  ].filter((p): p is string => p !== null);
+  if (!parts.length) return how;
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} first, then ${how.charAt(0).toLowerCase()}${how.slice(1)}`;
 }
 
 /** Bars left; past the window, the last-chance beats (still landable) say "Last chance". */
@@ -146,7 +150,7 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
     if (v.status === 'open') {
       // The trick's name stays small above the goal, so the DJ learns it without having to decode it.
       kicker.textContent = v.combo ? `${TRICKS[id].name} for ${v.combo.name}` : `Coach calls ${TRICKS[id].name}`;
-      text.textContent = stepText(words.how, v.matchFirst, v.kicksFirst, v.cueFirst);
+      text.textContent = stepText(words.how, v.matchFirst, v.kicksFirst, v.cueFirst, v.lowFirst);
       bars.textContent = barsText(v.barsLeft);
       bars.dataset.final = String(v.barsLeft <= 4);
       bars.hidden = false;
