@@ -1101,6 +1101,24 @@ describe('trick engine', () => {
       expect(hintsOf(r, 'chop').some((h) => /^1\d\d ms late\.$/.test(h ?? ''))).toBe(true);
     });
 
+    it('says a Chop! cut too slow to count is too slow (Nico: a glide or slow turn showed nothing)', () => {
+      const r = rig();
+      r.run(2);
+      r.state.B = deck({ playing: true, position: r.state.A.position, eq: { low: -1, mid: 0, high: 0 } });
+      r.state.crossfader = 0;
+      r.run(2 - (r.now() % 0.5) + 0.5); // on a beat
+      // Two turns of A's highs from Flat to the bottom over 0.3 s, each landing on a beat: no kill, too slow.
+      for (let i = 0; i < 2; i++) {
+        r.run(0.3, (p) => (r.state.A.eq.high = -p));
+        r.state.A.eq.high = -1;
+        r.run(0.2);
+        r.state.A.eq.high = 0;
+        r.run(0.5);
+      }
+      expect(hintsOf(r, 'chop').at(-1)).toMatch(/^Too slow: snap it \((Alt\+|⌥)U\)\.$/);
+      expect(r.names().some((n) => n.startsWith('chop'))).toBe(false);
+    });
+
     it('says to cut the old deck after a spin back', () => {
       const r = rig();
       r.run(2);

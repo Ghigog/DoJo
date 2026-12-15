@@ -896,7 +896,7 @@ export const COMBO_LESSONS: readonly Lesson[] = [
       faderDown, playIn, sync, align, killInLow, bringInUp,
       // A real swap after the chops (Nico): the old bass back in, then traded for the new one on a beat, not the
       // last chop left down with only the new Low brought up.
-      awaits('chop:low', (c) => `Chop deck ${c.out}'s Low on the beat, 4 times in 2 bars.`, {
+      awaits('chop:low', (c) => `Snap deck ${c.out}'s Low down on the beat, 4 times in 2 bars.`, {
         praise: name('chop'),
       }),
       {

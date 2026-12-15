@@ -1,3 +1,4 @@
+import { altKey } from '../../ui/key-hints/modifier';
 import { harmonicMatch } from '../../audio/key/key';
 import { BAILS, BANDS, type Band, type BailId, type ComboId, type ModId, type Stars, type TrickId } from './catalog';
 import { addTrick, bailHeat, HEAT_HOLD_BARS, landLine, lineTotal, restar, tierFor, type LineEntry, type Tier } from './scoring';
@@ -52,6 +53,8 @@ export interface Progress {
 
 /** One band, for the Chop! helper ("Low down on the beat."). */
 const BAND_ONE: Record<Band, string> = { low: 'Low', mid: 'Mid', high: 'High' };
+/** Each band's key down (an Alt press snaps it to the bottom), for the Chop! helper's "Too slow" line. */
+const BAND_KEY: Record<Band, string> = { low: 'N', mid: 'J', high: 'U' };
 
 /** Speeds within 3%: close enough for the Marsta! matching guide. */
 export const MARSTA_NEAR = 0.03;
@@ -160,7 +163,8 @@ interface DeckTrack {
   armedDown: Record<Band, boolean>;
   armedUp: Record<Band, boolean>;
   /** `ms`: how far off the nearest beat, signed (positive: late). */
-  kills: Record<Band, { t: number; onBeat: boolean; off: number; ms: number }[]>;
+  /** `slow`: down to the bottom from up in more than 150 ms but under a beat, a cut too slow to be a kill. */
+  kills: Record<Band, { t: number; onBeat: boolean; off: number; ms: number; slow?: boolean }[]>;
   scratches: { t: number; delta: number }[];
   lastRewind: number;
   lastScratch: number;
@@ -534,6 +538,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
           const ms = beats === null ? 0 : Math.round((beats - Math.round(beats)) * secs * 1000);
           // On a heard beat: Kat!'s window, ±80 ms (1/8 beat on slow tracks); 1/8 beat alone is ±45 ms at 168 BPM.
           tr.kills[band].push({ t: s.t, onBeat: off <= katWindowBeats(secs), off, ms });
+        } else if (prev && v <= KILLED && prev.decks[id].eq[band] > KILLED) {
+          // Down from up, but slower than a kill (a glide, a scroll, a slow drag) and under a beat (longer is a
+          // wash): never a Chop! cut, kept only so its helper can say why (Nico: a slow cut showed nothing).
+          const secs = beatSeconds(d) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
+          if (history.some((h) => h.t >= s.t - secs && h.decks[id].eq[band] >= -0.3)) {
+            tr.kills[band].push({ t: s.t, onBeat: false, off: 1, ms: 0, slow: true });
+          }
         }
         tr.kills[band] = tr.kills[band].filter((k) => s.t - k.t < 16);
       }
@@ -835,7 +846,9 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       const kills = recent.filter((k) => k.onBeat);
       const lastKill = recent.at(-1);
       if (lastKill && (kills.length || recent.length >= 2) && starsOf(`chop:${band}`) < 3) {
-        const hint = !lastKill.onBeat
+        const hint = lastKill.slow
+          ? `Too slow: snap it (${altKey(BAND_KEY[band])}).`
+          : !lastKill.onBeat
           ? `${Math.abs(lastKill.ms)} ms ${lastKill.ms > 0 ? 'late' : 'early'}.`
           : kills.length < 4 ? `${BAND_ONE[band]} down on the beat.` : 'Keep cutting for ★★★.';
         items.push({

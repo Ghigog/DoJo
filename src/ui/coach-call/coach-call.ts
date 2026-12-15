@@ -44,7 +44,7 @@ export function callWords(c: CalledTrick): CallWords {
     case 'backwud':
       return { head: 'Rewind a deck out', how: 'Transition to the other deck by spinning the playing deck back, then its fader down.' };
     case 'chop':
-      return { head: `Chop the ${SOUND[band]}`, how: `Tease the mix by killing a deck's ${KNOB[band]} on the beat, 4 times in 2 bars.` };
+      return { head: `Chop the ${SOUND[band]}`, how: `Tease the mix by snapping a deck's ${KNOB[band]} down on the beat, 4 times in 2 bars.` };
     case 'scratcha':
       return { head: 'Scratch the other deck in', how: 'Transition to the other deck by scratching it in as you fade it up. Let go on the beat.' };
     case 'dabbul':
