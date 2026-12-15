@@ -55,6 +55,10 @@ describe('coach call bubble', () => {
     const drop = 'Transition to the other deck by playing it from its cue on a beat.';
     expect(stepText(drop, false, false, true)).toBe('Stop the other deck on a beat first, then transition to the other deck by playing it from its cue on a beat.');
     expect(stepText(drop, true, false, true)).toBe('Sync and stop the other deck on a beat first, then transition to the other deck by playing it from its cue on a beat.');
+    const swap = 'Transition to the other deck by swapping the Mids from one deck to the other on a beat.';
+    expect(stepText(swap, false, false, false, true)).toBe("Kill the other deck's Low first, then transition to the other deck by swapping the Mids from one deck to the other on a beat.");
+    expect(stepText(swap, true, false, false, true)).toBe("Sync and kill the other deck's Low first, then transition to the other deck by swapping the Mids from one deck to the other on a beat.");
+    expect(stepText(drop, true, false, true, true)).toMatch(/^Sync, stop the other deck on a beat and kill the other deck's Low first, then /);
     expect(stepText('Mix both tracks by playing them together, one Low down, for a bar.', false, true))
       .toBe('Line up the kicks first, then mix both tracks by playing them together, one Low down, for a bar.');
     const call = createCoachCall({ onDismiss: () => {} });
