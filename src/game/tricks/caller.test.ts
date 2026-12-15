@@ -129,12 +129,24 @@ describe('trick caller', () => {
     expect(r.events.flatMap((e) => (e.type === 'trick' ? e.entries : [])).find((x) => x.id === 'raida')).toMatchObject({ called: true });
   });
 
-  it('calls by-ear matching when the tempos are apart, and pays the boost when it lands', () => {
+  it('with the tempos apart, calls at random (Marsta! one option, others say "match first"), and pays the boost', () => {
+    // Other rolls call other tricks, led by the match-first step.
+    const ids = new Set<string>();
+    for (const roll of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const o = rig(() => roll);
+      o.state.B = deck({ playing: false, bpm: 126 });
+      o.run(WARMUP_BARS * BAR + 1);
+      ids.add(o.view().call!.id);
+      if (o.view().call!.id !== 'marsta') expect(o.view().matchFirst).toBe(true);
+    }
+    expect([...ids].some((id) => id !== 'marsta')).toBe(true);
+    // Roll 0 picks the first option: Marsta!.
     const r = rig();
     r.state.B = deck({ playing: false, bpm: 126 });
     r.engine.note({ t: 0, deck: 'B', type: 'load' });
     r.run(WARMUP_BARS * BAR + 1);
     expect(r.view().call).toEqual({ id: 'marsta', out: 'A', in: 'B' });
+    expect(r.view().matchFirst).toBeUndefined();
     // Matched by hand on the tempo slider, then brought in.
     r.state.B.tempo = (120 / 126 - 1) * 100;
     r.engine.note({ t: r.now(), deck: 'B', type: 'tempo' });
@@ -322,13 +334,14 @@ describe('candidates', () => {
     expect(list.some((c) => c.id === 'blenda')).toBe(false);
   });
 
-  it('with the tempos apart offers only Marsta!, unless asked for what fits once they match', () => {
+  it('with the tempos apart offers only Marsta! when strict, else Marsta! as one option among what fits once matched', () => {
     const apart = snap({}, { playing: false, tempo: 4 });
     const sides = { out: 'A', in: 'B', both: false } as const;
     expect(candidates(apart, sides, new Set())).toEqual([{ id: 'marsta' }]);
     const even = candidates(apart, sides, new Set(), { evenIfApart: true }).map((c) => c.id);
-    expect(even).not.toContain('marsta');
-    expect(even).toEqual(expect.arrayContaining(['drop', 'kat', 'raida']));
+    expect(even).toEqual(expect.arrayContaining(['marsta', 'drop', 'kat', 'raida']));
+    // Matched: nothing to match, so no Marsta!.
+    expect(candidates(snap({}, { playing: false }), sides, new Set(), { evenIfApart: true }).map((c) => c.id)).not.toContain('marsta');
   });
 
   it('offers a drop or a double drop only while the new track is stopped, a scratch-in only while it rolls', () => {
