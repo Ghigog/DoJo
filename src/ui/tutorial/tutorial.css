@@ -511,10 +511,57 @@
 .dojo-tutorial[data-place='deck'][data-fit='2'] .dojo-tutorial-text,
 .dojo-tutorial[data-place='deck'][data-fit='2'] .dojo-tutorial-card-title { font-size: var(--text-4); }
 .dojo-tutorial[data-place='deck'][data-fit='2'] .dojo-tutorial-card-text { font-size: var(--text-2); }
-.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-text { font-size: var(--text-3); }
-.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-title { font-size: var(--text-3); }
-.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-text { font-size: var(--text-1); }
-.dojo-tutorial[data-place='deck'][data-fit='3'] .dojo-tutorial-card-note { display: none; }
+.dojo-tutorial[data-place='deck']:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .dojo-tutorial-text { font-size: var(--text-3); }
+.dojo-tutorial[data-place='deck']:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .dojo-tutorial-card-title { font-size: var(--text-3); }
+.dojo-tutorial[data-place='deck']:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .dojo-tutorial-card-text { font-size: var(--text-1); }
+/* A card in the strip shows whole, its head and OK included, however short the strip: OK sits beside the words
+   (like the wide header strip) rather than on a row of its own; from the first size step a fail or result card,
+   which has its own sticker and title, drops the bubble's head (deck B's card still has the lesson squares); from
+   the second the note goes and the sticker shrinks; at the last the strip's coach steps aside for it (only for a
+   card: the words of a step never move him). If it still can't fit (a short window), the card rises from the
+   strip's foot over the tempo row above it, which nothing needs while a card waits for OK, instead of cutting
+   anything; past half the window it scrolls, OK kept in view at its foot (Enter works too). */
+.dojo-deck-lesson { position: relative; }
+.dojo-deck-lesson:has(> .dojo-tutorial[data-card]:is([data-fit='4'], [data-fit='5'])) > .dojo-character { display: none; }
+.dojo-tutorial[data-place='deck'][data-card]:is([data-fit='4'], [data-fit='5'])::after { display: none; }
+.dojo-tutorial[data-place='deck'][data-card][data-fit='5'] {
+  position: absolute;
+  right: var(--deck-pad-x);
+  bottom: var(--deck-pad-y);
+  left: var(--deck-pad-x);
+  z-index: 5;
+  max-height: 50dvh;
+  border: var(--line) solid var(--color-ink);
+  border-left: 10px solid var(--stripe, var(--color-ink));
+  box-shadow: var(--shadow-md);
+}
+.dojo-tutorial[data-place='deck'][data-card] { align-content: safe center; overflow-y: auto; overscroll-behavior: contain; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-box { grid-template-columns: auto minmax(0, 1fr) auto; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-icon { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-title,
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-term { grid-column: 2 / -1; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-text { grid-column: 1 / -1; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-note { grid-column: 1 / span 2; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-box:has(.dojo-tutorial-card-note[hidden]) .dojo-tutorial-card-text,
+.dojo-tutorial[data-place='deck']:is([data-fit='2'], [data-fit='3'], [data-fit='4'], [data-fit='5']) .dojo-tutorial-card-text { grid-column: 1 / span 2; }
+.dojo-tutorial[data-place='deck'] .dojo-tutorial-card-ok {
+  grid-column: 3;
+  align-self: end;
+  position: sticky;
+  bottom: 0;
+  min-height: 32px;
+  margin-top: 0;
+}
+/* Too narrow for OK beside the words: under them, on the right. */
+.dojo-tutorial[data-place='deck'][data-card] { container-type: inline-size; }
+@container (max-width: 280px) {
+  .dojo-tutorial[data-place='deck'] .dojo-tutorial-card-box .dojo-tutorial-card-text,
+  .dojo-tutorial[data-place='deck'] .dojo-tutorial-card-box .dojo-tutorial-card-note { grid-column: 1 / -1; }
+  .dojo-tutorial[data-place='deck'] .dojo-tutorial-card-box .dojo-tutorial-card-ok { grid-column: 1 / -1; justify-self: end; margin-top: 4px; }
+}
+.dojo-tutorial[data-place='deck']:not([data-fit='0']) > .dojo-tutorial-head:has(+ .dojo-tutorial-card-box:not([data-kind='intro'])) { display: none; }
+.dojo-tutorial[data-place='deck']:is([data-fit='2'], [data-fit='3'], [data-fit='4'], [data-fit='5']) .dojo-tutorial-card-note { display: none; }
+.dojo-tutorial[data-place='deck']:is([data-fit='2'], [data-fit='3'], [data-fit='4'], [data-fit='5']) .dojo-tutorial-card-icon .dojo-trick-icon { width: 30px; height: 30px; }
 
 /* The strip's second card, on deck B: The plan, with the coach's live read under the open step. */
 .dojo-lesson-side {
