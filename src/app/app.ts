@@ -41,6 +41,7 @@ import { createTricks } from '../ui/tricks/tricks';
 import { createTrickCaller } from '../game/tricks/caller';
 import { createCoachCall } from '../ui/coach-call/coach-call';
 import { createCoachSay } from '../ui/coach-say/coach-say';
+import { createGetApp, desktopOs, type Platform } from '../ui/get-app/get-app';
 import { createSyncStatus } from '../ui/sync-status/sync-status';
 import { createMatchView } from '../ui/match-view/match-view';
 import { createTrickList } from '../ui/trick-list/trick-list';
@@ -252,7 +253,9 @@ export function createApp(root: HTMLElement): void {
   // Streams (the crate's Stream button). Private YouTube loading through the dev server's yt-dlp helper
   // (scripts/youtube-helper.ts), written inline so `vite build` folds it to false and drops the YouTube code.
   const streams: SourceEntry[] = [];
-  const youtube = import.meta.env.DEV && import.meta.env.VITE_FEATURE_YOUTUBE === '1';
+  // The desktop app's main process runs the same helper (electron/main.ts), so its build turns it on too.
+  const youtube =
+    (import.meta.env.DEV || import.meta.env.VITE_DESKTOP === '1') && import.meta.env.VITE_FEATURE_YOUTUBE === '1';
   const genresOn = import.meta.env.VITE_FEATURE_GENRES === '1';
   if (youtube) {
     streams.push({
@@ -803,7 +806,11 @@ export function createApp(root: HTMLElement): void {
   const popsHost = document.createElement('div');
   popsHost.className = 'app-pops';
   popsHost.append(tricks.pops);
-  brand.append(mark, subtitle, tricks.board, popsHost);
+  // The desktop app's download drops from the logo on hover (Nico), on a Mac or Windows PC's browser only:
+  // not in the app itself, and not on touch screens (get-app.css).
+  const os = import.meta.env.VITE_DESKTOP === '1' ? null : desktopOs(navigator as Platform);
+  const logo = os ? createGetApp({ mark, os }).el : mark;
+  brand.append(logo, subtitle, tricks.board, popsHost);
   coach = createCharacter({
     getLevel: () => mixer.getLevel(),
     isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',

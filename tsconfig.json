@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "vite.config.ts", "scripts/youtube-helper.ts", "scripts/youtube-helper.test.ts"]
+  "include": ["src", "vite.config.ts", "scripts/youtube-helper.ts", "scripts/youtube-helper.test.ts", "electron"]
 }

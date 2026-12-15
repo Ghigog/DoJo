@@ -1,7 +1,7 @@
 {
   "name": "dojo",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,12 +9,17 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "desktop:build": "vite build --mode desktop --outDir dist-desktop && vite build --config vite.electron.config.ts",
+    "desktop": "npm run desktop:build && electron .",
+    "desktop:dist": "npm run desktop:build && electron-builder --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.7",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
@@ -28,5 +33,7 @@
     "@fontsource/space-mono": "^5.3.0",
     "soundtouchjs": "^0.3.0",
     "web-audio-beat-detector": "^8.2.39"
-  }
+  },
+  "description": "DoJo, the DJ trainer",
+  "main": "dist-electron/main.js"
 }

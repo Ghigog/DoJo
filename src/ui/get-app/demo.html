@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Get the app · DoJo</title>
+  </head>
+  <body style="padding: 48px; display: flex; gap: 220px">
+    <script type="module">
+      import '../../styles/fonts.ts';
+      import '../../styles/tokens.css';
+      import '../../styles/global.css';
+      import '../../styles/layout.css';
+      import { createGetApp } from './get-app.ts';
+      for (const os of ['mac', 'windows']) {
+        const mark = document.createElement('div');
+        mark.className = 'app-mark';
+        mark.innerHTML = '<h1>DoJo</h1>';
+        const { el } = createGetApp({ mark, os });
+        el.querySelector('.dojo-get-app-card').style.opacity = '1';
+        document.body.append(el);
+      }
+    </script>
+  </body>
+</html>

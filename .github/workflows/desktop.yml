@@ -1,0 +1,72 @@
+# Builds the desktop app for Mac and Windows and publishes it as a GitHub Release. Runs only when started
+# by hand: Actions -> Desktop app -> Run workflow (like Deploy, merging never releases).
+#
+# The release's files keep fixed names, DoJo-mac.dmg and DoJo-windows.exe, so the site's download card
+# (src/ui/get-app/get-app.ts) links to releases/latest/download/<name> and always gets the newest build.
+# Unsigned for now: see "Desktop app" in README.md for how users open it the first time.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            file: release/DoJo-mac.dmg
+          - os: windows-latest
+            file: release/DoJo-windows.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build and pack
+        run: npm run desktop:dist -- -c.extraMetadata.version=0.1.${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 0.1.${{ github.run_number }}
+        run: |
+          gh release create "desktop-v$VERSION" out/DoJo-mac.dmg out/DoJo-windows.exe \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "DoJo desktop $VERSION" \
+            --latest \
+            --notes "DoJo for Mac (Apple silicon and Intel) and Windows. The apps aren't signed yet: on a Mac, open it once, then System Settings › Privacy & Security › Open Anyway; on Windows, if SmartScreen warns, More info › Run anyway."
