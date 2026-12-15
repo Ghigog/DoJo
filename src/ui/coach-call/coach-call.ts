@@ -52,9 +52,16 @@ export function callWords(c: CalledTrick): CallWords {
   }
 }
 
-/** The step, led by "Sync first" while the decks' tempos are apart, or "Line up the kicks first" while they flam. */
-export function stepText(how: string, matchFirst = false, kicksFirst = false): string {
-  const first = matchFirst ? 'Sync first' : kicksFirst ? 'Line up the kicks first' : null;
+/**
+ * The step, led by "Sync first" while the decks' tempos are apart, or "Line up the kicks first" while they flam, and
+ * for a drop by "Stop the other deck on a beat first" while it still rolls.
+ */
+export function stepText(how: string, matchFirst = false, kicksFirst = false, cueFirst = false): string {
+  const stop = 'stop the other deck on a beat';
+  const first = matchFirst && cueFirst ? `Sync and ${stop} first`
+    : matchFirst ? 'Sync first'
+      : cueFirst ? `${stop.charAt(0).toUpperCase()}${stop.slice(1)} first`
+        : kicksFirst ? 'Line up the kicks first' : null;
   return first ? `${first}, then ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
 }
 
@@ -139,7 +146,7 @@ export function createCoachCall({ onDismiss }: { onDismiss: () => void }) {
     if (v.status === 'open') {
       // The trick's name stays small above the goal, so the DJ learns it without having to decode it.
       kicker.textContent = v.combo ? `${TRICKS[id].name} for ${v.combo.name}` : `Coach calls ${TRICKS[id].name}`;
-      text.textContent = stepText(words.how, v.matchFirst, v.kicksFirst);
+      text.textContent = stepText(words.how, v.matchFirst, v.kicksFirst, v.cueFirst);
       bars.textContent = barsText(v.barsLeft);
       bars.dataset.final = String(v.barsLeft <= 4);
       bars.hidden = false;

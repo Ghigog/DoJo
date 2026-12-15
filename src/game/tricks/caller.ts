@@ -67,6 +67,8 @@ export interface CallView {
    * line them up first. Live, once both decks' clocks have settled after a start or jump.
    */
   kicksFirst?: boolean;
+  /** A Drop! or Dabbul Drop! call while the other deck still rolls: stop it on a beat first, then drop it. Live. */
+  cueFirst?: boolean;
 }
 
 export interface CallerOptions {
@@ -104,8 +106,9 @@ export function candidates(s: Snapshot, sides: Sides, inLine: ReadonlySet<string
   if (!sides.both) {
     // Strict (a combo's next part): tempos apart, so matching by ear is the only trick that doesn't trainwreck.
     if (!evenIfApart && apart) return inLine.has('marsta') ? [] : [{ id: 'marsta' }];
-    if (!inc.playing) list.push({ id: 'drop' }, { id: 'dabbul' });
-    else if (isMatched) list.push({ id: 'scratcha' });
+    // A drop or a double drop even while it rolls (in the headphones): the call says to stop it on a beat first.
+    list.push({ id: 'drop' }, { id: 'dabbul' });
+    if (inc.playing && isMatched) list.push({ id: 'scratcha' });
     list.push({ id: 'raida' }, { id: 'blenda' }, { id: 'backwud' });
     if (isMatched) list.push({ id: 'kat' });
     for (const band of BANDS) {
@@ -191,6 +194,9 @@ export function createTrickCaller({ onChange = () => {}, random = Math.random }:
     ...(status && call?.combo ? { combo: stepsFor(call.combo, inLine) } : {}),
     ...(status === 'open' && call && call.id !== 'marsta' && last && tempoApart(last) ? { matchFirst: true } : {}),
     ...(status === 'open' && call?.id === 'blenda' && last && kicksApart(last) ? { kicksFirst: true } : {}),
+    ...(status === 'open' && (call?.id === 'drop' || call?.id === 'dabbul') && call.in && last?.decks[call.in].playing
+      ? { cueFirst: true }
+      : {}),
   });
   /** Both decks play at matched speeds, settled, with the kicks over 1/8 beat apart: no Blenda! until they line up. */
   function kicksApart(s: Snapshot): boolean {
