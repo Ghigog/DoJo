@@ -23,7 +23,7 @@ import { createCrateRegistry } from './crates';
 import { browserLibraryDeps } from '../library/browser';
 import type { PickedFile } from '../library/providers';
 import { createCrate, type Crate, type CrateAction, type CrateMenuItem, type CratePick } from '../ui/crate/crate';
-import { sleeveLook } from '../ui/disc/look';
+import { tapeLook } from '../ui/disc/look';
 import type { Album } from '../library/albums';
 import { loadButtonChoice, saveButtonChoice } from './source-buttons';
 import { extraCrates, loadShelves, saveShelves, shelfCrate, type Shelf } from './shelves';
@@ -452,7 +452,7 @@ export function createApp(root: HTMLElement): void {
   ) => {
     const entry = registry.get(source.id);
     if (!entry) return;
-    const look = album ? sleeveLook(album) : null;
+    const look = album ? tapeLook(album, track.key) : null;
     if (entry.kind === 'local') {
       void entry.crate.open(track.key).then((blob) => decks[side].load(new File([blob], track.title), look));
     } else {
