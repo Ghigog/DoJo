@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { crossfadeGains, eqValueToDb } from './curves';
 import { createMixer } from './mixer';
-import { routeFor } from './route';
+import { defaultOutputId, routeFor } from './route';
 
 describe('crossfadeGains', () => {
   it('is A only, equal-power centre, B only', () => {
@@ -81,6 +81,20 @@ describe('createMixer', () => {
     expect(gains[7].gain.value).toBeCloseTo(0, 10);
     expect(gains[10].gain.value).toBe(1);
     expect(m.getLevel()).toBeCloseTo(0.5);
+  });
+});
+
+describe('defaultOutputId', () => {
+  it('finds the real device behind Default, by name or by group', () => {
+    const out = (deviceId: string, label: string, groupId = '') => ({ kind: 'audiooutput', deviceId, label, groupId });
+    expect(defaultOutputId([out('default', 'Default - Phones', 'g'), out('p', 'Phones', 'g'), out('s', 'Speakers', 'h')])).toBe('p');
+    expect(defaultOutputId([out('default', '', 'h'), out('p', '', 'g'), out('s', '', 'h')])).toBe('s');
+    expect(defaultOutputId([out('p', 'Phones')])).toBe('');
+  });
+
+  it('counts Default and the device it is as one device', () => {
+    expect(routeFor({ main: '', cue: 'p' }, true, true, 'p')).toBe('split');
+    expect(routeFor({ main: '', cue: 'p' }, true, true, 's')).toBe('separate');
   });
 });
 

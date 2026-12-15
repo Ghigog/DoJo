@@ -1,8 +1,9 @@
 import type { Mixer } from '../../audio/mixer/mixer';
+import { defaultOutputId } from '../../audio/mixer/route';
 
 /** The browser calls the picker needs; injectable for tests. */
 export interface DeviceSource {
-  enumerateDevices(): Promise<{ kind: string; deviceId: string; label: string }[]>;
+  enumerateDevices(): Promise<{ kind: string; deviceId: string; label: string; groupId?: string }[]>;
   /** Asks once for device names (browsers hide them until the page may use a microphone). */
   unlockNames?(): Promise<void>;
   onChange?(listener: () => void): void;
@@ -73,8 +74,9 @@ export function createOutputPickers(
 
   const refresh = async () => {
     const all = await devices.enumerateDevices().catch(() => []);
-    const outs = all.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const outs = all.filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
     named = outs.some((d) => d.label);
+    mixer.setDefaultOutput(defaultOutputId(all));
     list = [{ id: '', name: 'Default' }, ...outs.map((d, i) => ({ id: d.deviceId, name: deviceName(d.label, i) }))];
     // A saved device that is gone falls back to the default.
     const outputs = mixer.getOutputs();

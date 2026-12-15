@@ -47,6 +47,8 @@ export interface Mixer {
   /** Where the main and headphone mixes go ('' = the system default). */
   setOutputs(choice: OutputChoice): Promise<void>;
   getOutputs(): OutputChoice;
+  /** Which device the system default ('') is now, so a picker naming that device counts as the same one. */
+  setDefaultOutput(deviceId: string): void;
   /** How the two mixes are routed now (see `routeFor`). */
   getRoute(): OutputRoute;
   /** Whether each mix can go to its own device here. */
@@ -139,6 +141,7 @@ export function createMixer(ctx: AudioContext, options: MixerOptions = {}): Mixe
   const flat = () => ({ volume: 1, eq: { low: 0, mid: 0, high: 0 }, cue: false });
   const state: MixerState = { crossfader: 0, channels: { A: flat(), B: flat() }, main: 1, phones: 1 };
   let outputs: OutputChoice = { main: '', cue: '' };
+  let defaultId = '';
   let route: OutputRoute | null = null;
   const listeners: ((route: OutputRoute) => void)[] = [];
 
@@ -150,7 +153,7 @@ export function createMixer(ctx: AudioContext, options: MixerOptions = {}): Mixe
     }
   };
   const applyRoute = () => {
-    const next = routeFor(outputs, state.channels.A.cue || state.channels.B.cue, canPick);
+    const next = routeFor(outputs, state.channels.A.cue || state.channels.B.cue, canPick, defaultId);
     if (next === route) return;
     route = next;
     disconnect(analyser);
@@ -215,6 +218,11 @@ export function createMixer(ctx: AudioContext, options: MixerOptions = {}): Mixe
       applyRoute();
     },
     getOutputs: () => ({ ...outputs }),
+    setDefaultOutput(id) {
+      if (id === defaultId) return;
+      defaultId = id;
+      applyRoute();
+    },
     getRoute: () => route ?? 'stereo',
     canPickDevices: () => canPick,
     onRouteChange(listener) {

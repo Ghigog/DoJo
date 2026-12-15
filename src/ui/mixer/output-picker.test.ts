@@ -6,10 +6,14 @@ import { createOutputPickers, deviceName } from './output-picker';
 
 function fakeMixer(cued: () => boolean) {
   let outputs: OutputChoice = { main: '', cue: '' };
+  let defaultId = '';
   const listeners: ((r: OutputRoute) => void)[] = [];
   const mixer = {
     getOutputs: () => ({ ...outputs }),
-    getRoute: () => routeFor(outputs, cued(), true),
+    getRoute: () => routeFor(outputs, cued(), true, defaultId),
+    setDefaultOutput: (id: string) => {
+      defaultId = id;
+    },
     setOutputs: vi.fn(async (next: OutputChoice) => {
       outputs = { ...next };
       for (const l of listeners) l(mixer.getRoute());
@@ -58,5 +62,25 @@ describe('createOutputPickers', () => {
     fire();
     expect(pickers.main.selectedOptions[0].textContent).toBe('Default · R');
     expect(pickers.cue.selectedOptions[0].textContent).toBe('Default · L');
+  });
+
+  it('splits when one picker is Default and the other names the device the default is', async () => {
+    const { mixer } = fakeMixer(() => true);
+    const pickers = createOutputPickers(mixer, {
+      enumerateDevices: async () => [
+        { kind: 'audiooutput', deviceId: 'default', label: 'Default - External Headphones', groupId: 'g1' },
+        { kind: 'audiooutput', deviceId: 'phones', label: 'External Headphones', groupId: 'g1' },
+        { kind: 'audiooutput', deviceId: 'spk', label: 'MacBook Air Speakers', groupId: 'g2' },
+      ],
+    }, null);
+    await flush();
+    pickers.cue.value = 'phones';
+    pickers.cue.dispatchEvent(new Event('change'));
+    await flush();
+    expect(mixer.getRoute()).toBe('split');
+    pickers.main.value = 'spk';
+    pickers.main.dispatchEvent(new Event('change'));
+    await flush();
+    expect(mixer.getRoute()).toBe('separate');
   });
 });
