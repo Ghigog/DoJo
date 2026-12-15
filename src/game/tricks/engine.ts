@@ -5,7 +5,7 @@ import {
   atEnd, audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
-import { phaseWords, recordWords, speedWords, unnudged } from './match-words';
+import { HOLD_WORDS, LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, speedWords, unnudged } from './match-words';
 import { AUDIBLE_GAIN, swapCounts, swapTurns, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
@@ -128,8 +128,8 @@ function barWords(d: DeckSnap, o: DeckSnap): string | undefined {
  * The Marsta! bar's live line while the hold builds: the kicks' gap in ms (or "Locked.") and, if apart, the bars.
  * The fix is on the record: a nudge would make it a sync.
  */
-function holdWords(d: DeckSnap, o: DeckSnap, id: DeckId, beat: number): string {
-  return [recordWords(o, d, id, beat) ?? 'Locked.', barWords(d, o)].filter(Boolean).join(' ');
+function holdWords(d: DeckSnap, o: DeckSnap, id: DeckId, beat: number, steady: boolean): string {
+  return [recordWords(o, d, id, beat) ?? (steady ? 'Locked.' : HOLD_WORDS), barWords(d, o)].filter(Boolean).join(' ');
 }
 /** Timed tricks' star ladder: ★ on a beat, ★★ on a bar's first beat, ★★★ on a new 8-bar section. */
 const ladder = (beats: number | null): Stars =>
@@ -259,6 +259,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let marstaBanked = 0;
   /** Last time either deck was nudged (, or .): a nudge counts as a sync for Marsta! (Dylan), so no Marsta! since. */
   let lastNudge = -Infinity;
+  /** Since when the kicks have sat within `LOCK_MS`, speeds matched and no nudge held; null when they don't. */
+  let lockSince: number | null = null;
 
   const beatOf = (s: Snapshot, id: DeckId) => beatSeconds(s.decks[id]) ?? beatSeconds(s.decks[other(id)]) ?? DEFAULT_BEAT;
 
@@ -398,6 +400,19 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     return tg <= 0.0025 ? 2 : 1;
   }
   /**
+   * The kicks' lock, held: within `LOCK_MS`, speeds matched and no nudge held on either deck. One reading isn't
+   * enough (Nico: a nudge or a push sweeping past the spot went "Synced!"): `lockHeld` needs it held `LOCK_HOLD_BEATS`.
+   */
+  function trackLock(s: Snapshot) {
+    const { A: a, B: b } = s.decks;
+    const beat = beatSeconds(a) ?? beatSeconds(b);
+    const ms = beat === null ? null : phaseMs(a, b, beat);
+    const on = a.playing && b.playing && !a.nudge && !b.nudge && matched(a, b) && ms !== null && ms <= LOCK_MS;
+    lockSince = on ? (lockSince ?? s.t) : null;
+  }
+  const lockHeld = (s: Snapshot) => lockSince !== null && s.t - lockSince >= LOCK_HOLD_BEATS * beatOf(s, 'A') - 1e-6;
+
+  /**
    * The Marsta! matching guide: both decks play, speeds within 3%, not locked yet (or drifted apart again). Says
    * which way to go: the speed gap and the slider's way, else the kicks' gap in ms and the nudge key (judged without
    * a held nudge, so it reads live while the DJ nudges). Shown after a Sync too (the kicks still need lining up),
@@ -416,7 +431,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     // the running, the fix is on the record; once synced anyway, the nudge keys.
     const hand = byHand(id);
     const beat = beatSeconds(unnudged(o)) ?? beatOf(s, id);
-    const locked = hand ? 'Locked.' : lastNudge > Math.max(decks.A.lastSync, decks.B.lastSync) ? 'Synced! Nudged: no Marsta.' : 'Synced! No Marsta.';
+    const locked = !lockHeld(s) ? HOLD_WORDS : hand ? 'Locked.' : lastNudge > Math.max(decks.A.lastSync, decks.B.lastSync) ? 'Synced! Nudged: no Marsta.' : 'Synced! No Marsta.';
     const hint = speedWords(o, d, id) ??
       (settled ? (hand ? recordWords : phaseWords)(o, d, id, beat) ?? locked : null);
     if (!hint) return null;
@@ -735,13 +750,13 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       // apart, and the sync status ("Syncing…" / "Synced!") keeps helping until they're locked.
       if (marstaBanked) {
         const beat = beatSeconds(unnudged(o)) ?? beatOf(s, id);
-        const hint = recordWords(o, s.decks[id], id, beat) ?? 'Locked.';
+        const hint = recordWords(o, s.decks[id], id, beat) ?? (lockHeld(s) ? 'Locked.' : HOLD_WORDS);
         items.push({ key: 'marsta', id: 'marsta', value: 0, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint });
         continue;
       }
       // Building toward its bar (it lands there and goes).
       const value = Math.min(MARSTA_BEATS, (s.t - since) / beatOf(s, id));
-      const hint = holdWords(s.decks[id], o, id, beatSeconds(unnudged(o)) ?? beatOf(s, id));
+      const hint = holdWords(s.decks[id], o, id, beatSeconds(unnudged(o)) ?? beatOf(s, id), lockHeld(s));
       items.push({ key: 'marsta', id: 'marsta', value, max: MARSTA_BEATS, unit: 'beats', marks: [{ at: MARSTA_BEATS, stars: 1 }], hint });
     }
     // Banked short of ★★★: no standing tip (Nico: it never went away). The landed card says the next star once.
@@ -839,7 +854,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       items.push({
         key: 'marsta', id: 'marsta', value: (s.t - since) / beat, max: 16, unit: 'beats',
         marks: [{ at: MARSTA_BEATS, stars: 1 }, { at: 16, stars: 3 }],
-        hint: holdWords(s.decks[L.in], s.decks[L.out], L.in, beatSeconds(unnudged(s.decks[L.out])) ?? beat),
+        hint: holdWords(s.decks[L.in], s.decks[L.out], L.in, beatSeconds(unnudged(s.decks[L.out])) ?? beat, lockHeld(s)),
       });
     } else {
       // Not locked, or drifted apart again after landing it: the guide says which way.
@@ -1016,6 +1031,7 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     }
     trackBands(s, prev);
     if (s.decks.A.nudge || s.decks.B.nudge) lastNudge = s.t;
+    trackLock(s);
     trackByEar(s);
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];

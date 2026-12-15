@@ -759,9 +759,38 @@ describe('trick engine', () => {
       r.run(8);
       expect(hints(r).at(-1)).toBe('Deck B 50 ms ahead: hold ,');
       r.state.B.position -= 0.05;
-      r.run(1);
+      r.run(1); // 2 beats in the spot: not held long enough yet
+      expect(hints(r).at(-1)).toBe('Hold it there.');
+      r.run(1.2); // past 4 beats
       expect(hints(r).at(-1)).toBe('Synced! No Marsta.');
       expect(r.names()).not.toContain('marsta');
+    });
+
+    it('never says locked while a nudge sweeps the kicks past the spot, only once they hold there 4 beats', () => {
+      const r = cue({});
+      r.engine.note({ t: r.now(), deck: 'B', type: 'sync' });
+      r.state.B.position += 0.06;
+      r.run(4);
+      // Hold , : B slows 3% and its kicks sweep from 60 ms ahead, through the spot, to 60 ms behind.
+      r.state.B = { ...r.state.B, tempo: -3, nudge: -3 };
+      r.run(4, () => { r.state.B.position -= 0.03 * STEP; });
+      expect(hints(r).some((h) => h === 'Locked.' || h?.startsWith('Synced!'))).toBe(false);
+      // Let go 10 ms ahead... then put it on the spot and leave it: 2 beats is not enough, 4 is.
+      r.state.B = { ...r.state.B, tempo: 0, nudge: 0, position: r.state.A.position + 8 };
+      r.run(1);
+      expect(hints(r).at(-1)).toBe('Hold it there.');
+      r.run(1.2);
+      expect(hints(r).at(-1)).toBe('Synced! Nudged: no Marsta.');
+    });
+
+    it('a push on the record that passes through the spot is no lock', () => {
+      const r = cue({});
+      r.state.B.position += 0.05;
+      r.run(4);
+      // Swept from 50 ms ahead to 50 ms behind over one beat.
+      r.run(0.5, () => { r.state.B.position -= 0.1 / 15; });
+      r.run(1);
+      expect(hints(r).some((h) => h === 'Locked.')).toBe(false);
     });
 
     it('guides with both decks heard and no line open (after a bail)', () => {

@@ -4,7 +4,7 @@ import {
   AUDIBLE_GAIN, KILLED, SWAP_GAP_BEATS, SWAP_TURN_BEATS, WASH_BEATS, katWindowBeats, WASH_JUMP, audible, beatAt, faderGain, matched, offBeat, offPhrase, phaseGap, swapCounts, tempoGap, type DeckId, type DeckSnap,
   type Snapshot, type SwapTurns,
 } from '../tricks/signals';
-import { LOCK_MS, phaseMs, phaseWords, recordWords, signedPhase, speedWords } from '../tricks/match-words';
+import { LOCK_HOLD_BEATS, LOCK_MS, phaseMs, phaseWords, recordWords, signedPhase, speedWords } from '../tricks/match-words';
 
 /**
  * The tutorial's lessons: one per trick, in the design doc's difficulty order. Each lesson is a list of
@@ -267,7 +267,8 @@ const align: Step = {
     return c.i.playing && matched(c.o, c.i) && g !== null && g <= 1 / 8;
   },
   undone: (c) => (c.i.playing ? 'The beats drifted apart.' : `Deck ${c.in} stopped.`),
-  holdBeats: 2,
+  // Held there, like the sync status's "Synced!": sweeping past the spot isn't a lock (Nico).
+  holdBeats: LOCK_HOLD_BEATS,
   breathe: 1,
   praise: 'Locked.',
   hint: phaseHint,

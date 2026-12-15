@@ -33,6 +33,14 @@ export function speedWords(o: DeckSnap, i: DeckSnap, inId: DeckId): string | nul
 /** Kicks this close (ms) read as locked: the ms readout goes on until then, so the DJ can get as tight as ★★★ needs. */
 export const LOCK_MS = 10;
 
+/**
+ * Beats the kicks must stay within `LOCK_MS` (speeds matched, no nudge held) before the guide says "Locked." (Nico:
+ * sweeping past the spot while nudging is no lock). Until then it says `HOLD_WORDS`.
+ */
+export const LOCK_HOLD_BEATS = 4;
+/** The guide's line while the kicks sit within `LOCK_MS` but haven't held there `LOCK_HOLD_BEATS` yet. */
+export const HOLD_WORDS = 'Hold it there.';
+
 /** How far apart two decks' kicks are, in ms (unsigned), or null without both grids. */
 export function phaseMs(o: DeckSnap, i: DeckSnap, beat: number): number | null {
   const p = signedPhase(o, i);

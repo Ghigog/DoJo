@@ -35,6 +35,10 @@ describe('sync status', () => {
     // A ★ Marsta! can land with the kicks 1/8 beat apart: still Syncing….
     s.progress([marsta('Deck B 80 ms behind: push its record on.')]);
     expect(s.el.dataset.state).toBe('syncing');
+    // On the spot but not held 4 beats yet (or swept past it): still Syncing….
+    s.progress([marsta('Hold it there.')]);
+    expect(s.el.dataset.state).toBe('syncing');
+    expect(s.el.querySelector('.dojo-sync-detail')!.textContent).toBe('Hold it there.');
     s.progress([marsta('Locked. Bars 1 beat apart: ★★★ needs them in line.', 3)]);
     expect(s.el.querySelector('.dojo-sync-word')!.textContent).toBe('Synced!');
     expect(timers.map((t) => t.ms)).toEqual([SYNCED_MS]);
@@ -45,6 +49,7 @@ describe('sync status', () => {
     expect(s.el.dataset.state).toBe('idle');
     // A wobble round the lock stays quiet.
     s.progress([marsta('Deck B 14 ms ahead: hold its record back.')]);
+    s.progress([marsta('Hold it there.')]);
     s.progress([marsta('Locked.')]);
     expect(s.el.dataset.state).toBe('idle');
     // Clearly apart again: Syncing….
