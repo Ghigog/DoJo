@@ -10,6 +10,7 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:
 import { extname, join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { ensureYtDlp } from './yt-dlp-install.ts';
+import { MAX_TRACK_SECONDS, tooLong } from '../src/library/track-limit.ts';
 import { HELPER_HEADER, MIX_ENTRIES, PLAYLIST_ID, VIDEO_ID, isMix, playlistUrl } from '../src/cloud/youtube/links.ts';
 
 export const YOUTUBE_FLAG_ENV = 'DOJO_YOUTUBE';
@@ -19,8 +20,8 @@ export const YOUTUBE_COOKIES_ENV = 'DOJO_YOUTUBE_COOKIES';
 export const BOT_CHECK_PAUSE_MS = 10 * 60 * 1000;
 /** Playlists longer than this are cut (each track is fetched once for its BPM). */
 export const MAX_PLAYLIST_ENTRIES = 300;
-/** Longer videos (and live streams) are refused: 3 hours covers long DJ mixes. */
-export const MAX_SECONDS = 3 * 60 * 60;
+/** Longer videos (and live streams) are left out of listings and refused: no tracks over 15 minutes (Nico). */
+export const MAX_SECONDS = MAX_TRACK_SECONDS;
 /** Sent with the helper's own page reads, so YouTube serves its usual desktop page. */
 /** The web client version YouTube's JSON API is asked as, unless the page names its own. */
 const INNERTUBE_VERSION = '2.20261201.01.00';
@@ -257,6 +258,7 @@ export function entryFromInfo(e: RawEntry): HelperEntry | null {
   if (UNAVAILABLE.test(title)) return null;
   if (e.is_live === true || e.live_status === 'is_live' || e.live_status === 'is_upcoming') return null;
   const duration = typeof e.duration === 'number' && e.duration > 0 ? e.duration : null;
+  if (tooLong(duration)) return null; // an hour-long mix in a playlist stays out of the crate
   const artist = text(e.artist, e.creator);
   const channel = text(e.channel, e.uploader);
   return { id: e.id, title, duration, ...(artist ? { artist } : {}), ...(channel ? { channel } : {}) };
@@ -639,7 +641,7 @@ export function createYouTubeHelper({
         '--no-warnings',
         '--no-progress',
         '--match-filter',
-        `!is_live & duration < ${MAX_SECONDS}`,
+        `!is_live & duration <= ${MAX_SECONDS}`,
         '-o',
         join(tmp, `${id}.%(ext)s`),
         `https://www.youtube.com/watch?v=${id}`,
@@ -647,7 +649,7 @@ export function createYouTubeHelper({
       if (r.code !== 0) throw failed(r.stderr);
       blockedUntil = 0;
       const file = readdirSync(tmp).find((f) => f.startsWith(`${id}.`) && !f.endsWith('.part'));
-      if (!file) throw new HelperError(422, 'That video is live or longer than 3 hours, so DoJo skipped it.');
+      if (!file) throw new HelperError(422, 'That video is live or longer than 15 minutes, so DoJo skipped it.');
       const target = join(cacheDir, file);
       renameSync(join(tmp, file), target);
       return target;

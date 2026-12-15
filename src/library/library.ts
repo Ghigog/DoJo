@@ -1,3 +1,4 @@
+import { tooLong } from './track-limit';
 import { groupAlbums, type Album, type ScannedTrack } from './albums';
 import { blobReader, readTags as defaultReadTags, type RangeReader, type TrackTags } from './tags/tags';
 import { TAGS_VERSION, type TrackCache } from './track-cache';
@@ -141,6 +142,15 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
   function update(key: string, patch: Partial<ScannedTrack>): void {
     const t = tracks.get(key);
     if (!t) return;
+    if (tooLong(patch.duration)) {
+      // Over the crate's limit (an hour-long mix): it leaves the crate, and its cached length keeps it out next time.
+      tracks.delete(key);
+      files.delete(key);
+      waiting.delete(key);
+      stale.delete(key);
+      changed();
+      return;
+    }
     // A fresh object, so albums from an earlier state() stay as they were.
     tracks.set(key, { ...t, ...patch });
     changed();

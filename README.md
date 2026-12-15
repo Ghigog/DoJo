@@ -91,7 +91,7 @@ The browser calls Koofr directly over HTTPS (`https://app.koofr.net`, which allo
 - The dev server runs yt-dlp on your machine (`scripts/youtube-helper.ts`, routes under `/__yt`) and keeps fetched audio in `.cache/youtube/` (gitignored), so a track loads instantly the second time. A playlist crate fetches every track once in the background for its BPM. Delete the folder to clear it.
 - If a deck says **YouTube wants a sign-in check**, YouTube is asking your connection to prove it isn't a bot (it can happen after a playlist crate fetches many tracks in a row). Restart the dev server with your browser's YouTube cookies: `DOJO_YOUTUBE_COOKIES=chrome npm run dev` (or `firefox`, `safari`, `brave`, `edge`: the browser where you're signed in to YouTube; on a Mac, Chrome asks once for keychain access, and Safari needs Full Disk Access for your terminal). yt-dlp reads the cookies on your machine; nothing else gets them. After a bot check the helper stops fetching new tracks for 10 minutes (already-fetched tracks still load), so the crate's background reads don't make it worse; restarting the dev server clears that.
 - It's on by default in `npm run dev`; `DOJO_YOUTUBE=0 npm run dev` turns it off. It is never in `npm run build`, so the deployed site has no YouTube code or helper.
-- Live streams and videos over 3 hours are refused. Playlists stop at 300 tracks.
+- Live streams and videos over 15 minutes are left out of crates and refused (no tracks over 15 minutes in any crate). Playlists stop at 300 tracks.
 - This downloads audio from YouTube, which YouTube's Terms of Service don't allow. It's for private practice on your own machine only; don't run the helper anywhere other people can reach it.
 
 ## More

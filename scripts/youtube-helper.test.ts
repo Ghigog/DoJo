@@ -146,7 +146,7 @@ describe('pure helpers', () => {
     expect(listing.entries).toEqual([{ id: 'aaaaaaaaaaa', title: 'Ok', duration: 10, artist: 'Lola Ferro', channel: 'Lola Ferro - Topic' }]);
   });
 
-  it('drops private, deleted and live entries from a playlist', () => {
+  it('drops private, deleted, live and over-15-minute entries from a playlist', () => {
     const listing = listingFromInfo({
       title: 'Mix',
       entries: [
@@ -154,9 +154,17 @@ describe('pure helpers', () => {
         { id: 'bbbbbbbbbbb', title: '[Private video]' },
         { id: 'ccccccccccc', title: 'Now live', live_status: 'is_live' },
         { id: 'bad', title: 'Bad id' },
+        { id: 'ddddddddddd', title: 'Hour-long mix', duration: 76 * 60 },
+        { id: 'eeeeeeeeeee', title: 'Just in', duration: 15 * 60 },
       ],
     });
-    expect(listing).toEqual({ title: 'Mix', entries: [{ id: 'aaaaaaaaaaa', title: 'Ok', duration: 10 }] });
+    expect(listing).toEqual({
+      title: 'Mix',
+      entries: [
+        { id: 'aaaaaaaaaaa', title: 'Ok', duration: 10 },
+        { id: 'eeeeeeeeeee', title: 'Just in', duration: 900 },
+      ],
+    });
   });
 
   it('refuses a live video', () => {
