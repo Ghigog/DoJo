@@ -6,7 +6,7 @@ import {
   type Snapshot,
 } from '../tricks/signals';
 import {
-  beatsToPhrase, lessonGroup, lessonTitle, letGoWords, TUTORIAL, type Ctx, type Lesson, type LetGo, type Measure, type Step, type StepAct, type Wash,
+  bandsDown, beatsToPhrase, eqUpWords, lessonGroup, lessonTitle, letGoWords, TUTORIAL, type Ctx, type Lesson, type LetGo, type Measure, type Step, type StepAct, type Wash,
 } from './lessons';
 import { signedPhase } from '../tricks/match-words';
 import { shortOf, type Short } from './targets';
@@ -230,6 +230,10 @@ export function createTutor({
   let breatheUntil = 0;
   /** Praise said in front of the next step, once the mix is live: no pause, no OK. */
   let praiseNote: { text: string; until: number } | null = null;
+  /** The lesson's mix landed with the deck left playing still missing a band: the coach has it put back first. */
+  let restoring = false;
+  /** The step id the coach marks while `restoring` (the playing deck's EQ, `targets.ts`). */
+  const RESTORE_STEP = 'eq-up';
   /** Basics: the snapshot when the open step came up, and how far past its cue `out` has played since. */
   let entrySnap: Snapshot | null = null;
   let pastCue = 0;
@@ -293,6 +297,7 @@ export function createTutor({
 
   function startLesson(again: boolean) {
     card = null;
+    restoring = false;
     phase = lesson() ? 'intro' : 'done';
     if (lesson() && group && lessonGroup(lesson()!) !== group) phase = 'done';
     if (phase === 'done') {
@@ -319,6 +324,7 @@ export function createTutor({
   const scratchDeck = () => (basics() ? out : other(out));
 
   function beginTry(s: Snapshot) {
+    restoring = false;
     // A Basics lesson runs on the deck that plays, else on one with a track, A first.
     const loaded = (id: DeckId) => !!s.decks[id].bpm;
     out = basics()
@@ -466,8 +472,11 @@ export function createTutor({
           break;
         }
         got.add('landed');
-        if (got.has(lesson()!.key)) finishLesson(true);
-        else missLesson(s);
+        if (!got.has(lesson()!.key)) missLesson(s);
+        // Landed, but the deck left playing is still missing a band (a Low killed to bring it in): put it back
+        // before the result, so no lesson leaves a track playing with no bass.
+        else if (bandsDown(s.decks[other(out)]).length) restoring = true;
+        else finishLesson(true);
         break;
       }
       case 'bail':
@@ -654,6 +663,18 @@ export function createTutor({
   /** Checks the open step; steps already met when they come up pass at once, so setup flows. */
   function check(s: Snapshot) {
     const l = lesson()!;
+    if (restoring) {
+      const down = bandsDown(s.decks[other(out)]);
+      if (!down.length) {
+        restoring = false;
+        onMood('cheer');
+        finishLesson(true);
+        return;
+      }
+      text = eqUpWords(other(out), down);
+      tone = 'say';
+      return;
+    }
     for (let guard = 0; guard < l.steps.length && phase === 'step'; guard++) {
       const step: Step = l.steps[stepIndex];
       const c = ctx(s);
@@ -747,8 +768,8 @@ export function createTutor({
     if (phase === 'step' && s && l) {
       const step = l.steps[stepIndex];
       const c = ctx(s);
-      hint = step.hint?.(c) ?? null;
-      if (step.countdown && c.o.playing) {
+      hint = restoring ? null : step.hint?.(c) ?? null;
+      if (!restoring && step.countdown && c.o.playing) {
         countdown = beatsToPhrase(c.o);
         const b = beatAt(c.o);
         // Lit from just before each beat, so the square and the beat land together.
@@ -771,7 +792,7 @@ export function createTutor({
       tone,
       countdown,
       pulse,
-      stepId: phase === 'step' && l ? l.steps[stepIndex].id : null,
+      stepId: phase === 'step' && l ? (restoring ? RESTORE_STEP : l.steps[stepIndex].id) : null,
       out: phase === 'step' && l ? out : null,
       step: phase === 'intro' ? 0 : stepIndex + 1,
       steps: l ? l.steps.length : 0,

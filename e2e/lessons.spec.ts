@@ -199,6 +199,10 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
     case 'in-low-up':
       if (s.decks[inc].eq.low < -0.1) await snapEq(dojo, inc, 'low', 'up');
       return;
+    // Landed with the playing deck's EQ still down: put it back before the result.
+    case 'eq-up':
+      for (const band of ['low', 'mid', 'high'] as const) if (s.decks[inc].eq[band] < -0.1) await snapEq(dojo, inc, band, 'up');
+      return;
     case 'in-low-down':
       return snapEq(dojo, inc, 'low', 'down');
     case 'out-low-down':
