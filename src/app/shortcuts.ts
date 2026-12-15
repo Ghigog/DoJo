@@ -99,11 +99,16 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
   if (glide) return alt ? { type: 'snap', ...glide } : { type: 'glide', ...glide, fast: shift };
   const eqDeck = EQ_RESET_KEYS[lower];
   if (eqDeck) return { type: 'flattenEq', deck: eqDeck };
-  // Alt / Option only snaps; every other Alt chord stays the browser's (Alt+← is Back).
+  // ←/→ pick the deck with or without Alt / Option, so a snap on one deck can follow a snap on
+  // the other without letting go (Nico: Tea!'s kill, then Alt+M on the other deck). That takes
+  // Alt+← (Back) from the browser on Windows; Mac's Back is Cmd+[ / Cmd+←.
+  if (lower === 'ArrowLeft') return { type: 'selectDeck', deck: 'A' };
+  if (lower === 'ArrowRight') return { type: 'selectDeck', deck: 'B' };
+  // Every other Alt chord stays the browser's.
   if (alt) return null;
   switch (lower) {
-    case '1': case 'ArrowLeft': return { type: 'selectDeck', deck: 'A' };
-    case '2': case 'ArrowRight': return { type: 'selectDeck', deck: 'B' };
+    case '1': return { type: 'selectDeck', deck: 'A' };
+    case '2': return { type: 'selectDeck', deck: 'B' };
     case ' ': case 'p': return { type: 'togglePlay' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };

@@ -52,8 +52,9 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('s', { ctrlKey: true }))).toBeNull();
     expect(resolveShortcut(key('s', { metaKey: true }))).toBeNull();
     expect(resolveShortcut(key('s', { altKey: true }))).toBeNull();
-    // Alt+← is the browser's Back.
-    expect(resolveShortcut(key('ArrowLeft', { altKey: true }))).toBeNull();
+    // ←/→ still pick the deck while Alt / Option is held (a snap on each deck in turn).
+    expect(resolveShortcut(key('ArrowLeft', { altKey: true }))).toEqual({ type: 'selectDeck', deck: 'A' });
+    expect(resolveShortcut(key('ArrowRight', { altKey: true, shiftKey: true }))).toEqual({ type: 'selectDeck', deck: 'B' });
     expect(resolveShortcut(key('a', { code: 'KeyA', metaKey: true }))).toBeNull();
   });
 
@@ -282,6 +283,16 @@ describe('createShortcuts', () => {
     // Shift the other way from double speed stops it.
     keydown('D', { shiftKey: true });
     expect(crossfader.setHeld).toHaveBeenLastCalledWith(false);
+  });
+
+  it('Alt+→ switches deck mid-chord, so Alt+M then snaps the other deck', () => {
+    keydown('˜', { code: 'KeyN', altKey: true });
+    expect(mixer.channels.A.eq.low.jump).toHaveBeenLastCalledWith(-1);
+    // Handled (so not the browser's Back / Forward).
+    expect(keydown('ArrowRight', { altKey: true })).toBe(false);
+    keydown('µ', { code: 'KeyM', altKey: true });
+    expect(mixer.channels.B.eq.low.jump).toHaveBeenCalled();
+    expect(mixer.channels.A.eq.low.jump).toHaveBeenCalledTimes(1);
   });
 
   it('Alt jumps an EQ to its next stop: kill, Flat, full', () => {
