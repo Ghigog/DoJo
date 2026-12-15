@@ -1,4 +1,4 @@
-import { beatAt, matched, phaseGap, tempoGap, type DeckId, type DeckSnap } from './signals';
+import { beatAt, tempoGap, type DeckId, type DeckSnap } from './signals';
 
 /**
  * The coach's live words for a beatmatch: how far apart two decks' speeds are and which way to slide, or how far
@@ -56,20 +56,8 @@ export const LOCK_HOLD_BEATS = 4;
 /** The guide's line while the kicks sit within `LOCK_MS` but haven't held there `LOCK_HOLD_BEATS` yet. */
 export const HOLD_WORDS = 'Hold it there.';
 
-/** Kicks within this many beats count as lined up for the tricks (Marsta!, Blenda!) and the lessons' align step. */
-export const LINED_UP = 1 / 8;
-/** Beats the decks must stay lined up for it to count: a bar (Marsta!'s hold, the lessons' align step). */
-export const LINED_UP_BEATS = 4;
-
-/**
- * The app's one rule for "lined up" (Nico: the lessons follow the same sync rules as free play): speeds matched on
- * the sliders (a held nudge is for the beats) and the kicks within `LINED_UP`. Held `LINED_UP_BEATS`, it's what
- * Marsta! needs, and what the lessons' align step waits for.
- */
-export function linedUp(a: DeckSnap, b: DeckSnap): boolean {
-  const gap = phaseGap(a, b);
-  return matched(unnudged(a), unnudged(b)) && gap !== null && gap <= LINED_UP;
-}
+/** Kicks this close (ms) for Marsta! ★★: closer than "synced", where two kicks sound as one. */
+export const TIGHT_MS = 10;
 
 /** How far apart two decks' kicks are, in ms (unsigned), or null without both grids. */
 export function phaseMs(o: DeckSnap, i: DeckSnap, beat: number): number | null {

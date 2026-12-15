@@ -52,7 +52,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   },
   blenda: {
     name: 'Blenda!', term: 'Long blend', points: 200, group: 'fade',
-    how: 'Play both tracks together, kicks locked, one Low down.',
+    how: 'Play both tracks together, synced (kicks within ±20 ms), one Low down.',
     stars: ['Together a bar, one Low down', 'Held 3 bars', 'Started on a section start, held 8 bars'],
     next: ['Hold it 3 bars for ★★.', 'Start on a section and hold 8 bars for ★★★.'],
   },
@@ -89,7 +89,7 @@ export const TRICKS: Record<TrickId, TrickDef> = {
   marsta: {
     name: 'Marsta!', term: 'Beatmatch by ear', points: 600, group: 'deck',
     how: 'Match tempo and kicks by ear and hold a bar: no Sync, no nudge (a nudge counts as synced), kicks lined up on the record. Fader can be down: it scores right away.',
-    stars: ['Matched by hand, held a bar', 'Speeds within 0.25%, kicks within 1/16 beat', 'Within 0.1%, bars lined up, held 4 bars, slider still'],
+    stars: ['Synced by hand (±20 ms), held a bar', 'Kicks within 10 ms', 'Within 10 ms, bars lined up, held 4 bars, slider still'],
     next: ['Match tighter for ★★.', 'Line up the bars and hold 4 for ★★★.'],
   },
   backwud: {

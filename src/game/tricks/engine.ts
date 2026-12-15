@@ -5,7 +5,7 @@ import {
   atEnd, audible, beatAt, beatSeconds, faderGain, KILLED, katWindowBeats, matched, offBeat, offPhrase, other, phaseGap, PHRASE_BEATS,
   playingBpm, tempoGap, WASH_BEATS, WASH_JUMP, biggestDrop, type ControlEvent, type DeckId, type DeckSnap, type Snapshot,
 } from './signals';
-import { HOLD_WORDS, inSync, linedUp, LINED_UP_BEATS, LOCK_HOLD_BEATS, phaseWords, recordWords, speedWords, unnudged } from './match-words';
+import { HOLD_WORDS, inSync, LOCK_HOLD_BEATS, phaseMs, phaseWords, TIGHT_MS, recordWords, speedWords, unnudged } from './match-words';
 import { AUDIBLE_GAIN, swapCounts, swapTurns, WASH_REST_SECONDS, washSpan, washStart } from './signals';
 
 export type TrickEvent =
@@ -335,14 +335,15 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
    * counts as synced; the kicks go in line on the record or by starting on the beat). Judged while both play, the
    * new deck's fader up or down (lining it up in the headphones counts).
    */
-  const MARSTA_BEATS = LINED_UP_BEATS;
+  const MARSTA_BEATS = LOCK_HOLD_BEATS;
   function trackByEar(s: Snapshot) {
     for (const id of ['A', 'B'] as const) {
       const tr = decks[id];
       const d = s.decks[id];
       const o = s.decks[other(id)];
       const settled = s.t >= tr.settleUntil && s.t >= decks[other(id)].settleUntil;
-      const ok = d.playing && o.playing && byHand(id) && settled && linedUp(d, o);
+      // Synced by the app's one rule (`inSync`: speeds within 0.1%, kicks within ±20 ms), by hand.
+      const ok = byHand(id) && settled && inSync(o, d, beatSeconds(unnudged(o)) ?? beatOf(s, id));
       tr.byEarSince = ok ? (tr.byEarSince ?? s.t) : null;
       tr.byEarTempo = ok
         ? { min: Math.min(tr.byEarTempo?.min ?? d.tempo, d.tempo), max: Math.max(tr.byEarTempo?.max ?? d.tempo, d.tempo) }
@@ -384,18 +385,17 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     land(s);
     freeProgressKey = '';
   }
-  /** Marsta! stars now: ★★ speeds within 0.25% and kicks within 1/16; ★★★ within 0.1%, held 4 bars, slider still. */
+  /** Marsta! stars now (★ is synced, ±20 ms): ★★ kicks within `TIGHT_MS` (10 ms); ★★★ that, bars lined up, held 4 bars, slider still. */
   function marstaStars(s: Snapshot, id: DeckId): Stars {
     const d = s.decks[id];
     const o = s.decks[other(id)];
-    const tg = tempoGap(d, o);
-    const gap = phaseGap(d, o);
+    const ms = phaseMs(o, d, beatSeconds(unnudged(o)) ?? beatOf(s, id));
     const tr = decks[id];
-    if (tg === null || gap === null || gap > TIGHT || tr.byEarSince === null) return 1;
+    if (ms === null || ms > TIGHT_MS || tr.byEarSince === null) return 1;
     const still = tr.byEarTempo !== null && tr.byEarTempo.max - tr.byEarTempo.min < 0.01;
     // ★★★ also needs the bars lined up, not just the kicks (Nico): a beat out is kick on kick but bar against bar.
-    if (tg <= 0.001 && still && barsApart(d, o) === 0 && s.t - tr.byEarSince >= 16 * beatOf(s, id)) return 3;
-    return tg <= 0.0025 ? 2 : 1;
+    if (still && barsApart(d, o) === 0 && s.t - tr.byEarSince >= 16 * beatOf(s, id)) return 3;
+    return 2;
   }
   /**
    * The kicks' lock, held: `inSync` (within `LOCK_MS`, speeds `STEADY`, no nudge held on either deck). One reading isn't
@@ -672,13 +672,12 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    // Blenda!: both heard and beatmatched, one Low down (Nico: two basses clash, so the blend is with one out), kicks
-    // within an eighth of a beat (anything Minging! lets play counts; 1/16 was tighter than a good hand nudge or the
-    // beat grid can hold). ★ held a bar, ★★ 3 bars, ★★★ a phrase blend: started on an 8-bar section start of the old
+    // Blenda!: both heard and synced by the app's one rule (`inSync`: speeds within 0.1%, kicks within ±20 ms, no nudge
+    // held), one Low down (Nico: two basses clash, so the blend is with one out). ★ held a bar, ★★ 3 bars, ★★★ a phrase blend: started on an 8-bar section start of the old
     // track and held the whole 8 bars.
     const gap = phaseGap(out, inc);
     const bassDown = out.eq.low <= DOWN || inc.eq.low <= DOWN;
-    if (both && bassDown && matched(out, inc) && gap !== null && gap <= ON_BEAT) {
+    if (both && bassDown && inSync(out, inc, beatSeconds(unnudged(out)) ?? beat)) {
       const prev = last;
       const step = prev ? (s.t - prev.t) / beat : 0;
       if (L.blendBeats === 0) {
