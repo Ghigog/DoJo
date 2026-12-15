@@ -17,7 +17,7 @@ export interface CrateFile {
   /** Cheap partial reads, when the provider has them (local files); tags are read up front then. */
   reader?: RangeReader;
   /** The whole file, for analysis and for loading into a deck. */
-  open(options?: { signal?: AbortSignal; onProgress?: (loaded: number, total: number | null) => void }): Promise<Blob>;
+  open(options?: { signal?: AbortSignal; onProgress?: (loaded: number, total: number | null) => void; background?: boolean }): Promise<Blob>;
 }
 
 /** A folder of tracks, local or cloud. */
@@ -172,7 +172,7 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
   function fetchFile(file: CrateFile): Promise<Blob> {
     let job = fetched.get(file.key);
     if (!job) {
-      job = file.open({ signal: abort.signal });
+      job = file.open({ signal: abort.signal, background: true });
       job.catch(() => undefined); // read (and handled) when its analysis comes round
       fetched.set(file.key, job);
     }

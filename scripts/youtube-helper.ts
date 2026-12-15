@@ -24,6 +24,8 @@ export const MAX_SECONDS = 3 * 60 * 60;
 /** Sent with the helper's own page reads, so YouTube serves its usual desktop page. */
 /** The web client version YouTube's JSON API is asked as, unless the page names its own. */
 const INNERTUBE_VERSION = '2.20261201.01.00';
+/** yt-dlp downloads the crates' background BPM reads may run at once (a deck's load never waits). */
+export const BACKGROUND_DOWNLOADS = 2;
 /** Wait before the last try at a page that came back without its tracks. */
 const PAGE_RETRY_MS = 1000;
 
@@ -654,16 +656,55 @@ export function createYouTubeHelper({
     }
   }
 
-  /** The cached file for a video, fetching it first if needed. */
-  function audio(id: string): Promise<string> {
+  // yt-dlp runs: a deck's load starts at once; background reads (the crates' BPM) take at most
+  // BACKGROUND_DOWNLOADS runs between them, so they never hold up a deck (yt-dlp's start-up alone
+  // is 15-20 s on some Macs).
+  let running = 0;
+  const backlog: { id: string; go: () => void }[] = [];
+  const startNext = () => {
+    while (running < BACKGROUND_DOWNLOADS && backlog.length) {
+      running++;
+      backlog.shift()!.go();
+    }
+  };
+  /** Resolves when this run may start. */
+  const slot = (id: string, background: boolean) =>
+    new Promise<void>((go) => {
+      if (!background) {
+        running++;
+        go();
+        return;
+      }
+      backlog.push({ id, go });
+      startNext();
+    });
+  const done = () => {
+    running--;
+    startNext();
+  };
+
+  /**
+   * The cached file for a video, fetching it first if needed. A `background` fetch waits its turn;
+   * a deck's asks for one still waiting moves it to the front and starts it now.
+   */
+  function audio(id: string, { background = false }: { background?: boolean } = {}): Promise<string> {
     if (!VIDEO_ID.test(id)) return Promise.reject(new HelperError(400, "That isn't a YouTube video id."));
     const hit = cached(id);
     if (hit) return Promise.resolve(hit);
     let job = inFlight.get(id);
-    if (!job) {
-      job = download(id).finally(() => inFlight.delete(id));
-      inFlight.set(id, job);
+    if (job) {
+      const queued = background ? -1 : backlog.findIndex((b) => b.id === id);
+      if (queued >= 0) {
+        const [b] = backlog.splice(queued, 1);
+        running++;
+        b.go();
+      }
+      return job;
     }
+    job = slot(id, background)
+      .then(() => download(id).finally(done))
+      .finally(() => inFlight.delete(id));
+    inFlight.set(id, job);
     return job;
   }
 
@@ -728,7 +769,7 @@ export function createYouTubeHelper({
         return;
       }
       if (url.pathname === '/audio') {
-        const file = await audio(url.searchParams.get('id') ?? '');
+        const file = await audio(url.searchParams.get('id') ?? '', { background: url.searchParams.get('bg') === '1' });
         if (req.destroyed) return; // the deck moved on; the file stays cached
         res.statusCode = 200;
         res.setHeader('Content-Type', contentTypeFor(file));
