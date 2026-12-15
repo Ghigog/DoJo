@@ -96,6 +96,8 @@ const STEPS: Record<string, Spec> = {
   'do-kat': [IN('crossfader-end')],
   'do-wosha:high': [OUT('high')],
   'do-marsta': [IN('fader'), [null, 'crossfader']],
+  // The Marsta! lesson's end: the kicks held in line on the record.
+  'hold-marsta': [IN('disc')],
   'do-backwud': [OUT('disc'), OUT('fader')],
   'do-chop:low': [OUT('low')],
   'do-scratcha': [IN('fader'), [null, 'crossfader'], IN('disc')],

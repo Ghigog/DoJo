@@ -185,6 +185,10 @@ async function perform(dojo: Dojo, v: View, log: string[]) {
     case 'bring-in-up':
     case 'do-marsta':
       return bringIn(dojo, inc);
+    // The Marsta! lesson ends on the match itself: keep the kicks where they are and wait for it to land.
+    case 'hold-marsta':
+      await page.waitForTimeout(3000);
+      return;
     case 'cue-beat':
     case 'cue-phrase':
       if (s.decks[inc].playing) {

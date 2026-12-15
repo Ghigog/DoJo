@@ -249,6 +249,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
   let practice = false;
   /** A lesson that keeps both basses up on purpose (Raida!, faders only): Rank! is not called. Practice only. */
   let mudOk = false;
+  /** A lesson about Marsta! alone (Nico: it's just syncing by hand): in practice it lands on its own, no transition. */
+  let soloOk = false;
   let lines = 0;
   let recent: string[][] = [];
   let lastLineEnd: number | null = null;
@@ -1073,7 +1075,8 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
       }
     }
 
-    if (!line && !practice) soloMarsta(s); // in a lesson Marsta! lands in the transition's line, with the parts it combos with
+    // In a lesson Marsta! lands in the transition's line, with the parts it combos with; the Marsta! lesson itself lets it land alone.
+    if (!line && (!practice || soloOk)) soloMarsta(s);
     if (line) {
       detect(s);
       bails(s);
@@ -1207,6 +1210,10 @@ export function createTrickEngine(onEvent: (e: TrickEvent) => void = () => {}) {
     /** In practice, lets both basses play together without a Rank! (a lesson with no EQ, like Raida!'s). */
     setMudOk: (on: boolean) => {
       mudOk = on;
+    },
+    /** In practice, lets Marsta! land on its own with no line open, as in free play (the Marsta! lesson). */
+    setSoloMarsta: (on: boolean) => {
+      soloOk = on;
     },
     getState: (): TrickState => ({ heat, tier: tierFor(heat), score, lines, line: line ? [...line.entries] : [] }),
   };
