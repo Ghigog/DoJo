@@ -52,6 +52,9 @@ describe('coach call bubble', () => {
   it('starts with Sync while the tempos are apart', () => {
     expect(stepText('Snap the crossfader across on a beat.', true)).toBe('Sync first, then snap the crossfader across on a beat.');
     expect(stepText('Snap the crossfader across on a beat.')).toBe('Snap the crossfader across on a beat.');
+    const drop = 'Transition to the other deck by playing it from its cue on a beat.';
+    expect(stepText(drop, false, false, true)).toBe('Stop the other deck on a beat first, then transition to the other deck by playing it from its cue on a beat.');
+    expect(stepText(drop, true, false, true)).toBe('Sync and stop the other deck on a beat first, then transition to the other deck by playing it from its cue on a beat.');
     expect(stepText('Mix both tracks by playing them together, one Low down, for a bar.', false, true))
       .toBe('Line up the kicks first, then mix both tracks by playing them together, one Low down, for a bar.');
     const call = createCoachCall({ onDismiss: () => {} });

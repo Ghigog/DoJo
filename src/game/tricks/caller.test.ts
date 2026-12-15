@@ -70,7 +70,7 @@ describe('trick caller', () => {
     expect(r.view().status).toBe('open');
     expect(r.view().barsLeft).toBe(WINDOW_BARS);
     // B rolls in the headphones, so a way to bring it in is on the list.
-    expect(['scratcha', 'raida', 'blenda', 'backwud', 'kat', 'swop', 'wosha', 'chop']).toContain(r.view().call?.id);
+    expect(['drop', 'dabbul', 'scratcha', 'raida', 'blenda', 'backwud', 'kat', 'swop', 'wosha', 'chop']).toContain(r.view().call?.id);
     // The call fell on the start of a bar of A.
     const opened = r.views.findIndex((v) => v.status === 'open');
     const beat = r.beatsAt[opened] % 4;
@@ -376,13 +376,23 @@ describe('candidates', () => {
     expect(candidates(snap({}, { playing: false }), sides, new Set(), { evenIfApart: true }).map((c) => c.id)).not.toContain('marsta');
   });
 
-  it('offers a drop or a double drop only while the new track is stopped, a scratch-in only while it rolls', () => {
+  it('offers a drop or a double drop whether the new track is stopped or rolls, a scratch-in only while it rolls', () => {
     const stopped = candidates(snap({}, { playing: false }), { out: 'A', in: 'B', both: false }, new Set());
     const rolling = candidates(snap({}, { playing: true, volume: 0 }), { out: 'A', in: 'B', both: false }, new Set());
     expect(stopped.map((c) => c.id)).toEqual(expect.arrayContaining(['drop', 'dabbul']));
     expect(stopped.some((c) => c.id === 'scratcha')).toBe(false);
-    expect(rolling.some((c) => ['drop', 'dabbul'].includes(c.id))).toBe(false);
-    expect(rolling.map((c) => c.id)).toContain('scratcha');
+    expect(rolling.map((c) => c.id)).toEqual(expect.arrayContaining(['drop', 'dabbul', 'scratcha']));
+  });
+
+  it('on a drop call while the other deck rolls, says to stop it on a beat first until it does', () => {
+    const r = rig();
+    r.state.B = cued();
+    r.run(1);
+    r.caller.request({ id: 'drop' });
+    expect(r.view().cueFirst).toBe(true);
+    r.state.B.playing = false;
+    r.run(0.1);
+    expect(r.view().cueFirst).toBeUndefined();
   });
 });
 
