@@ -54,6 +54,8 @@ import { trackFocusSource } from '../ui/focus-source';
 import { createAutoMix, type AutoMixView } from '../game/automix/automix';
 import type { Part, TrackChoice } from '../game/automix/plan';
 import { createAutoMixButton, createAutoMixStatus } from '../ui/auto-mix/auto-mix';
+import { createSurvival, type SurvivalView } from '../game/survival/survival';
+import { createSurvivalButton, createSurvivalMeter, createSurvivalOut } from '../ui/survival/survival';
 import { resolveShortcut } from './shortcuts';
 
 /** Room beside the coach (px) from which its bubble is laid out in columns, one short strip. */
@@ -432,8 +434,9 @@ export function createApp(root: HTMLElement): void {
     {
       sample: (snap) => {
         if (probe) probe.snap = snap;
-        // A lesson starting takes the decks back from auto mix.
+        // A lesson starting takes the decks back from auto mix, and either ends a survival set.
         if (tutor.isOn() && autoMix.isOn()) autoMix.stop();
+        if ((tutor.isOn() || autoMix.isOn()) && survival.isOn()) survival.stop();
         // A lesson is practice: tricks still earn its stars, but the set score and heat stay put. Auto mix scores
         // nothing either.
         if ((tutor.isOn() || autoMix.isOn()) !== practising) {
@@ -448,6 +451,7 @@ export function createApp(root: HTMLElement): void {
         engine.setMudOk(tutor.mudOk());
         engine.setSoloMarsta(tutor.soloMarsta());
         engine.sample(snap);
+        survival.sample(snap.t, engine.getState().score, snap.decks.A.playing || snap.decks.B.playing);
         tutor.sample(snap);
         matchViews.A.sample(snap);
         matchViews.B.sample(snap);
@@ -830,6 +834,76 @@ export function createApp(root: HTMLElement): void {
     if (!autoMix.isOn()) start();
     autoMix.toggle();
   }
+
+  // Survival (V, or the header's switch; Nico): a points goal that keeps rising. Banked lines keep the DJ up with it;
+  // under half the goal for five minutes in a row and the music stops and the set is over.
+  const survivalButton = createSurvivalButton({ onToggle: () => toggleSurvival() });
+  const survivalMeter = createSurvivalMeter();
+  const survivalOut = createSurvivalOut({
+    onAgain: () => {
+      survivalOut.hide();
+      startSurvival();
+    },
+    onClose: () => {
+      survivalOut.hide();
+      survival.stop();
+    },
+  });
+  // ?e2e&survival-fast: a 2 s warm-up and 4 s in the danger zone, so the end-to-end test sees a set end.
+  const fastSurvival = probe !== null && new URLSearchParams(location.search).has('survival-fast');
+  const survival = createSurvival({
+    ...(fastSurvival ? { warmupSeconds: 2, dangerSeconds: 4 } : {}),
+    storage: (() => {
+      try {
+        return localStorage;
+      } catch {
+        return undefined;
+      }
+    })(),
+    onChange: (view: SurvivalView) => {
+      survivalMeter.render(view);
+      survivalButton.setOn(view.phase === 'waiting' || view.phase === 'running');
+      root.dataset.survival = view.phase === 'off' ? 'off' : 'on';
+      const subtitle = root.querySelector('.app-subtitle');
+      if (subtitle) subtitle.innerHTML = `DJ trainer<br>${view.phase === 'off' ? 'Free play' : 'Survival'}`;
+    },
+    onOut: (view) => {
+      // Everything stops: both decks pause, the call goes, and the card says how long the DJ lasted.
+      for (const side of ['A', 'B'] as const) if (players[side].state === 'playing') players[side].pause();
+      caller.dismiss();
+      coach?.setMood('hmm');
+      survivalOut.show(view);
+    },
+  });
+  function startSurvival() {
+    if (autoMix.isOn()) autoMix.stop();
+    if (tutor.isOn()) tutor.stop();
+    start();
+    survival.start(engine.getState().score);
+  }
+  function toggleSurvival() {
+    if (survivalOut.isOpen()) return;
+    if (survival.isOn()) survival.stop();
+    else startSurvival();
+  }
+  // The out card holds the keys: Enter goes again, Esc goes back to free play, the rest wait.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!survivalOut.isOpen() || e.key === 'Tab') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (e.key === 'Enter') {
+        survivalOut.hide();
+        startSurvival();
+      } else if (e.key === 'Escape') {
+        survivalOut.hide();
+        survival.stop();
+      }
+    },
+    true,
+  );
   // Hands back: a press or scroll on a deck, the mixer or a crate, or any deck or mixer key.
   const handBack = (e: Event) => {
     if (!e.isTrusted || !autoMix.isOn()) return;
@@ -858,6 +932,7 @@ export function createApp(root: HTMLElement): void {
     ...(genres ? { onGenres: (side: 'A' | 'B') => (genres.isOpen() ? genres.close() : openGenres(side)) } : {}),
     onHints: () => hints.toggle(),
     onAutoMix: () => toggleAutoMix(),
+    onSurvival: () => toggleSurvival(),
   });
   shortcuts.install();
   // Hold T / Y: deck A / B's effect under the mouse; tap: Bypass.
@@ -938,6 +1013,7 @@ export function createApp(root: HTMLElement): void {
   // not in the app itself, and not on touch screens (get-app.css).
   const os = import.meta.env.VITE_DESKTOP === '1' ? null : desktopOs(navigator as Platform);
   const logo = os ? createGetApp({ mark, os }).el : mark;
+  tricks.board.prepend(survivalMeter.el);
   brand.append(logo, subtitle, tricks.board, popsHost);
   coach = createCharacter({
     getLevel: () => mixer.getLevel(),
@@ -959,7 +1035,12 @@ export function createApp(root: HTMLElement): void {
   popsHost.append(boardSync);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
-  tools.append(tutorial.button, keyLegend, allKeys, keyList, autoMixButton.el, sounds.el);
+  // The header's switches in two rows (Keys over List, Auto mix over Survival), like the key legend, so the tools fit
+  // a 1100px window.
+  const switches = document.createElement('div');
+  switches.className = 'app-switches';
+  switches.append(allKeys, keyList, autoMixButton.el, survivalButton.el);
+  tools.append(tutorial.button, keyLegend, switches, sounds.el);
   header.append(brand, coachSlot, tools);
   // The coach's bubble grows sideways rather than down over the mixer. Where the header has room beside the coach
   // it is one short strip from the coach to the header's right edge; where it hasn't, it hangs under the header
@@ -1030,5 +1111,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.picker);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.picker, survivalOut.el);
 }

@@ -42,13 +42,15 @@ export interface OpenOptions {
   tracks?: [TestTrack, TestTrack];
   /** localStorage entries set before the app starts. */
   storage?: Record<string, string>;
+  /** More of the address after `?e2e` ("&survival-fast"). */
+  query?: string;
 }
 
 export class Dojo {
   constructor(readonly page: Page) {}
 
   static async open(page: Page, options: OpenOptions = {}): Promise<Dojo> {
-    const { latency, tracks = [TRACK_A, TRACK_B], storage = {} } = options;
+    const { latency, tracks = [TRACK_A, TRACK_B], storage = {}, query = '' } = options;
     await page.addInitScript(
       ({ latency, storage }) => {
         for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
@@ -59,7 +61,7 @@ export class Dojo {
       { latency, storage },
     );
     await page.addInitScript(PAGE_HELPERS);
-    await page.goto('/?e2e');
+    await page.goto(`/?e2e${query}`);
     const dojo = new Dojo(page);
     const inputs = page.locator('.dojo-deck input[type=file]');
     for (const [i, t] of tracks.entries()) {

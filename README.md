@@ -29,9 +29,9 @@ DoJo should feel like a game, not pro DJ software: flat paper-cutout characters 
 
 ## Status
 
-Phase 1 runs in the browser and as a desktop app for Mac and Windows: two decks, mixer, EQ, crossfader, waveforms with 8-bar section marks, BPM and key detection with Sync, headphone cueing, deck FX, and crates from local folders, Koofr and the built-in Samples. The training game is partly built: tricks scored with stars, heat and combos, the coach's calls, Teach me lessons, and an auto mix.
+Phase 1 runs in the browser and as a desktop app for Mac and Windows: two decks, mixer, EQ, crossfader, waveforms with 8-bar section marks, BPM and key detection with Sync, headphone cueing, deck FX, and crates from local folders, Koofr and the built-in Samples. The training game is partly built: tricks scored with stars, heat and combos, the coach's calls, Teach me lessons, an auto mix, and survival mode.
 
-Not built yet: levels with limited tools, song unlocks, survival mode, drills, transition and ghost replays, an end-of-mix grade, crowd reactions, the daily challenge, MIDI controllers, and Phases 2 and 3. The full list is in the [design document](docs/design-document.md).
+Not built yet: levels with limited tools, song unlocks, drills, transition and ghost replays, an end-of-mix grade, crowd reactions, the daily challenge, MIDI controllers, and Phases 2 and 3. The full list is in the [design document](docs/design-document.md).
 
 Run it locally: `npm install`, then `npm run dev` (dev server), `npm run build` (output in `dist/`), `npm run preview` (serve the build), `npm test`, `npm run lint`.
 

@@ -66,6 +66,16 @@ body::before {
 }
 .app-sounds { padding: 0; width: 48px; }
 .app-tools { display: flex; align-items: center; justify-self: end; gap: var(--space-3); }
+/* Keys over List, Auto mix over Survival: two rows, like the key legend beside them. */
+.app-switches {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  justify-items: start;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 2px;
+}
 .app-all-keys,
 .app-key-list {
   display: inline-flex;
@@ -109,8 +119,8 @@ body::before {
 @media (max-width: 479px) {
   .app-all-keys, .app-key-list { display: none; }
 }
-/* Below desktop width the header has no room for it; the All keys sheet still lists both. */
-@media (max-width: 1099px) {
+/* Under 1200px the Shift / Alt legend makes room for the switches (Auto mix, Survival); the full key list has them. */
+@media (max-width: 1199px) {
   .app-key-legend { display: none; }
 }
 /* The coach lives in the header band; its box is fixed by height so the bob never moves layout. */

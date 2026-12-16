@@ -11,6 +11,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('S'))).toEqual({ type: 'cue' });
     expect(resolveShortcut(key('X'))).toEqual({ type: 'jumpToCue' });
     expect(resolveShortcut(key('p'))).toEqual({ type: 'autoMix' });
+    expect(resolveShortcut(key('v'))).toEqual({ type: 'survival' });
     expect(resolveShortcut(key('-'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'glide', target: 'crossfader', direction: -1, fast: false });
     expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
@@ -103,7 +104,7 @@ describe('SHORTCUTS', () => {
   it('lists every shortcut', () => {
     expect(SHORTCUTS.flatMap((r) => r.keys)).toEqual(
       expect.arrayContaining([
-        '1', '2', '←', '→', 'Space', 'S', 'X', 'P', 'T', 'A', 'D', 'C', ',', '.',
+        '1', '2', '←', '→', 'Space', 'S', 'X', 'P', 'V', 'T', 'A', 'D', 'C', ',', '.',
         'U', 'I', 'J', 'K', 'N', 'M', '↑', '↓', 'Q', 'E', '⇧', 'Alt+A', 'Alt+D', '?', 'Esc',
       ]),
     );

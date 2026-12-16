@@ -30,6 +30,8 @@ export type ShortcutAction =
   | { type: 'hints' }
   /** P: the coach mixes by himself (auto mix), or hands the mix back. */
   | { type: 'autoMix' }
+  /** V: a survival set (a rising points goal), or ends it. */
+  | { type: 'survival' }
   | { type: 'sheet' }
   | { type: 'closeSheet' };
 
@@ -70,6 +72,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
   { keys: ['H'], action: 'Show / hide the key hints on the controls' },
   { keys: ['P'], action: 'Auto mix: the coach mixes by himself (touch any control to take it back)' },
+  { keys: ['V'], action: 'Survival: keep up with a rising points goal, or end the set' },
   { keys: ['?'], action: 'Show / hide this sheet' },
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
@@ -114,6 +117,7 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
     case '2': return { type: 'selectDeck', deck: 'B' };
     case ' ': return { type: 'togglePlay' };
     case 'p': return { type: 'autoMix' };
+    case 'v': return { type: 'survival' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
     case '-': return { type: 'sync' };
@@ -176,9 +180,10 @@ export interface ShortcutsOptions {
   onHints?: () => void;
   /** P: auto mix on or off. */
   onAutoMix?: () => void;
+  onSurvival?: () => void;
 }
 
-export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints, onAutoMix }: ShortcutsOptions) {
+export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints, onAutoMix, onSurvival }: ShortcutsOptions) {
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
@@ -274,6 +279,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
       case 'genres': onGenres?.(active); break;
       case 'hints': onHints?.(); break;
       case 'autoMix': onAutoMix?.(); break;
+      case 'survival': onSurvival?.(); break;
       case 'sheet': sheet.toggle(); break;
       case 'closeSheet': sheet.close(); break;
     }
