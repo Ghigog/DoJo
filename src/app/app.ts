@@ -283,9 +283,11 @@ export function createApp(root: HTMLElement): void {
   const choice = loadButtonChoice(storage, { cloud: live(sources), stream: live(streams) });
   const isStream = (sourceId: string) => streams.some((s) => s.descriptor.id === sourceId);
   type Entry = ReturnType<typeof registry.list>[number];
-  /** Which button an entry belongs to: Samples, Local, Cloud or Stream. */
+  /** Which button an entry belongs to: Local (the Samples too), Cloud or Stream. */
   const kindOf = (e: Entry): Shelf =>
-    e.kind === 'samples' || e.kind === 'local' ? e.kind : isStream(e.folder?.sourceId ?? '') ? 'stream' : 'cloud';
+    e.kind === 'samples' || e.kind === 'local' ? 'local' : isStream(e.folder?.sourceId ?? '') ? 'stream' : 'cloud';
+  /** Local shows DoJo's own Samples until a folder is picked; its right-click menu switches back and forth. */
+  let localSamples = true;
   // Each deck's crate shows its Local, Cloud or Stream crate, as last used.
   const shelves = loadShelves(storage);
   /** A ready source for an id: a link source as is, a cloud one with its stored credentials. */
@@ -323,6 +325,7 @@ export function createApp(root: HTMLElement): void {
       return;
     }
     keepOnly(added);
+    localSamples = false;
     showShelf(folderFor, 'local');
   });
 
@@ -336,12 +339,17 @@ export function createApp(root: HTMLElement): void {
   /** One crate per button: a new folder or playlist replaces the one before. */
   const keepOnly = (entry: Entry) => {
     for (const e of registry.list()) {
-      if (e !== entry && kindOf(e) === kindOf(entry)) registry.remove(e.crate.id);
+      if (e !== entry && e.kind !== 'samples' && kindOf(e) === kindOf(entry)) registry.remove(e.crate.id);
     }
   };
-  const crateFor = (shelf: Shelf) => shelfCrate(registry.list(), shelf, kindOf);
-  /** The shelf a deck's crate shows: its own, or the Samples while that one has nothing (a local folder after a reload). */
-  const shownShelf = (side: 'A' | 'B'): Shelf => (crateFor(shelves[side]) ? shelves[side] : 'samples');
+  const folderCrate = () => registry.list().filter((e) => e.kind === 'local').at(-1);
+  const samplesCrate = () => registry.list().find((e) => e.kind === 'samples');
+  const crateFor = (shelf: Shelf) =>
+    shelf === 'local' ? ((!localSamples && folderCrate()) || samplesCrate()) : shelfCrate(registry.list(), shelf, kindOf);
+  /** Local shows the Samples now (none picked, or chosen in its menu). */
+  const showingSamples = () => crateFor('local')?.kind === 'samples';
+  /** The shelf a deck's crate shows: its own, or Local (the Samples) while that one has nothing. */
+  const shownShelf = (side: 'A' | 'B'): Shelf => (crateFor(shelves[side]) ? shelves[side] : 'local');
   /** Turns this deck's crate to a button's crate and opens it there. */
   const showShelf = (side: 'A' | 'B', shelf: Shelf) => {
     start();
@@ -561,24 +569,42 @@ export function createApp(root: HTMLElement): void {
     }).finally(() => stop.abort());
   };
   const actionsFor = (side: 'A' | 'B'): CrateAction[] => {
-    const samples: CrateAction = {
-      label: 'Samples',
-      title: () => "DoJo's own tracks, to try the app with",
-      active: () => shownShelf(side) === 'samples',
-      onPress: () => showShelf(side, 'samples'),
-    };
     const local: CrateAction = {
       label: 'Local',
       title: () => {
-        const entry = crateFor('local');
-        return entry ? `Local: ${entry.crate.name}. Right-click to change` : 'Pick a folder on this device';
+        if (!showingSamples()) return `Local: ${crateFor('local')?.crate.name ?? ''}. Right-click to change`;
+        return folderCrate() ? "Local: DoJo's samples. Right-click to change" : "DoJo's samples. Press again to pick a folder on this device";
       },
       active: () => shownShelf(side) === 'local',
-      onPress: () => (crateFor('local') ? showShelf(side, 'local') : pickLocal(side)),
-      menu: () => ({
-        title: 'Local opens',
-        items: [...currentName('local'), { kind: 'choice', label: 'Choose a folder…', onPress: () => pickLocal(side) }],
-      }),
+      // Showing the samples with no folder picked: a press on Local picks one, as it did before there were samples.
+      onPress: () => (shownShelf(side) === 'local' && showingSamples() && !folderCrate() ? pickLocal(side) : showShelf(side, 'local')),
+      menu: () => {
+        const folder = folderCrate();
+        const items: CrateMenuItem[] = [
+          {
+            kind: 'choice',
+            label: 'Samples',
+            checked: showingSamples(),
+            onPress: () => {
+              localSamples = true;
+              showShelf(side, 'local');
+            },
+          },
+        ];
+        if (folder) {
+          items.push({
+            kind: 'choice',
+            label: folder.crate.name,
+            checked: !showingSamples(),
+            onPress: () => {
+              localSamples = false;
+              showShelf(side, 'local');
+            },
+          });
+        }
+        items.push({ kind: 'choice', label: 'Choose a folder…', onPress: () => pickLocal(side) });
+        return { title: 'Local opens', items };
+      },
     };
     const cloud: CrateAction = {
       label: 'Cloud',
@@ -638,7 +664,7 @@ export function createApp(root: HTMLElement): void {
       }),
     };
     // No stream source in this build (YouTube is local-dev only): no Stream button.
-    return streams.length ? [samples, local, cloud, stream] : [samples, local, cloud];
+    return streams.length ? [local, cloud, stream] : [local, cloud];
   };
   const openGenres = (side: 'A' | 'B') => {
     if (!genres) return;
