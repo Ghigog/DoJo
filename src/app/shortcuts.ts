@@ -28,6 +28,8 @@ export type ShortcutAction =
   | { type: 'nudge'; direction: -1 | 1 }
   | { type: 'genres' }
   | { type: 'hints' }
+  /** P: the coach mixes by himself (auto mix), or hands the mix back. */
+  | { type: 'autoMix' }
   | { type: 'sheet' }
   | { type: 'closeSheet' };
 
@@ -48,7 +50,7 @@ export interface KeyEventLike {
 export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['1', '2'], action: 'Select Deck A / B' },
   { keys: ['←', '→'], action: 'Select Deck A / B (EQ, fader, play, cue, sync and nudge keys follow)' },
-  { keys: ['Space', 'P'], action: 'Play / pause' },
+  { keys: ['Space'], action: 'Play / pause' },
   { keys: ['S'], action: 'Set cue: mark this spot (never plays or pauses)' },
   { keys: ['X'], action: 'Jump to cue (or 0:00), still playing or paused' },
   { keys: ['-'], action: 'Sync tempo to the other deck' },
@@ -67,6 +69,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: [altKey('U'), altKey('I')], action: 'Jump to the next stop: kill, Flat or full for EQ (J/K, N/M too); 0, 80% or full for ↑/↓' },
   { keys: ['G'], action: 'Browse by genre for the selected deck' },
   { keys: ['H'], action: 'Show / hide the key hints on the controls' },
+  { keys: ['P'], action: 'Auto mix: the coach mixes by himself (touch any control to take it back)' },
   { keys: ['?'], action: 'Show / hide this sheet' },
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
@@ -109,7 +112,8 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
   switch (lower) {
     case '1': return { type: 'selectDeck', deck: 'A' };
     case '2': return { type: 'selectDeck', deck: 'B' };
-    case ' ': case 'p': return { type: 'togglePlay' };
+    case ' ': return { type: 'togglePlay' };
+    case 'p': return { type: 'autoMix' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
     case '-': return { type: 'sync' };
@@ -170,9 +174,11 @@ export interface ShortcutsOptions {
   onGenres?: (deck: DeckId) => void;
   /** Shows or hides the key hints on the controls. */
   onHints?: () => void;
+  /** P: auto mix on or off. */
+  onAutoMix?: () => void;
 }
 
-export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints }: ShortcutsOptions) {
+export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints, onAutoMix }: ShortcutsOptions) {
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
@@ -267,6 +273,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
         break;
       case 'genres': onGenres?.(active); break;
       case 'hints': onHints?.(); break;
+      case 'autoMix': onAutoMix?.(); break;
       case 'sheet': sheet.toggle(); break;
       case 'closeSheet': sheet.close(); break;
     }

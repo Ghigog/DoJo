@@ -70,3 +70,16 @@
 
 /* With onTap the coach takes clicks: a tap asks for a coach call. */
 .dojo-character.is-tappable { pointer-events: auto; cursor: pointer; }
+
+/* Auto mix: the sunglasses drop down over his eyes from above the brim, with a little bounce. */
+.dojo-character .coach-shades {
+  transform-box: fill-box;
+  animation: coach-shades-on var(--motion-slow) cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes coach-shades-on {
+  from { transform: translateY(-40%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-character .coach-shades { animation: none; }
+}

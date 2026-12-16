@@ -60,10 +60,11 @@ export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'a
   let detail: Detail = detailOption === 'auto' ? 'full' : detailOption;
   let auto = detailOption === 'auto';
   let mood: Mood = initialMood;
+  let shades = false;
   let confettiTimer: ReturnType<typeof setTimeout> | undefined;
 
   function render() {
-    el.innerHTML = coachSvg({ detail, mood });
+    el.innerHTML = coachSvg({ detail, mood, shades });
     el.dataset.detail = detail;
     el.dataset.mood = mood;
   }
@@ -123,6 +124,15 @@ export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'a
     }
   }
 
+  /** Sunglasses on (they drop down over his eyes) while he mixes by himself, off when he hands back. */
+  function setShades(on: boolean) {
+    if (on === shades) return;
+    shades = on;
+    el.toggleAttribute('data-shades', on);
+    clearConfetti();
+    render();
+  }
+
   function setDetail(next: Detail | 'auto') {
     auto = next === 'auto';
     const tier = next === 'auto' ? detailForSize(el.getBoundingClientRect().height || Infinity) : next;
@@ -172,6 +182,8 @@ export function createCharacter({ getLevel, isPlaying, detail: detailOption = 'a
     setMood,
     setDetail,
     setBelt,
+    setShades,
+    hasShades: () => shades,
     getBelt: () => (el.dataset.belt as Group | undefined) ?? null,
     getMood: () => mood,
     getDetail: () => detail,

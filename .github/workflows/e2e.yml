@@ -30,6 +30,7 @@ jobs:
           - calls
           - conditions
           - push
+          - automix
           - lessons-0
           - lessons-1
           - lessons-2

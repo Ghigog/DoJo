@@ -10,7 +10,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key(' '))).toEqual({ type: 'togglePlay' });
     expect(resolveShortcut(key('S'))).toEqual({ type: 'cue' });
     expect(resolveShortcut(key('X'))).toEqual({ type: 'jumpToCue' });
-    expect(resolveShortcut(key('p'))).toEqual({ type: 'togglePlay' });
+    expect(resolveShortcut(key('p'))).toEqual({ type: 'autoMix' });
     expect(resolveShortcut(key('-'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'glide', target: 'crossfader', direction: -1, fast: false });
     expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
@@ -330,11 +330,11 @@ describe('createShortcuts', () => {
     expect(mixer.channels.A.flattenEqs).toHaveBeenCalledOnce();
   });
 
-  it('X jumps the active deck to its cue, Space and P toggle play, - syncs', () => {
+  it('X jumps the active deck to its cue, Space toggles play, - syncs', () => {
     press('2');
-    press('x'); press(' '); press('p'); press('-');
+    press('x'); press(' '); press('-');
     expect(B.jumpToCue).toHaveBeenCalledOnce();
-    expect(B.togglePlay).toHaveBeenCalledTimes(2);
+    expect(B.togglePlay).toHaveBeenCalledOnce();
     expect(B.sync).toHaveBeenCalledOnce();
   });
 

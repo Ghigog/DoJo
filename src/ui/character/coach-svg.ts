@@ -227,6 +227,8 @@ export interface CoachSvgOptions {
   sticker?: StickerSpec | null;
   /** Stacked-paper ink copy under each piece (direction A). */
   layers?: boolean;
+  /** Sunglasses over the eyes: the coach mixing by himself (auto mix). */
+  shades?: boolean;
 }
 
 /** The app coach (D + A): sticker outline outside, layer shadows inside. */
@@ -301,6 +303,25 @@ function pieceMarkup(piece: Piece, detail: Detail, line: number, layers: boolean
   return `<g class="coach-${piece.name}">${parts.join('')}</g>`;
 }
 
+/**
+ * The auto mix sunglasses: two ink lenses on a bar across the face, each with a card-white glint, over the eyes
+ * (61, 96) and (99, 96). Drawn after the face and before the hat, so the brim sits on top.
+ */
+export function shadesMarkup(p: Palette = CSS_PALETTE, line = LINE.full): string {
+  const lens = (x: number) =>
+    `<path d="M${x - 19} 86 H${x + 17} Q${x + 19} 86 ${x + 18} 92 L${x + 15} 102 Q${x + 13} 110 ${x + 3} 110 H${x - 5} ` +
+    `Q${x - 15} 110 ${x - 17} 102 L${x - 20} 92 Q${x - 21} 86 ${x - 19} 86 Z" fill="${p.ink}" stroke="${p.ink}" ` +
+    `stroke-width="${n(line * 0.6)}" stroke-linejoin="round"/>`;
+  return (
+    `<g class="coach-shades">` +
+    `<path d="M38 88 H122" stroke="${p.ink}" stroke-width="${n(Math.max(4, line))}" stroke-linecap="round"/>` +
+    lens(61) +
+    lens(99) +
+    `<path class="coach-glint" d="M47 92 H55 L49 100 Z M85 92 H93 L87 100 Z" fill="${p.card}"/>` +
+    `</g>`
+  );
+}
+
 function figure(pieces: Piece[][], o: Required<Omit<CoachSvgOptions, 'sticker'>> & { sticker: StickerSpec | null }, head: boolean): string {
   const [body, earsHead, hat] = pieces;
   const sil = head ? SILHOUETTE_HEAD : [...SILHOUETTE_BODY, ...SILHOUETTE_HEAD];
@@ -309,6 +330,7 @@ function figure(pieces: Piece[][], o: Required<Omit<CoachSvgOptions, 'sticker'>>
     body.map((pc) => pieceMarkup(pc, o.detail, o.line, o.layers, o.palette)).join('') +
     earsHead.map((pc) => pieceMarkup(pc, o.detail, o.line, o.layers, o.palette)).join('') +
     `<g class="coach-face" data-mood="${o.mood}">${faceMarkup(o.mood, o.detail, o.palette, o.line)}</g>` +
+    (o.shades ? shadesMarkup(o.palette, o.line) : '') +
     hat.map((pc) => pieceMarkup(pc, o.detail, o.line, o.layers, o.palette)).join('')
   );
 }
@@ -321,6 +343,7 @@ function resolve(o: CoachSvgOptions) {
     line: o.line ?? LINE[o.detail],
     sticker: o.sticker === undefined ? APP_STICKER : o.sticker,
     layers: o.layers ?? true,
+    shades: o.shades ?? false,
   };
 }
 
