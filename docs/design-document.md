@@ -39,15 +39,17 @@ The first build is a browser DJ app focused on training, since most DJ apps are 
 
 ### MVP
 
-- [ ] Two decks loading local audio files
-- [ ] Play, pause, and cue
-- [ ] Tempo slider
-- [ ] Crossfader and channel volume
-- [ ] 3-band EQ per deck
-- [ ] Waveform display
-- [ ] Beat sync (after MVP feels good)
+- [x] Two decks loading local audio files
+- [x] Play, pause, and cue
+- [x] Tempo slider
+- [x] Crossfader and channel volume
+- [x] 3-band EQ per deck
+- [x] Waveform display
+- [x] Beat sync (after MVP feels good)
 
 ### Training modes (the differentiator)
+
+Status (Dec 2026): phrase counting is built (red 8-bar section marks on the waveforms). Beatmatching by ear is partly built: the Marsta! trick scores a match made by hand, but BPM and Sync aren't hidden yet. Transition replay and drills aren't built.
 
 - **Beatmatching by ear:** BPM and sync hidden; the app scores how close you got.
 - **Phrase counting:** overlays marking 8, 16, and 32 bar sections so you learn when to mix.
@@ -88,6 +90,8 @@ Training is structured as game levels: each challenge asks you to mix one song i
 
 ### Additional ideas
 
+Status (Dec 2026): built so far are points and tricks with star ratings (1 to 3 stars each), the coach (Teach me lessons and calls during free play), combos, and a heat meter that works as the live rating meter. Not built yet: levels with limited tools, song unlocks, survival mode, an end-of-mix grade, crowd reactions, the daily challenge, and ghost replays. Free play keeps scoring on (a deliberate change from the sandbox idea).
+
 - **Star ratings:** 1 to 3 stars per level, so players replay for a better score.
 - **Live rating meter:** a meter that rises and falls during the mix, rhythm-game style, with a clear grade at the end.
 - **Crowd reactions:** a cutout crowd that dances harder for good mixes and drifts away during trainwrecks. This previews the Phase 2 avatar rooms.
@@ -98,6 +102,8 @@ Training is structured as game levels: each challenge asks you to mix one song i
 - **Free play:** a sandbox with every unlocked tool and song, no scoring.
 
 ### Song library for levels
+
+Status (Dec 2026): DoJo ships six original sample tracks (the Samples crate), made by `scripts/samples/make_samples.py`.
 
 Songs bundled with the game must be royalty-free, Creative Commons with commercial use allowed, or commissioned. Unlocking a song only unlocks it inside the game, which keeps Phase 1 license-free. Free play can also load the player's own files.
 
@@ -177,7 +183,7 @@ Avatar cosmetics could be the strongest earner, since the dancing avatars are th
 
 ## Next steps
 
-- [ ] Build the Phase 1 MVP: two decks, tempo, crossfader, EQ, waveforms
-- [ ] Add beat sync
+- [x] Build the Phase 1 MVP: two decks, tempo, crossfader, EQ, waveforms
+- [x] Add beat sync
 - [ ] Design the first three levels and source royalty-free songs for them
 - [ ] Talk to a music licensing attorney before Phase 3
