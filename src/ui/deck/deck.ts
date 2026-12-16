@@ -710,7 +710,7 @@ export function createDeck({
     zone.classList.toggle('is-error', state === 'error');
     arrow.hidden = loaded || state === 'error';
     message.textContent =
-      state === 'error' ? ERROR_TEXT : loaded ? '' : 'Drop a track here';
+      state === 'error' ? ERROR_TEXT : loaded ? '' : onBrowse ? 'Drop or pick a track' : 'Drop a track here';
     pick.querySelector('.dojo-button-label')!.textContent = loaded ? 'Change track' : 'Choose a track';
 
     // Empty or failed: the (disabled) disc sits behind the drop message as the zone's background.

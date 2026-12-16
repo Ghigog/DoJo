@@ -23,6 +23,7 @@ const TYPES: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
 };
 
 export const typeFor = (file: string): string => TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';

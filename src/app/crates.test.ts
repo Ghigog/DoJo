@@ -51,16 +51,29 @@ describe('createCrateRegistry', () => {
     registry.start();
     registry.start();
     expect(connect).toHaveBeenCalledTimes(1);
-    expect(registry.list().map((e) => e.crate.name)).toEqual(['Music']);
+    expect(registry.list().map((e) => e.crate.name)).toEqual(['Samples', 'Music']);
   });
 
   it('skips remembered crates without credentials, and ignores junk storage', () => {
     const { registry } = setup(memoryStorage({ [REMEMBERED_KEY]: JSON.stringify([{ sourceId: 'koofr', path: '/x', name: 'x' }]) }), false);
     registry.start();
-    expect(registry.list()).toHaveLength(0);
+    expect(registry.list().map((e) => e.kind)).toEqual(['samples']);
     expect(registry.addCloud({ sourceId: 'koofr', path: '/x', name: 'x' })).toBeNull();
     expect(loadRemembered(memoryStorage({ [REMEMBERED_KEY]: '{bad' }))).toEqual([]);
     expect(loadRemembered(memoryStorage({ [REMEMBERED_KEY]: '[1, {"sourceId": 2}]' }))).toEqual([]);
+  });
+
+  it('adds the Samples crate on start, filled at once without downloading a track', async () => {
+    const decode = vi.fn(async () => ({ duration: 1 }) as AudioBuffer);
+    const registry = createCrateRegistry({ deps: { ...deps, cache: createMemoryCache(), decode }, connect: () => null, storage: memoryStorage() });
+    registry.start();
+    const samples = registry.list()[0];
+    expect(samples).toMatchObject({ kind: 'samples', sourceName: 'Samples' });
+    await samples.crate.idle();
+    const tracks = samples.crate.state().albums.flatMap((a) => a.tracks);
+    expect(tracks.length).toBeGreaterThanOrEqual(4);
+    expect(tracks.every((t) => typeof t.bpm === 'number' && t.musicKey !== undefined)).toBe(true);
+    expect(decode).not.toHaveBeenCalled();
   });
 
   describe('remove', () => {
@@ -87,7 +100,7 @@ describe('createCrateRegistry', () => {
       registry.remove(registry.list()[0].crate.id);
       const again = setup(storage).registry;
       again.start();
-      expect(again.list()).toHaveLength(0);
+      expect(again.list().map((e) => e.kind)).toEqual(['samples']);
     });
 
     it('drops a local crate without touching storage', () => {

@@ -1,6 +1,7 @@
 import type { MusicSource } from '../cloud/source';
-import { createLibraryCrate, type LibraryCrate, type LibraryDeps } from '../library/library';
+import { createLibraryCrate, type CrateProvider, type LibraryCrate, type LibraryDeps } from '../library/library';
 import { createLocalProvider, createSourceProvider, type PickedFile } from '../library/providers';
+import { createSamplesProvider } from '../library/samples';
 import { isAudioFile } from '../cloud/listing';
 
 /** A cloud folder the DJ chose as a crate; remembered across reloads (local folders can't be). */
@@ -12,8 +13,8 @@ export interface RememberedCrate {
 
 export interface CrateEntry {
   crate: LibraryCrate;
-  kind: 'local' | 'cloud';
-  /** "Local files" or the cloud source's display name, for the deck's fetching status. */
+  kind: 'samples' | 'local' | 'cloud';
+  /** "Samples", "Local files" or the cloud source's display name, for the deck's fetching status. */
   sourceName: string;
   /** The remembered folder behind a cloud entry, to forget it on remove. */
   folder?: RememberedCrate;
@@ -24,13 +25,15 @@ export interface CrateRegistryOptions {
   /** A connected MusicSource for this source id (stored credentials), or null. */
   connect: (sourceId: string) => MusicSource | null;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  /** The built-in Samples crate's provider (tests swap it); added on `start`. */
+  samples?: () => CrateProvider;
 }
 
 export interface CrateRegistry {
   list(): CrateEntry[];
   get(crateId: string): CrateEntry | undefined;
   subscribe(listener: () => void): () => void;
-  /** Restores remembered cloud crates, once. Call when the DJ first browses. */
+  /** Adds the Samples crate and restores remembered cloud crates, once. Call when the DJ first browses. */
   start(): void;
   /** Adds a local folder; null when it holds no audio files. Replaces a crate of the same folder. */
   addLocal(files: ArrayLike<PickedFile>): CrateEntry | null;
@@ -65,7 +68,12 @@ function safeStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 }
 
 /** The crates the app knows about, shared by both decks' crate pickers. */
-export function createCrateRegistry({ deps, connect, storage = safeStorage() }: CrateRegistryOptions): CrateRegistry {
+export function createCrateRegistry({
+  deps,
+  connect,
+  storage = safeStorage(),
+  samples = createSamplesProvider,
+}: CrateRegistryOptions): CrateRegistry {
   const entries: CrateEntry[] = [];
   const listeners = new Set<() => void>();
   let started = false;
@@ -117,6 +125,8 @@ export function createCrateRegistry({ deps, connect, storage = safeStorage() }: 
     start() {
       if (started) return;
       started = true;
+      // Known tags, BPM and key: nothing downloads until a sample is loaded.
+      entries.push({ crate: createLibraryCrate(samples(), deps), kind: 'samples', sourceName: 'Samples' });
       for (const folder of loadRemembered(storage)) {
         const entry = cloudEntry(folder);
         if (entry && !entries.some((e) => e.crate.id === entry.crate.id)) entries.push(entry);

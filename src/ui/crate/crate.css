@@ -249,7 +249,7 @@
 }
 .dojo-crate-actions[hidden] { display: none; }
 .dojo-crate.is-pulled .dojo-crate-actions { opacity: 0; pointer-events: none; }
-.dojo-crate-action { min-height: 44px; }
+.dojo-crate-action { min-height: 44px; padding-inline: 12px; }
 
 /* A button's right-click menu: a printed paper card above the action row. */
 .dojo-crate-list {
