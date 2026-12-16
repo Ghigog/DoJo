@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBattle, dareFor, LIVES, MIX_CAP, pickOptions, type BattleHands, type BattleTrack, type BattleView } from './battle';
+import { BOO_LIMIT, createBattle, dareFor, LIVES, MIX_CAP, NASTY_BOOS, pickOptions, type BattleHands, type BattleTrack, type BattleView } from './battle';
 import type { DeckId, DeckSnap, Snapshot } from '../tricks/signals';
 import type { TrickEvent } from '../tricks/engine';
 import { tierFor, type LineEntry } from '../tricks/scoring';
@@ -59,7 +59,7 @@ describe('pickOptions', () => {
   });
 });
 
-describe('createBattle', () => {
+describe('createBattle: Co-op', () => {
   it('opens with the coin, then the opener picks once their track plays', () => {
     const { battle, view } = setup('B');
     battle.start({ A: 'Nico', B: 'Dad' });
@@ -175,6 +175,84 @@ describe('createBattle', () => {
   it('lets Sync work as usual outside a battle', () => {
     const { battle } = setup();
     expect(battle.trySync()).toBe(true);
+  });
+});
+
+/** A Battle (Paul's club format) with A's own track playing and B at the keyboard, about to pick their own. */
+function toClubTurn() {
+  const s = setup('A');
+  s.battle.start({ A: 'Nico', B: 'Dad' }, 'one', 'battle');
+  expect(s.view()).toMatchObject({ format: 'battle', phase: 'pick', picker: 'A', mixer: 'A', first: true });
+  expect(s.battle.choose('far')).toBe(true); // nothing playing yet: any tempo will do
+  expect(s.hands.load).toHaveBeenCalledWith('A', 'far');
+  expect(s.view()).toMatchObject({ phase: 'opening', turn: 'A', first: false });
+  s.battle.sample(snap(1, { playing: true, bpm: 120 }));
+  expect(s.view()).toMatchObject({ phase: 'handover', turn: 'B', mixer: 'B' });
+  return s;
+}
+
+describe('createBattle: Battle (club format)', () => {
+  it('has the opener pick and play their own track, then hands over', () => toClubTurn());
+
+  it('lets the mixer pick their own track onto their own deck and mix it in', () => {
+    const { battle, hands, view } = toClubTurn();
+    battle.go();
+    expect(view()).toMatchObject({ phase: 'pick', picker: 'B', mixer: 'B' });
+    expect(battle.choose('nobpm')).toBe(false);
+    expect(battle.choose('tricky')).toBe(true);
+    expect(hands.load).toHaveBeenLastCalledWith('B', 'tricky');
+    expect(view().phase).toBe('mix');
+    battle.trick({ type: 'open', out: 'A', in: 'B' });
+    battle.trick({ type: 'trick', entries: [entry({})], line: [], pending: 100 });
+    battle.trick(land(400));
+    // A yay for the trick, one for the mix; points not multiplied by the Dare.
+    expect(view().players.B).toMatchObject({ points: 400, yays: 2, mixes: 1 });
+    expect(view()).toMatchObject({ phase: 'handover', turn: 'A', mixer: 'A' });
+  });
+
+  it('blows the whistle on every third yay', () => {
+    const { battle, hands, view } = toClubTurn();
+    battle.go();
+    battle.choose('easy');
+    battle.trick({ type: 'trick', entries: [entry({})], line: [], pending: 100 });
+    battle.trick({ type: 'trick', entries: [entry({})], line: [], pending: 100 });
+    expect(hands.sound).not.toHaveBeenCalledWith('whistle');
+    battle.trick({ type: 'trick', entries: [entry({ kind: 'combo' })], line: [], pending: 100 });
+    expect(hands.sound).toHaveBeenCalledWith('whistle');
+    expect(view().players.B.yays).toBe(4);
+    expect(view().crowd).toMatchObject({ deck: 'B', yays: 2, boos: 0 });
+  });
+
+  it('boos a Nasty and sends a DJ off the dancefloor at the limit', () => {
+    const { battle, hands, view } = toClubTurn();
+    battle.go();
+    battle.choose('easy');
+    battle.sample(snap(2, { playing: true }, { playing: true }));
+    battle.trick({ type: 'bail', id: 'rank', lost: 0, heat: 0, tier: tierFor(0) });
+    expect(hands.sound).toHaveBeenCalledWith('boo');
+    expect(hands.park).toHaveBeenCalledWith('B');
+    expect(view()).toMatchObject({ phase: 'mix', nasty: { deck: 'B', boos: NASTY_BOOS }, players: { B: { lives: LIVES } } });
+    for (let i = NASTY_BOOS; i < BOO_LIMIT; i += NASTY_BOOS) battle.trick({ type: 'bail', id: 'minging', lost: 0, heat: 0, tier: tierFor(0) });
+    expect(view()).toMatchObject({ phase: 'over', winner: 'A', reason: 'boos' });
+  });
+
+  it('lets the crowd decide after the mix cap', () => {
+    const { battle, view } = toClubTurn();
+    const many: BattleTrack[] = Array.from({ length: MIX_CAP }, (_, i) => ({ id: `c${i}`, title: `C${i}`, bpm: 120 }));
+    TRACKS.push(...many);
+    let mixer: DeckId = 'B';
+    for (let i = 0; i < MIX_CAP; i++) {
+      battle.go();
+      battle.choose(`c${i}`);
+      // B lands bigger points, A wins the crowd with more tricks.
+      const tricks = mixer === 'A' ? 2 : 0;
+      for (let k = 0; k < tricks; k++) battle.trick({ type: 'trick', entries: [entry({})], line: [], pending: 100 });
+      battle.trick({ type: 'open', out: mixer === 'A' ? 'B' : 'A', in: mixer });
+      battle.trick(land(mixer === 'A' ? 100 : 900));
+      mixer = mixer === 'A' ? 'B' : 'A';
+    }
+    TRACKS.splice(5);
+    expect(view()).toMatchObject({ phase: 'over', reason: 'cap', winner: 'A' });
   });
 });
 

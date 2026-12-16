@@ -59,6 +59,24 @@
   background: var(--color-good);
 }
 .dojo-battle-life[data-lost] { background: none; opacity: 0.4; }
+/* Battle: the crowd's yays as a count, boos as dots filling red towards the limit. */
+.dojo-battle-lives:has(.dojo-battle-yays) { align-items: center; gap: var(--space-1); }
+.dojo-battle-yays {
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-battle-boos { display: flex; gap: 2px; }
+.dojo-battle-boo {
+  width: 6px;
+  height: 6px;
+  border: var(--line-thin) solid currentColor;
+  border-radius: var(--radius-full);
+  opacity: 0.4;
+}
+.dojo-battle-boo[data-on] { background: var(--color-bad); opacity: 1; }
 .dojo-battle-vs {
   display: grid;
   place-items: center;
@@ -134,6 +152,16 @@
 .dojo-battle-chip[data-kind='dare-2'] { background: var(--color-tool-crossfader); }
 .dojo-battle-chip[data-kind='sync'] { background: var(--color-tool-tempo); color: var(--color-on-tempo); }
 .dojo-battle-chip[data-kind='lives'] { background: var(--color-good); }
+.dojo-battle-chip[data-kind='yay'] { background: var(--color-good); animation: dojo-battle-pop 300ms ease-out; }
+.dojo-battle-chip[data-kind='boo'] { background: var(--color-bad); color: var(--color-on-ink); animation: dojo-battle-pop 300ms ease-out; }
+.dojo-battle-chip:empty { display: none; }
+@keyframes dojo-battle-pop {
+  from { transform: scale(1.4); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-battle-chip[data-kind='yay'], .dojo-battle-chip[data-kind='boo'] { animation: none; }
+}
 
 /* The modal cards, over everything, like the survival card. */
 .dojo-battle-modal {

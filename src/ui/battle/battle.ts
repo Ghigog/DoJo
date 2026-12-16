@@ -4,7 +4,8 @@ import { trickIcon } from '../tricks/icons';
 import { BAILS } from '../../game/tricks/catalog';
 import { clockWords } from '../../game/survival/survival';
 import {
-  LIVES, MIX_CAP, PICK_SECONDS, SYNC_RULES, type BattlePlayer, type BattleView, type PickOption, type SyncRule,
+  BOO_LIMIT, LIVES, MIX_CAP, PICK_SECONDS, SYNC_RULES, YAYS_PER_WHISTLE, type BattleFormat, type BattlePlayer,
+  type BattleView, type PickOption, type SyncRule,
 } from '../../game/battle/battle';
 import type { DeckId } from '../../game/tricks/signals';
 import './battle.css';
@@ -21,14 +22,27 @@ const STARS = ['', '★', '★★', '★★★'];
 /** The other deck. */
 const away = (d: DeckId): DeckId => (d === 'A' ? 'B' : 'A');
 
-/** The header's "B Battle" switch, beside Survival: pressed while a battle is on. */
-export function createBattleButton({ onToggle }: { onToggle: () => void }) {
-  const button = el('button', 'app-auto-mix app-battle');
+/** A format's name, key and one-line pitch. */
+export const FORMATS: Record<BattleFormat, { name: string; key: string; pitch: string }> = {
+  coop: {
+    name: 'Co-op', key: 'O',
+    pitch: 'Take turns picking a track for each other and mixing into it. Three Nasties and you are out.',
+  },
+  battle: {
+    name: 'Battle', key: 'B',
+    pitch: 'Take turns mixing your own track into the other\'s. The crowd judges: yays win, too many boos and you leave the dancefloor.',
+  },
+};
+
+/** The header's "O Co-op" and "B Battle" switches, beside Survival: pressed while that format is on. */
+export function createBattleButton({ format, onToggle }: { format: BattleFormat; onToggle: () => void }) {
+  const f = FORMATS[format];
+  const button = el('button', `app-auto-mix app-battle app-battle-${format}`);
   button.type = 'button';
-  button.setAttribute('aria-label', 'Battle: two DJs, one desk');
-  button.setAttribute('aria-description', 'Take turns picking a track for each other and mixing into it. Three Nasties and you are out.');
+  button.setAttribute('aria-label', `${f.name}: two DJs, one desk`);
+  button.setAttribute('aria-description', f.pitch);
   button.setAttribute('aria-pressed', 'false');
-  button.append(keyCap('B', { always: true }), ' Battle');
+  button.append(keyCap(f.key, { always: true }), ` ${f.name}`);
   button.addEventListener('mousedown', (e) => e.preventDefault()); // keep Space for Play / pause
   button.addEventListener('click', () => onToggle());
   return {
@@ -62,10 +76,23 @@ export function createBattleScore() {
   const b = cell('B');
   const vs = el('span', 'dojo-battle-vs', 'VS');
   root.append(a.box, vs, b.box);
-  const fill = (c: ReturnType<typeof cell>, p: BattlePlayer, on: boolean) => {
+  const fill = (c: ReturnType<typeof cell>, p: BattlePlayer, on: boolean, format: BattleFormat) => {
     c.box.toggleAttribute('data-on', on);
     c.name.textContent = p.name;
     c.points.textContent = fmt(p.points);
+    if (format === 'battle') {
+      // The crowd: yays as a count, boos as dots filling towards the limit.
+      const yays = el('span', 'dojo-battle-yays', `${p.yays} ${p.yays === 1 ? 'yay' : 'yays'}`);
+      const boos = el('span', 'dojo-battle-boos');
+      boos.append(...Array.from({ length: BOO_LIMIT }, (_, i) => {
+        const dot = el('i', 'dojo-battle-boo');
+        if (i < p.boos) dot.dataset.on = '';
+        return dot;
+      }));
+      c.lives.replaceChildren(yays, boos);
+      c.lives.setAttribute('aria-label', `${p.yays} yays, ${p.boos} of ${BOO_LIMIT} boos`);
+      return;
+    }
     c.lives.replaceChildren(
       ...Array.from({ length: LIVES }, (_, i) => {
         const dot = el('i', 'dojo-battle-life');
@@ -80,8 +107,9 @@ export function createBattleScore() {
     render(v: BattleView) {
       root.hidden = v.phase === 'off' || v.phase === 'setup';
       if (root.hidden) return;
-      fill(a, v.players.A, v.turn === 'A');
-      fill(b, v.players.B, v.turn === 'B');
+      root.dataset.format = v.format;
+      fill(a, v.players.A, v.turn === 'A', v.format);
+      fill(b, v.players.B, v.turn === 'B', v.format);
     },
   };
 }
@@ -117,20 +145,29 @@ export function createBattleTurn({ title }: TurnWords) {
       const p = v.players[v.turn];
       root.dataset.deck = v.turn;
       chips.replaceChildren();
+      root.removeAttribute('data-nasty');
       if (v.phase === 'opening') {
         head.textContent = `${p.name} opens`;
-        line.textContent = `Load a track on deck ${v.turn} and play it.`;
+        line.textContent = v.format === 'battle' ? `Play ${title(v.turn)} on deck ${v.turn}.` : `Load a track on deck ${v.turn} and play it.`;
         return;
       }
       const mixer = v.mixer as DeckId;
       head.textContent = `${p.name}: mix it in`;
       const nasty = v.nasty && v.nasty.deck === mixer ? v.nasty : null;
+      const left = v.format === 'battle'
+        ? (n: NonNullable<typeof nasty>) => `The crowd boos: ${n.boos} of ${BOO_LIMIT}.`
+        : (n: NonNullable<typeof nasty>) => (n.lives === 1 ? 'Last life!' : `${n.lives} lives left.`);
       line.textContent = nasty
-        ? `${BAILS[nasty.id].name} ${nasty.lives === 1 ? 'Last life!' : `${nasty.lives} lives left.`} Try again.`
+        ? `${BAILS[nasty.id].name} ${left(nasty)} Try again.`
         : `Bring in ${title(mixer)}, take ${title(away(mixer))} out.`;
       root.toggleAttribute('data-nasty', !!nasty);
       if (v.timeLeft !== null) chips.append(chip(`${clockWords(v.timeLeft)} left`, v.timeLeft < 30 ? 'late' : 'time'));
-      if (v.pick && v.pick.dare.mult > 1) chips.append(chip(`${v.pick.dare.name} ×${v.pick.dare.mult}`, 'dare'));
+      if (v.format === 'coop' && v.pick && v.pick.dare.mult > 1) chips.append(chip(`${v.pick.dare.name} ×${v.pick.dare.mult}`, 'dare'));
+      // The crowd's last reaction to this turn, kept up until the next one.
+      if (v.format === 'battle' && v.crowd && v.crowd.deck === mixer) {
+        const c = v.crowd;
+        chips.append(chip(c.boos ? `Boo! ×${c.boos}` : `Yay! +${c.yays}`, c.boos ? 'boo' : 'yay'));
+      }
       if (v.syncRule === 'one') chips.append(chip(p.syncs > 0 ? '1 Sync' : 'No Sync', 'sync'));
     },
   };
@@ -146,13 +183,17 @@ export interface BattleCardOptions {
   onDone: () => void;
   /** The remembered names, for the setup card. */
   names?: Record<DeckId, string>;
+  /** The title of what a deck has loaded (the Battle handover names the track to mix into). */
+  trackTitle?: (deck: DeckId) => string;
 }
 
 /**
  * The battle's modal cards, one at a time: setup (names, Sync rule), the pick card (the picker's choice for the
  * other player, with each track's Dare), the handover ("Dad's turn": pass the keyboard, Go) and the win card.
  */
-export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, onDone, names }: BattleCardOptions) {
+export function createBattleCards({
+  onStart, onChoose, onGo, onRematch, onSwap, onDone, names, trackTitle = (d) => `deck ${d}`,
+}: BattleCardOptions) {
   const root = el('div', 'dojo-battle-modal');
   root.hidden = true;
   const card = el('section', 'panel dojo-battle-card');
@@ -179,6 +220,8 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
   let picker: DeckId | null = null;
   let nameInputs: Record<DeckId, HTMLInputElement> | null = null;
   let lastView: BattleView | null = null;
+  /** The format the card on show is for. */
+  let format: BattleFormat = 'coop';
 
   const buttons = (...list: { label: string; key: string; tool: 'cue' | 'volume' | 'tempo'; onPress: () => void }[]) => {
     const row = el('div', 'dojo-battle-buttons');
@@ -193,11 +236,15 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
   function showSetup() {
     kind = 'setup';
     card.dataset.kind = kind;
+    card.dataset.format = format;
     kicker.textContent = 'Two DJs, one desk';
-    title.textContent = 'Battle';
-    const intro = el('p', 'dojo-battle-text',
-      'Take turns: whoever\'s track is on picks the other\'s next one, and they mix into it before it ends. ' +
-      `A Nasty costs a life; lose all ${LIVES} and you're out. After ${MIX_CAP} mixes the most points wins.`);
+    title.textContent = FORMATS[format].name;
+    const intro = el('p', 'dojo-battle-text', format === 'battle'
+      ? 'Back to back, like in the clubs: each of you picks your own track and mixes it into the other\'s before it ends. ' +
+        `The crowd judges: a yay for each trick and mix, every ${YAYS_PER_WHISTLE} gets a whistle; a Nasty gets boos, ` +
+        `and ${BOO_LIMIT} boos sends you off the dancefloor. After ${MIX_CAP} mixes the most yays wins.`
+      : 'Take turns: whoever\'s track is on picks the other\'s next one, and they mix into it before it ends. ' +
+        `A Nasty costs a life; lose all ${LIVES} and you're out. After ${MIX_CAP} mixes the most points wins.`);
     const form = el('div', 'dojo-battle-names');
     const field = (deck: DeckId) => {
       const label = el('label', 'dojo-battle-field');
@@ -246,11 +293,16 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     mixer = v.mixer;
     const by = v.players[v.picker as DeckId].name;
     const to = v.players[v.mixer as DeckId].name;
-    kicker.textContent = 'Your track is on · pass the keyboard after';
-    title.textContent = `${by}: pick ${to}'s next track`;
+    const own = v.format === 'battle';
+    kicker.textContent = !own ? 'Your track is on · pass the keyboard after' : v.first ? 'You open' : 'Your turn';
+    title.textContent = own ? `${by}: pick your ${v.first ? 'first' : 'next'} track` : `${by}: pick ${to}'s next track`;
     options = list;
     chosen = Math.max(0, options.findIndex((o) => !o.blocked));
-    const text = el('p', 'dojo-battle-text', `${to} has to mix into it before your track ends. A harder pick scores more if ${to} lands it.`);
+    const text = el('p', 'dojo-battle-text', !own
+      ? `${to} has to mix into it before your track ends. A harder pick scores more if ${to} lands it.`
+      : v.first
+        ? `It goes on deck ${v.mixer}. Play it to open; then the other DJ mixes into it.`
+        : `It goes on deck ${v.mixer}. Mix it into the track that's on before it ends. Pick well: the crowd is listening.`);
     const listEl = el('div', 'dojo-battle-picks');
     listEl.setAttribute('role', 'listbox');
     listEl.setAttribute('aria-label', 'Tracks');
@@ -262,9 +314,10 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
       const name = el('span', 'dojo-battle-pick-title', o.track.title);
       const bpm = el('span', 'dojo-battle-pick-bpm', o.track.bpm ? `${Math.round(o.track.bpm)} BPM` : '– BPM');
       const key = el('span', 'dojo-battle-pick-key', o.track.key ?? '');
+      // Co-op: the Dare and its multiplier. Battle: how hard it is, no multiplier (the crowd judges); none to open.
       const tag = o.blocked
         ? el('span', 'dojo-battle-pick-why', o.blocked === 'played' ? 'played' : o.blocked === 'reach' ? 'out of reach' : 'reading BPM')
-        : el('span', 'dojo-battle-chip', `${o.dare.name} ×${o.dare.mult}`);
+        : el('span', 'dojo-battle-chip', own ? (v.first ? '' : o.dare.name) : `${o.dare.name} ×${o.dare.mult}`);
       if (!o.blocked) tag.dataset.kind = `dare-${o.dare.level}`;
       row.append(name, bpm, key, tag);
       row.addEventListener('click', () => {
@@ -278,7 +331,7 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     if (!options.length) listEl.append(el('p', 'dojo-battle-text', 'No tracks yet. Open a crate to fill it, or wait for the coach to pick.'));
     const foot = el('div', 'dojo-battle-foot');
     clock = el('span', 'dojo-battle-clock');
-    giveButton = createButton({ label: 'Give', tool: 'cue', onPress: () => give() });
+    giveButton = createButton({ label: own ? 'Load' : 'Give', tool: 'cue', onPress: () => give() });
     giveButton.el.append(keyCap('Enter', { always: true }));
     foot.append(clock, giveButton.el);
     body.replaceChildren(text, listEl, foot);
@@ -294,7 +347,9 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     const o = options[i];
     if (giveButton) {
       const label = giveButton.el.querySelector('.dojo-button-label') ?? giveButton.el.firstChild;
-      const words = o && !o.blocked && mixer && lastView ? `Give ${lastView.players[mixer].name} ${o.track.title}` : 'Give';
+      const own = lastView?.format === 'battle';
+      const words = !o || o.blocked || !mixer || !lastView ? (own ? 'Load' : 'Give')
+        : own ? `Load ${o.track.title}` : `Give ${lastView.players[mixer].name} ${o.track.title}`;
       if (label) label.textContent = words;
       giveButton.setDisabled(!o || !!o.blocked);
     }
@@ -328,9 +383,14 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     title.textContent = `${m.name}'s turn`;
     const by = v.players[v.picker as DeckId].name;
     const text = el('p', 'dojo-battle-text');
-    text.append(`${by} gave you `, el('strong', '', v.pick?.title ?? 'a track'), ` on deck ${m.deck}. Sync, cue and mix it in, then take the other track out before it ends. The whole desk is yours.`);
+    if (v.format === 'battle') {
+      text.append(`Pick your next track for deck ${m.deck}, cue it in the headphones, and mix it into `,
+        el('strong', '', trackTitle(away(m.deck))), ' before it ends. The whole desk is yours; the crowd is listening.');
+    } else {
+      text.append(`${by} gave you `, el('strong', '', v.pick?.title ?? 'a track'), ` on deck ${m.deck}. Sync, cue and mix it in, then take the other track out before it ends. The whole desk is yours.`);
+    }
     const chips = el('p', 'dojo-battle-chips');
-    if (v.pick) {
+    if (v.pick && v.format === 'coop') {
       const dare = el('span', 'dojo-battle-chip', `${v.pick.dare.name} ×${v.pick.dare.mult}`);
       dare.dataset.kind = `dare-${v.pick.dare.level}`;
       chips.append(dare);
@@ -338,7 +398,9 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     const sync = el('span', 'dojo-battle-chip', v.syncRule === 'on' ? 'Sync on' : v.syncRule === 'off' ? 'No Sync' : m.syncs > 0 ? '1 Sync left' : 'No Sync left');
     sync.dataset.kind = 'sync';
     chips.append(sync);
-    const lives = el('span', 'dojo-battle-chip', `${m.lives} ${m.lives === 1 ? 'life' : 'lives'}`);
+    const lives = v.format === 'battle'
+      ? el('span', 'dojo-battle-chip', `${m.yays} ${m.yays === 1 ? 'yay' : 'yays'} · ${m.boos} of ${BOO_LIMIT} boos`)
+      : el('span', 'dojo-battle-chip', `${m.lives} ${m.lives === 1 ? 'life' : 'lives'}`);
     lives.dataset.kind = 'lives';
     chips.append(lives);
     body.replaceChildren(text, chips, buttons({ label: 'Go', key: 'Enter', tool: 'cue', onPress: () => onGo() }));
@@ -350,10 +412,19 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     card.dataset.kind = kind;
     const w = v.winner ? v.players[v.winner] : null;
     card.dataset.deck = v.winner ?? '';
-    kicker.textContent = `Battle over · ${v.mixesDone} ${v.mixesDone === 1 ? 'mix' : 'mixes'}`;
+    kicker.textContent = `${FORMATS[v.format].name} over · ${v.mixesDone} ${v.mixesDone === 1 ? 'mix' : 'mixes'}`;
     title.textContent = w ? `${w.name} wins the floor!` : 'A draw!';
     const parts: HTMLElement[] = [];
-    if (v.reason === 'lives' && v.nasty) {
+    if (v.reason === 'boos' && v.nasty) {
+      const loser = v.players[v.nasty.deck];
+      const why = el('div', 'dojo-battle-why');
+      const sticker = el('span', 'dojo-battle-sticker');
+      sticker.innerHTML = trickIcon(v.nasty.id).join('');
+      const words = el('p', '');
+      words.append(el('strong', '', `${loser.name}, leave the dancefloor!`), ` ${BOO_LIMIT} boos: the last was a ${BAILS[v.nasty.id].name}`);
+      why.append(sticker, words);
+      parts.push(why);
+    } else if (v.reason === 'lives' && v.nasty) {
       const loser = v.players[v.nasty.deck];
       const why = el('div', 'dojo-battle-why');
       const sticker = el('span', 'dojo-battle-sticker');
@@ -363,11 +434,13 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
       why.append(sticker, words);
       parts.push(why);
     } else {
-      parts.push(el('p', 'dojo-battle-text', v.mixesDone >= MIX_CAP ? `${MIX_CAP} mixes done: the most points wins.` : 'No tracks left to pick: the most points wins.'));
+      const most = v.format === 'battle' ? 'the most yays wins' : 'the most points wins';
+      parts.push(el('p', 'dojo-battle-text', v.mixesDone >= MIX_CAP ? `${MIX_CAP} mixes done: ${most}.` : `No tracks left to pick: ${most}.`));
     }
+    const crowdCols = v.format === 'battle';
     const table = el('table', 'dojo-battle-table');
     const headRow = el('tr', '');
-    for (const h of ['', 'Mixes', 'Best trick', 'Lives', 'Points']) headRow.append(el('th', '', h));
+    for (const h of ['', 'Mixes', 'Best trick', ...(crowdCols ? ['Yays', 'Boos'] : ['Lives']), 'Points']) headRow.append(el('th', '', h));
     table.append(headRow);
     const order: DeckId[] = v.winner === 'B' ? ['B', 'A'] : ['A', 'B'];
     for (const d of order) {
@@ -377,7 +450,8 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
       row.append(
         el('td', '', p.name), el('td', '', String(p.mixes)),
         el('td', '', p.best ? `${p.best.name} ${STARS[p.best.stars ?? 0]}`.trim() : '–'),
-        el('td', '', String(p.lives)), el('td', '', fmt(p.points)),
+        ...(crowdCols ? [el('td', '', String(p.yays)), el('td', '', String(p.boos))] : [el('td', '', String(p.lives))]),
+        el('td', '', fmt(p.points)),
       );
       table.append(row);
     }
@@ -417,15 +491,17 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
     /** Shows the card the battle's phase needs (or none), from its view. */
     render(v: BattleView, list: () => PickOption[]) {
       lastView = v;
+      const changed = format !== v.format;
+      format = v.format;
       if (v.phase === 'pick') {
-        if (kind !== 'pick' || picker !== v.picker) showPick(v, list());
+        if (kind !== 'pick' || picker !== v.picker || changed) showPick(v, list());
         else tick(v);
       } else if (v.phase === 'handover') {
         if (kind !== 'handover') showHandover(v);
       } else if (v.phase === 'over') {
         if (kind !== 'over') showOver(v);
       } else if (v.phase === 'setup') {
-        if (kind !== 'setup') showSetup();
+        if (kind !== 'setup' || changed) showSetup();
       } else if (kind) hide();
     },
     /**
@@ -459,7 +535,8 @@ export function createBattleCards({ onStart, onChoose, onGo, onRematch, onSwap, 
 }
 
 /**
- * The crowd: a referee's whistle (a ★★★ trick or a combo) and an air horn (a mix banked On fire), synthesised in
+ * The crowd: a referee's whistle (Co-op: a ★★★ trick or a combo; Battle: every third yay), an air horn (a mix banked
+ * On fire) and boos (a Nasty in a Battle), synthesised in
  * Web Audio on the main output. Battle sounds, so they play whether or not the UI sounds are on.
  */
 export function createCrowd(getCtx: () => AudioContext | null) {
@@ -511,13 +588,36 @@ export function createCrowd(getCtx: () => AudioContext | null) {
       osc.stop(at + 1.25);
     }
   }
+  /** A crowd booing: a handful of low voices on an "oo", each a little off the others, sliding down. */
+  function boo(ctx: AudioContext, at: number) {
+    const vowel = ctx.createBiquadFilter();
+    vowel.type = 'bandpass';
+    vowel.frequency.setValueAtTime(380, at);
+    vowel.Q.setValueAtTime(1.6, at);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, at);
+    out.gain.linearRampToValueAtTime(0.16, at + 0.18);
+    out.gain.setValueAtTime(0.16, at + 0.9);
+    out.gain.linearRampToValueAtTime(0.0001, at + 1.4);
+    vowel.connect(out).connect(ctx.destination);
+    for (const [hz, delay] of [[118, 0], [131, 0.05], [104, 0.09], [146, 0.12], [124, 0.16]] as const) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(hz, at + delay);
+      osc.frequency.linearRampToValueAtTime(hz * 0.82, at + 1.4);
+      osc.connect(vowel);
+      osc.start(at + delay);
+      osc.stop(at + 1.45);
+    }
+  }
   return {
-    play(kind: 'whistle' | 'horn') {
+    play(kind: 'whistle' | 'horn' | 'boo') {
       const ctx = getCtx();
       if (!ctx) return;
       if (ctx.state === 'suspended') void ctx.resume();
       const at = ctx.currentTime + 0.02;
       if (kind === 'whistle') whistle(ctx, at);
+      else if (kind === 'boo') boo(ctx, at);
       else horn(ctx, at);
     },
   };

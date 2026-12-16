@@ -56,7 +56,7 @@ import type { Part, TrackChoice } from '../game/automix/plan';
 import { createAutoMixButton, createAutoMixStatus } from '../ui/auto-mix/auto-mix';
 import { createSurvival, type SurvivalView } from '../game/survival/survival';
 import { createSurvivalButton, createSurvivalMeter, createSurvivalOut } from '../ui/survival/survival';
-import { createBattle, type BattleTrack, type BattleView } from '../game/battle/battle';
+import { createBattle, type BattleFormat, type BattleTrack, type BattleView } from '../game/battle/battle';
 import { createBattleButton, createBattleCards, createBattleScore, createBattleTurn, createCrowd } from '../ui/battle/battle';
 import { resolveShortcut } from './shortcuts';
 
@@ -923,12 +923,16 @@ export function createApp(root: HTMLElement): void {
     },
     true,
   );
-  // Battle (B, or the header's switch; Nico, from his dad's idea): two DJs, one desk. Whoever's track is on picks the
-  // other's next one; they get the whole desk to mix into it. A Nasty on your turn costs one of three lives.
+  // Two DJs, one desk, in two formats (src/game/battle/). Co-op (O, Nico's): whoever's track is on picks the other's
+  // next one; a Nasty on your turn costs one of three lives. Battle (B, his dad Paul's club format): each picks their
+  // own track and mixes it into the other's; the crowd judges with yays and boos.
   /** The coach's bubble placement, once the header exists. */
   // eslint-disable-next-line prefer-const
   let placeBubble: (() => void) | undefined;
-  const battleButton = createBattleButton({ onToggle: () => toggleBattle() });
+  const battleButtons = {
+    coop: createBattleButton({ format: 'coop', onToggle: () => toggleBattle('coop') }),
+    battle: createBattleButton({ format: 'battle', onToggle: () => toggleBattle('battle') }),
+  };
   const battleScore = createBattleScore();
   const trackTitle = (side: 'A' | 'B') => {
     const name = decks[side].el.querySelector('.dojo-deck-track')?.textContent?.trim() ?? '';
@@ -966,6 +970,7 @@ export function createApp(root: HTMLElement): void {
     onRematch: () => lastBattle && startBattle(lastBattle.names, lastBattle.rule),
     onSwap: () => lastBattle && startBattle({ A: lastBattle.names.B, B: lastBattle.names.A }, lastBattle.rule),
     onDone: () => stopBattle(),
+    trackTitle: (side) => trackTitle(side),
   });
   // ?e2e&battle-coin=A: deck A always opens, so the end-to-end test knows whose turn it is.
   const battleCoin = probe ? new URLSearchParams(location.search).get('battle-coin') : null;
@@ -996,7 +1001,8 @@ export function createApp(root: HTMLElement): void {
     onChange: (view: BattleView) => {
       if (probe) probe.battle = view;
       const on = view.phase !== 'off';
-      battleButton.setOn(on);
+      battleButtons.coop.setOn(on && view.format === 'coop');
+      battleButtons.battle.setOn(on && view.format === 'battle');
       const shown = on && view.phase !== 'setup' ? 'on' : 'off';
       if (root.dataset.battle !== shown) {
         root.dataset.battle = shown;
@@ -1019,7 +1025,7 @@ export function createApp(root: HTMLElement): void {
   function stopBattle() {
     battle.stop();
   }
-  function openBattle() {
+  function openBattle(format: BattleFormat) {
     if (autoMix.isOn()) autoMix.stop();
     if (tutor.isOn()) tutor.stop();
     if (survival.isOn()) survival.stop();
@@ -1028,11 +1034,13 @@ export function createApp(root: HTMLElement): void {
     coachSay.clear();
     closeCrates();
     start();
-    battle.setup();
+    battle.setup(format);
   }
-  function toggleBattle() {
-    if (battle.isOn()) stopBattle();
-    else openBattle();
+  /** The switch for `format`: ends that one, or opens its setup (ending the other format if it was on). */
+  function toggleBattle(format: BattleFormat) {
+    const was = battle.isOn() ? battle.view().format : null;
+    if (was) stopBattle();
+    if (was !== format) openBattle(format);
   }
   // A card holds the keys while it's up: Enter, Esc and the pick's ↑/↓; typing in the names goes through.
   document.addEventListener(
@@ -1074,7 +1082,8 @@ export function createApp(root: HTMLElement): void {
     onHints: () => hints.toggle(),
     onAutoMix: () => toggleAutoMix(),
     onSurvival: () => toggleSurvival(),
-    onBattle: () => toggleBattle(),
+    onBattle: () => toggleBattle('battle'),
+    onCoop: () => toggleBattle('coop'),
   });
   shortcuts.install();
   // Hold T / Y: deck A / B's effect under the mouse; tap: Bypass.
@@ -1181,7 +1190,7 @@ export function createApp(root: HTMLElement): void {
   // a 1100px window.
   const switches = document.createElement('div');
   switches.className = 'app-switches';
-  switches.append(allKeys, keyList, autoMixButton.el, survivalButton.el, battleButton.el);
+  switches.append(allKeys, keyList, autoMixButton.el, survivalButton.el, battleButtons.coop.el, battleButtons.battle.el);
   tools.append(tutorial.button, keyLegend, switches, sounds.el);
   header.append(brand, coachSlot, tools);
   // The coach's bubble grows sideways rather than down over the mixer. Where the header has room beside the coach
