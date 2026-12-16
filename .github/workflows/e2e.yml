@@ -33,6 +33,7 @@ jobs:
           - automix
           - survival
           - battle
+          - coop
           - lessons-0
           - lessons-1
           - lessons-2
