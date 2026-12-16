@@ -96,7 +96,7 @@ describe("deck", () => {
     expect(pick.getAttribute("aria-label")).toBe("Browse tracks for deck B");
     expect(deck.el.querySelectorAll(".dojo-deck-pick")).toHaveLength(1);
     expect(deck.el.querySelector<HTMLElement>(".dojo-deck-actions")!.hidden).toBe(true);
-    expect(deck.el.textContent).toContain("Drop a track here");
+    expect(deck.el.textContent).toContain("Drop or pick a track");
     pick.click();
     expect(onBrowse).toHaveBeenCalledTimes(1);
     await deck.load(file("crate.mp3"));

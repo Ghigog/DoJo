@@ -15,6 +15,8 @@ export interface CrateFile {
   identity: string;
   /** What the source knows without reading the file (a video's artist and title); real tags win. */
   hint?: TrackTags;
+  /** What the provider already knows for sure (a built-in sample's BPM and key): never analysed again. */
+  known?: Pick<ScannedTrack, 'tags' | 'bpm' | 'musicKey' | 'duration'>;
   /** Cheap partial reads, when the provider has them (local files); tags are read up front then. */
   reader?: RangeReader;
   /** The whole file, for analysis and for loading into a deck. */
@@ -298,7 +300,7 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
     if (!fresh.length) return;
     for (const f of fresh) {
       files.set(f.key, f);
-      tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder, ...(f.hint ? { hint: f.hint } : {}) });
+      tracks.set(f.key, { key: f.key, name: f.name, folder: f.folder, ...(f.hint ? { hint: f.hint } : {}), ...f.known });
       // Files whose tags can be read up front wait for them, so they land in the right album.
       if (f.reader) waiting.add(f.key);
     }
@@ -319,7 +321,7 @@ export function createLibraryCrate(provider: CrateProvider, deps: LibraryDeps): 
         if (hit.bpm !== undefined) patch.bpm = hit.bpm;
         if (hit.duration !== undefined) patch.duration = hit.duration;
         if (hit.musicKey !== undefined) patch.musicKey = hit.musicKey;
-        update(f.key, patch);
+        update(f.key, { ...patch, ...f.known });
       }),
     );
     if (abort.signal.aborted) return;
