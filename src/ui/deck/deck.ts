@@ -32,6 +32,8 @@ export interface DeckOptions {
   analyse?: (buffer: AudioBuffer) => Promise<number | BeatGrid | null>;
   /** Called whenever Sync (the button or its key) sets this deck's tempo. */
   onSync?: () => void;
+  /** Whether Sync may be used now (a battle hands out one each); always when absent. `refreshSync` redraws it. */
+  canSync?: () => boolean;
   /** Called when the DJ moves this deck's tempo slider by hand (not Sync, not the nudge). */
   onTempo?: () => void;
   /** Finds a track's key as a Camelot code ("8A"); defaults to the chroma key finder. */
@@ -131,6 +133,7 @@ export function createDeck({
   onFromCloud,
   onBrowse,
   onSync,
+  canSync: syncAllowed,
   onTempo,
   analyse = analyseBeat,
   analyseKey = defaultAnalyseKey,
@@ -434,7 +437,7 @@ export function createDeck({
   function syncToPeer(): boolean {
     const own = bpm;
     const other = peer?.getBpm() ?? null;
-    if (!own || !other || !peer) return false;
+    if (!own || !other || !peer || (syncAllowed && !syncAllowed())) return false;
     const args = [own, other, peer.getTempoPercent()] as const;
     const target = Math.round(syncTempoPercent(...args) * 10) / 10;
     tempo.setValue(target);
@@ -516,7 +519,7 @@ export function createDeck({
     }
     bpmValue.textContent = bpm ? String(Math.round(bpm * (1 + tempoPercent / 100))) : '–';
     bpmUnit.textContent = musicKey ? ` BPM · ${musicKey}` : ' BPM';
-    const canSync = !!bpm && !!peer?.getBpm();
+    const canSync = !!bpm && !!peer?.getBpm() && (!syncAllowed || syncAllowed());
     syncButton.setDisabled(!canSync);
     const noBpm = !bpm && bpmRead ? 'No BPM found for this track.' : '';
     // Only screen readers hear why Sync waits for the other deck; on screen the disabled button says it.
@@ -853,6 +856,8 @@ export function createDeck({
       syncButton.press();
       syncButton.release();
     },
+    /** Redraws Sync after `canSync` changed its mind. */
+    refreshSync: () => renderSync(),
     /** Holds the tempo nudge while direction is -1 or 1; 0 lets go. */
     nudge,
     /** Moves the tempo slider for the DJ (the coach's detune), heard and noted like a hand move. */

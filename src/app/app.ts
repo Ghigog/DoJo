@@ -56,6 +56,8 @@ import type { Part, TrackChoice } from '../game/automix/plan';
 import { createAutoMixButton, createAutoMixStatus } from '../ui/auto-mix/auto-mix';
 import { createSurvival, type SurvivalView } from '../game/survival/survival';
 import { createSurvivalButton, createSurvivalMeter, createSurvivalOut } from '../ui/survival/survival';
+import { createBattle, type BattleTrack, type BattleView } from '../game/battle/battle';
+import { createBattleButton, createBattleCards, createBattleScore, createBattleTurn, createCrowd } from '../ui/battle/battle';
 import { resolveShortcut } from './shortcuts';
 
 /** Room beside the coach (px) from which its bubble is laid out in columns, one short strip. */
@@ -85,6 +87,7 @@ interface E2eProbe {
   snap: Snapshot | null;
   tutor: TutorView | null;
   call: CallView | null;
+  battle?: BattleView;
 }
 
 export function createApp(root: HTMLElement): void {
@@ -228,6 +231,7 @@ export function createApp(root: HTMLElement): void {
     }
     tutor.trick(e);
     caller.trick(e);
+    battle.trick(e);
   });
   const note: typeof engine.note = (e) => {
     engine.note(e);
@@ -411,7 +415,11 @@ export function createApp(root: HTMLElement): void {
     onActivate: () => shortcuts.activate('A'),
     onBrowse: () => browse('A'),
     fx: fx.A,
-    onSync: () => note({ t: clock(), deck: 'A', type: 'sync' }),
+    onSync: () => {
+      battle.trySync();
+      note({ t: clock(), deck: 'A', type: 'sync' });
+    },
+    canSync: () => battle.canSync(),
     onTempo: () => note({ t: clock(), deck: 'A', type: 'tempo' }),
     latency: heardLatency,
     match: matchViews.A,
@@ -422,7 +430,11 @@ export function createApp(root: HTMLElement): void {
     onActivate: () => shortcuts.activate('B'),
     onBrowse: () => browse('B'),
     fx: fx.B,
-    onSync: () => note({ t: clock(), deck: 'B', type: 'sync' }),
+    onSync: () => {
+      battle.trySync();
+      note({ t: clock(), deck: 'B', type: 'sync' });
+    },
+    canSync: () => battle.canSync(),
     onTempo: () => note({ t: clock(), deck: 'B', type: 'tempo' }),
     latency: heardLatency,
     match: matchViews.B,
@@ -437,6 +449,7 @@ export function createApp(root: HTMLElement): void {
         // A lesson starting takes the decks back from auto mix, and either ends a survival set.
         if (tutor.isOn() && autoMix.isOn()) autoMix.stop();
         if ((tutor.isOn() || autoMix.isOn()) && survival.isOn()) survival.stop();
+        if ((tutor.isOn() || autoMix.isOn() || survival.isOn()) && battle.isOn()) stopBattle();
         // A lesson is practice: tricks still earn its stars, but the set score and heat stay put. Auto mix scores
         // nothing either.
         if ((tutor.isOn() || autoMix.isOn()) !== practising) {
@@ -452,12 +465,13 @@ export function createApp(root: HTMLElement): void {
         engine.setSoloMarsta(tutor.soloMarsta());
         engine.sample(snap);
         survival.sample(snap.t, engine.getState().score, snap.decks.A.playing || snap.decks.B.playing);
+        battle.sample(snap);
         tutor.sample(snap);
         matchViews.A.sample(snap);
         matchViews.B.sample(snap);
         lastSnap = snap;
         if (markView) marks.set(pendingTargets(markView.trick, markView.stepId, markView.out, snap));
-        caller.setPaused(tutor.isOn() || autoMix.isOn());
+        caller.setPaused(tutor.isOn() || autoMix.isOn() || battle.isOn());
         caller.sample(snap);
         autoMix.sample(snap);
       },
@@ -777,28 +791,31 @@ export function createApp(root: HTMLElement): void {
   // moving the real controls. Any touch on a deck, the mixer or a crate hands the mix back (Nico).
   /** Each track auto mix may pick, by its choice id: its crate, the track and its album (for the record's colours). */
   let choices = new Map<string, { crateId: string; track: Album['tracks'][number]; album: Album }>();
+  /** Every track in every crate, for auto mix's next track and a battle's pick card. */
+  function crateTracks(): TrackChoice[] {
+    choices = new Map();
+    const list: TrackChoice[] = [];
+    for (const e of registry.list()) {
+      for (const album of e.crate.state().albums) {
+        for (const track of album.tracks) {
+          const id = `${e.crate.id}\n${track.key}`;
+          choices.set(id, { crateId: e.crate.id, track, album });
+          list.push({ id, title: track.title, bpm: track.bpm, key: track.musicKey });
+        }
+      }
+    }
+    return list;
+  }
+  function loadChoice(deck: 'A' | 'B', id: string) {
+    const choice = choices.get(id);
+    if (choice) loadPick(deck, { source: { id: choice.crateId }, track: choice.track, album: choice.album });
+  }
   const autoMixButton = createAutoMixButton({ onToggle: () => toggleAutoMix() });
   const autoMixStatus = createAutoMixStatus();
   const autoMix = createAutoMix({
     hands: {
-      tracks() {
-        choices = new Map();
-        const list: TrackChoice[] = [];
-        for (const e of registry.list()) {
-          for (const album of e.crate.state().albums) {
-            for (const track of album.tracks) {
-              const id = `${e.crate.id}\n${track.key}`;
-              choices.set(id, { crateId: e.crate.id, track, album });
-              list.push({ id, title: track.title, bpm: track.bpm, key: track.musicKey });
-            }
-          }
-        }
-        return list;
-      },
-      load(deck, id) {
-        const choice = choices.get(id);
-        if (choice) loadPick(deck, { source: { id: choice.crateId }, track: choice.track, album: choice.album });
-      },
+      tracks: () => crateTracks(),
+      load: (deck, id) => loadChoice(deck, id),
       control: (part: Part, deck) =>
         part === 'crossfader'
           ? mixerPanel.crossfader
@@ -832,6 +849,7 @@ export function createApp(root: HTMLElement): void {
   });
   function toggleAutoMix() {
     if (!autoMix.isOn()) start();
+    if (!autoMix.isOn() && battle.isOn()) stopBattle();
     autoMix.toggle();
   }
 
@@ -876,6 +894,7 @@ export function createApp(root: HTMLElement): void {
     },
   });
   function startSurvival() {
+    if (battle.isOn()) stopBattle();
     if (autoMix.isOn()) autoMix.stop();
     if (tutor.isOn()) tutor.stop();
     start();
@@ -901,6 +920,128 @@ export function createApp(root: HTMLElement): void {
         survivalOut.hide();
         survival.stop();
       }
+    },
+    true,
+  );
+  // Battle (B, or the header's switch; Nico, from his dad's idea): two DJs, one desk. Whoever's track is on picks the
+  // other's next one; they get the whole desk to mix into it. A Nasty on your turn costs one of three lives.
+  /** The coach's bubble placement, once the header exists. */
+  // eslint-disable-next-line prefer-const
+  let placeBubble: (() => void) | undefined;
+  const battleButton = createBattleButton({ onToggle: () => toggleBattle() });
+  const battleScore = createBattleScore();
+  const trackTitle = (side: 'A' | 'B') => {
+    const name = decks[side].el.querySelector('.dojo-deck-track')?.textContent?.trim() ?? '';
+    return name.replace(/\.(mp3|wav|flac|ogg|opus|m4a|aac|aiff?)$/i, '').replace(/[-_]+/g, ' ') || `deck ${side}`;
+  };
+  const battleTurn = createBattleTurn({
+    title: (side) => (battle.view().mixer === side && battle.view().pick?.title) || trackTitle(side),
+  });
+  const crowd = createCrowd(() => ctx);
+  const BATTLE_NAMES = 'dojo.battle.names.v1';
+  const savedNames = (): Record<'A' | 'B', string> | undefined => {
+    try {
+      const raw = localStorage.getItem(BATTLE_NAMES);
+      const v = raw ? JSON.parse(raw) : null;
+      return v && typeof v.A === 'string' && typeof v.B === 'string' ? v : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  let lastBattle: { names: Record<'A' | 'B', string>; rule: BattleView['syncRule'] } | null = null;
+  const startBattle = (names: Record<'A' | 'B', string>, rule: BattleView['syncRule']) => {
+    lastBattle = { names, rule };
+    try {
+      localStorage.setItem(BATTLE_NAMES, JSON.stringify(names));
+    } catch {
+      // Private mode: the names just aren't kept.
+    }
+    battle.start(names, rule);
+  };
+  const battleCards = createBattleCards({
+    names: savedNames(),
+    onStart: startBattle,
+    onChoose: (id) => battle.choose(id),
+    onGo: () => battle.go(),
+    onRematch: () => lastBattle && startBattle(lastBattle.names, lastBattle.rule),
+    onSwap: () => lastBattle && startBattle({ A: lastBattle.names.B, B: lastBattle.names.A }, lastBattle.rule),
+    onDone: () => stopBattle(),
+  });
+  // ?e2e&battle-coin=A: deck A always opens, so the end-to-end test knows whose turn it is.
+  const battleCoin = probe ? new URLSearchParams(location.search).get('battle-coin') : null;
+  const battle = createBattle({
+    ...(battleCoin === 'A' || battleCoin === 'B' ? { coin: () => battleCoin } : {}),
+    hands: {
+      tracks: (): BattleTrack[] => crateTracks(),
+      loaded: () => [trackTitle('A'), trackTitle('B')],
+      load: (deck, id) => loadChoice(deck, id),
+      park(deck) {
+        // Paused at the top with its fader down; the tempo the DJ set stays, so the next try starts matched.
+        players[deck].pause();
+        players[deck].seek(0);
+        players[deck].setCue();
+        mixerPanel.channels[deck].reset(0);
+      },
+      takeOver(deck) {
+        players[deck].seek(0);
+        mixerPanel.channels[deck].reset(0.8);
+        mixerPanel.crossfader.setValue(0);
+        if (players[deck].state !== 'playing') decks[deck].togglePlay();
+      },
+      stopAll() {
+        for (const side of ['A', 'B'] as const) if (players[side].state === 'playing') players[side].pause();
+      },
+      sound: (kind) => crowd.play(kind),
+    },
+    onChange: (view: BattleView) => {
+      if (probe) probe.battle = view;
+      const on = view.phase !== 'off';
+      battleButton.setOn(on);
+      const shown = on && view.phase !== 'setup' ? 'on' : 'off';
+      if (root.dataset.battle !== shown) {
+        root.dataset.battle = shown;
+        // The header changed shape: the turn bubble's gap beside the coach is measured again.
+        requestAnimationFrame(() => placeBubble?.());
+      }
+      battleScore.render(view);
+      battleTurn.render(view);
+      battleCards.render(view, () => battle.options());
+      decks.A.refreshSync();
+      decks.B.refreshSync();
+      if (view.phase === 'over') coach?.setMood(view.winner ? 'celebrate' : 'hmm');
+      else if (view.nasty && view.phase === 'mix') coach?.setMood('hmm');
+    },
+  });
+  // The pick card follows the crates as they fill (tracks found, BPMs read).
+  registry.subscribe(() => {
+    if (battle.view().phase === 'pick') battleCards.refreshPick(battle.options());
+  });
+  function stopBattle() {
+    battle.stop();
+  }
+  function openBattle() {
+    if (autoMix.isOn()) autoMix.stop();
+    if (tutor.isOn()) tutor.stop();
+    if (survival.isOn()) survival.stop();
+    survivalOut.hide();
+    caller.dismiss();
+    coachSay.clear();
+    closeCrates();
+    start();
+    battle.setup();
+  }
+  function toggleBattle() {
+    if (battle.isOn()) stopBattle();
+    else openBattle();
+  }
+  // A card holds the keys while it's up: Enter, Esc and the pick's ↑/↓; typing in the names goes through.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!battleCards.isOpen() || e.repeat) return;
+      if (!battleCards.key(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
     },
     true,
   );
@@ -933,6 +1074,7 @@ export function createApp(root: HTMLElement): void {
     onHints: () => hints.toggle(),
     onAutoMix: () => toggleAutoMix(),
     onSurvival: () => toggleSurvival(),
+    onBattle: () => toggleBattle(),
   });
   shortcuts.install();
   // Hold T / Y: deck A / B's effect under the mouse; tap: Bypass.
@@ -1013,7 +1155,7 @@ export function createApp(root: HTMLElement): void {
   // not in the app itself, and not on touch screens (get-app.css).
   const os = import.meta.env.VITE_DESKTOP === '1' ? null : desktopOs(navigator as Platform);
   const logo = os ? createGetApp({ mark, os }).el : mark;
-  tricks.board.prepend(survivalMeter.el);
+  tricks.board.prepend(survivalMeter.el, battleScore.el);
   brand.append(logo, subtitle, tricks.board, popsHost);
   coach = createCharacter({
     getLevel: () => mixer.getLevel(),
@@ -1028,7 +1170,7 @@ export function createApp(root: HTMLElement): void {
   coachSlot.className = 'app-coach';
   const syncSlot = document.createElement('div');
   syncSlot.className = 'app-sync';
-  syncSlot.append(coachSay.el, sync.el, autoMixStatus.el);
+  syncSlot.append(coachSay.el, sync.el, autoMixStatus.el, battleTurn.el);
   coachSlot.append(coach.el, syncSlot, tutorial.bubble, coachCall.el);
   const boardSync = document.createElement('div');
   boardSync.className = 'app-sync-board';
@@ -1039,7 +1181,7 @@ export function createApp(root: HTMLElement): void {
   // a 1100px window.
   const switches = document.createElement('div');
   switches.className = 'app-switches';
-  switches.append(allKeys, keyList, autoMixButton.el, survivalButton.el);
+  switches.append(allKeys, keyList, autoMixButton.el, survivalButton.el, battleButton.el);
   tools.append(tutorial.button, keyLegend, switches, sounds.el);
   header.append(brand, coachSlot, tools);
   // The coach's bubble grows sideways rather than down over the mixer. Where the header has room beside the coach
@@ -1072,6 +1214,7 @@ export function createApp(root: HTMLElement): void {
     coachSlot.style.setProperty('--sync-width', `${Math.max(0, Math.min(SYNC_MAX, side === 'left' ? leftRoom : rightRoom))}px`);
   };
   // Measured again whenever a bubble shows (it goes from no size to some), and when the window or header resizes.
+  placeBubble = placeCoachBubble;
   const roomObserver = new ResizeObserver(placeCoachBubble);
   for (const box of [header, deckB.el, tutorial.bubble, coachCall.el, tools]) roomObserver.observe(box);
 
@@ -1111,5 +1254,5 @@ export function createApp(root: HTMLElement): void {
   stage.className = 'app-stage';
   stage.append(deckA.el, mixerPanel.el, deckB.el);
 
-  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.picker, survivalOut.el);
+  root.replaceChildren(header, stage, crates.A.el, crates.B.el, folderInput, sheet.el, trickList.el, cloudSheet.el, ...(genres ? [genres.el] : []), tutorial.picker, survivalOut.el, battleCards.el);
 }

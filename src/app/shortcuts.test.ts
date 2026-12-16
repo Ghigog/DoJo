@@ -12,6 +12,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(key('X'))).toEqual({ type: 'jumpToCue' });
     expect(resolveShortcut(key('p'))).toEqual({ type: 'autoMix' });
     expect(resolveShortcut(key('v'))).toEqual({ type: 'survival' });
+    expect(resolveShortcut(key('b'))).toEqual({ type: 'battle' });
     expect(resolveShortcut(key('-'))).toEqual({ type: 'sync' });
     expect(resolveShortcut(key('a'))).toEqual({ type: 'glide', target: 'crossfader', direction: -1, fast: false });
     expect(resolveShortcut(key('ArrowLeft'))).toEqual({ type: 'selectDeck', deck: 'A' });
