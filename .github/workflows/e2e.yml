@@ -31,6 +31,7 @@ jobs:
           - conditions
           - push
           - automix
+          - survival
           - lessons-0
           - lessons-1
           - lessons-2

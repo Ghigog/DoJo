@@ -1,0 +1,172 @@
+/* Survival mode: the meter in the score's place in the header, and the card when a set ends. The header switch
+   shares the Auto mix switch's look (.app-auto-mix in auto-mix.css). */
+
+/* The meter: a paper card like the heat card, an ink band with the clock and score / goal, and a bar of the score
+   against the goal with the half-way line. */
+.dojo-survival {
+  --state-color: var(--color-good);
+  flex: none;
+  box-sizing: border-box;
+  width: 200px;
+  background: var(--color-card);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-sm);
+}
+.dojo-survival[hidden] { display: none; }
+.dojo-survival[data-state='ahead'] { --state-color: var(--color-star); }
+.dojo-survival[data-state='danger'] { --state-color: var(--color-bad); }
+.dojo-survival[data-state='waiting'] { --state-color: var(--color-ink-soft); }
+.dojo-survival-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  white-space: nowrap;
+}
+.dojo-survival-label {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.dojo-survival-time {
+  font-family: var(--font-mono);
+  font-size: var(--text-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dojo-survival-read {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  color: var(--color-on-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* Under half the goal: the band turns red and the countdown blinks. */
+.dojo-survival[data-state='danger'] .dojo-survival-head { background: var(--color-bad); color: var(--color-on-ink); }
+.dojo-survival[data-state='danger'] .dojo-survival-read { color: var(--color-on-ink); }
+.dojo-survival[data-state='danger'] .dojo-survival-time { animation: dojo-survival-blink 1s steps(2, jump-none) infinite; }
+.dojo-survival-track {
+  position: relative;
+  height: 14px;
+  margin: var(--space-1);
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  overflow: hidden;
+}
+/* The half-way line: under it is the danger zone. */
+.dojo-survival-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--color-ink), var(--color-ink)) calc(var(--half) * 100%) 0 / 2px 100% no-repeat;
+}
+.dojo-survival-fill {
+  --share: 0;
+  height: 100%;
+  width: calc(var(--share) * 100%);
+  background: var(--state-color);
+  transition: width var(--motion-slow) var(--ease-out), background-color var(--motion-base);
+}
+.dojo-survival[data-state='danger'] .dojo-survival-fill { background: var(--halftone), var(--state-color); }
+@keyframes dojo-survival-blink { 50% { opacity: 0.35; } }
+
+/* While a set runs the meter shows the score: the set score cell steps aside. */
+[data-survival='on'] .dojo-tricks-score { display: none; }
+/* The meter names the mode itself, so the subtitle (DJ trainer / Free play) makes room for it. */
+[data-survival='on'] .app-subtitle { display: none; }
+
+/* The out card: modal, over everything, like the trick list. */
+.dojo-survival-out {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-ink-faint);
+}
+.dojo-survival-out[hidden] { display: none; }
+.dojo-survival-out-card {
+  width: min(100%, 420px);
+  max-height: 100%;
+  overflow: auto;
+  box-shadow: var(--shadow-md);
+  animation: dojo-survival-drop var(--motion-base) var(--ease-bounce);
+}
+.dojo-survival-out-bar {
+  align-items: center;
+  min-height: 56px;
+  padding: 0 var(--space-4);
+  background: var(--color-bad);
+}
+.dojo-survival-out-title {
+  margin: 0;
+  font-size: var(--text-6);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
+.dojo-survival-out-body { display: grid; gap: var(--space-3); padding: var(--space-4); }
+.dojo-survival-out-lasted { display: grid; margin: 0; }
+.dojo-survival-out-word {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.dojo-survival-out-time {
+  font-family: var(--font-mono);
+  font-size: var(--text-7);
+  line-height: 1;
+}
+.dojo-survival-out-why { margin: 0; font-size: var(--text-2); line-height: var(--line-body); }
+.dojo-survival-out-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+}
+.dojo-survival-out-stat {
+  padding: var(--space-1) var(--space-2);
+  border: var(--line-thin) solid var(--color-ink);
+}
+.dojo-survival-out-stat dt {
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.dojo-survival-out-stat dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-3); font-weight: 700; }
+.dojo-survival-out-card[data-best='true'] .dojo-survival-out-stat:last-child { background: var(--color-star); }
+.dojo-survival-out-buttons { display: flex; gap: var(--space-2); }
+.dojo-survival-out-buttons .dojo-button { flex: 1; }
+.dojo-survival-out-buttons .dojo-key { margin-left: var(--space-1); }
+@keyframes dojo-survival-drop {
+  from { opacity: 0; transform: translateY(-16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-survival-out-card { animation: none; }
+  .dojo-survival[data-state='danger'] .dojo-survival-time { animation: none; }
+  .dojo-survival-fill { transition: none; }
+}
+
+/* Narrow screens: the compact board, a slimmer meter with just the clock and the bar. */
+@media (max-width: 759px), (orientation: landscape) and (max-height: 380px) {
+  .dojo-survival { width: 120px; }
+  .dojo-survival-read { display: none; }
+  .dojo-survival-label { font-size: 9px; }
+  .dojo-survival-track { height: 10px; margin: 2px; }
+}
+/* No keyboard on touch screens: no key caps on the card's buttons. */
+@media (hover: none) and (pointer: coarse) {
+  .dojo-survival-out-buttons .dojo-key { display: none; }
+  .app-survival .dojo-key { display: none; }
+}

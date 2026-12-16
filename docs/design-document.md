@@ -90,7 +90,7 @@ Training is structured as game levels: each challenge asks you to mix one song i
 
 ### Additional ideas
 
-Status (Dec 2026): built so far are points and tricks with star ratings (1 to 3 stars each), the coach (Teach me lessons and calls during free play), combos, and a heat meter that works as the live rating meter. Not built yet: levels with limited tools, song unlocks, survival mode, an end-of-mix grade, crowd reactions, the daily challenge, and ghost replays. Free play keeps scoring on (a deliberate change from the sandbox idea).
+Status (Dec 2026): built so far are points and tricks with star ratings (1 to 3 stars each), the coach (Teach me lessons and calls during free play), combos, a heat meter that works as the live rating meter, and survival mode (a points goal that keeps rising; under half of it for five minutes ends the set). Not built yet: levels with limited tools, song unlocks, an end-of-mix grade, crowd reactions, the daily challenge, and ghost replays. Free play keeps scoring on (a deliberate change from the sandbox idea).
 
 - **Star ratings:** 1 to 3 stars per level, so players replay for a better score.
 - **Live rating meter:** a meter that rises and falls during the mix, rhythm-game style, with a clear grade at the end.
