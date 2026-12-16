@@ -15,9 +15,9 @@ const entries: { id: string; kind: Shelf }[] = [
 const kindOf = (e: (typeof entries)[number]) => e.kind;
 
 describe('shelves', () => {
-  it('defaults both decks to the samples', () => {
-    expect(loadShelves(memory())).toEqual({ A: 'samples', B: 'samples' });
-    expect(loadShelves(undefined)).toEqual({ A: 'samples', B: 'samples' });
+  it('defaults both decks to local', () => {
+    expect(loadShelves(memory())).toEqual({ A: 'local', B: 'local' });
+    expect(loadShelves(undefined)).toEqual({ A: 'local', B: 'local' });
   });
 
   it('remembers a shelf per deck', () => {
@@ -32,12 +32,12 @@ describe('shelves', () => {
     expect(loadShelves(s)).toEqual({ A: 'stream', B: 'local' });
   });
 
-  it('reads junk as the samples', () => {
+  it('reads junk as local', () => {
     const s = memory();
     s.setItem(SHELVES_KEY, '{"A":{"playlist":3},"B":"x"}');
-    expect(loadShelves(s)).toEqual({ A: 'samples', B: 'samples' });
+    expect(loadShelves(s)).toEqual({ A: 'local', B: 'local' });
     s.setItem(SHELVES_KEY, 'not json');
-    expect(loadShelves(s)).toEqual({ A: 'samples', B: 'samples' });
+    expect(loadShelves(s)).toEqual({ A: 'local', B: 'local' });
   });
 
   it('shows the newest crate of the shelf kind', () => {

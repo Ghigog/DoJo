@@ -1,22 +1,20 @@
 /**
- * What each deck's crate shows: DoJo's own Samples, the Local folder, the Cloud folder or the
- * Stream playlist, one of each, picked with the crate's Samples / Local / Cloud / Stream buttons.
- * A new DJ's crates open on the Samples. Remembered per deck,
+ * What each deck's crate shows: the Local folder, the Cloud folder or the Stream playlist,
+ * one of each, picked with the crate's Local / Cloud / Stream buttons. Remembered per deck,
  * so the crate reopens on what the DJ used last.
  */
-export type Shelf = 'samples' | 'local' | 'cloud' | 'stream';
+export type Shelf = 'local' | 'cloud' | 'stream';
 export type Shelves = Record<'A' | 'B', Shelf>;
 
 export const SHELVES_KEY = 'dojo.shelves';
 
-const SHELVES: readonly Shelf[] = ['samples', 'local', 'cloud', 'stream'];
+const SHELVES: readonly Shelf[] = ['local', 'cloud', 'stream'];
 
-/** A stored shelf; the older 'library' / { playlist } shape reads as local / stream; none (a new DJ) as samples. */
+/** A stored shelf; the older 'library' / { playlist } shape reads as local / stream. */
 const parseShelf = (raw: unknown): Shelf => {
   if (typeof raw === 'string' && (SHELVES as string[]).includes(raw)) return raw as Shelf;
   if (raw && typeof raw === 'object' && typeof (raw as { playlist?: unknown }).playlist === 'string') return 'stream';
-  if (raw === 'library') return 'local';
-  return 'samples';
+  return 'local';
 };
 
 export function loadShelves(storage: Pick<Storage, 'getItem'> | undefined): Shelves {
@@ -25,7 +23,7 @@ export function loadShelves(storage: Pick<Storage, 'getItem'> | undefined): Shel
     const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     return { A: parseShelf(o.A), B: parseShelf(o.B) };
   } catch {
-    return { A: 'samples', B: 'samples' };
+    return { A: 'local', B: 'local' };
   }
 }
 
