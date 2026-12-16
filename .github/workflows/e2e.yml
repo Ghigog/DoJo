@@ -32,6 +32,7 @@ jobs:
           - push
           - automix
           - survival
+          - battle
           - lessons-0
           - lessons-1
           - lessons-2

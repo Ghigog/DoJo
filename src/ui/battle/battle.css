@@ -1,0 +1,272 @@
+/* Battle mode: the scoreboard in the set score's place, the coach's turn bubble, and the modal cards (setup, pick,
+   handover, win). The header switch shares the Auto mix switch's look (.app-auto-mix in auto-mix.css). */
+
+/* The scoreboard: two player cells either side of a yellow VS, the one on turn in ink. */
+.dojo-battle-score {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  background: var(--color-card);
+  border: var(--line) solid var(--color-ink);
+  box-shadow: var(--shadow-sm);
+}
+.dojo-battle-score[hidden] { display: none; }
+.dojo-battle-player {
+  display: grid;
+  align-content: center;
+  min-width: 96px;
+  max-width: 150px;
+  padding: 2px var(--space-2);
+  color: var(--color-ink);
+}
+.dojo-battle-player[data-on] { background: var(--color-ink); color: var(--color-on-ink); }
+.dojo-battle-player-head { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.dojo-battle-letter {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  padding: 0 3px;
+  background: var(--color-brand);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-1);
+  font-weight: 900;
+}
+.dojo-battle-name {
+  overflow: hidden;
+  font-size: var(--text-1);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dojo-battle-points {
+  font-family: var(--font-display);
+  font-size: var(--text-5);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.dojo-battle-lives { display: flex; gap: 3px; padding-top: 2px; }
+.dojo-battle-life {
+  width: 8px;
+  height: 8px;
+  border: var(--line-thin) solid currentColor;
+  border-radius: var(--radius-full);
+  background: var(--color-good);
+}
+.dojo-battle-life[data-lost] { background: none; opacity: 0.4; }
+.dojo-battle-vs {
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-1);
+  background: var(--color-tool-volume);
+  border-inline: var(--line) solid var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-4);
+  font-stretch: var(--stretch-display);
+  font-weight: 900;
+}
+/* While a battle runs the scoreboard shows the score: the set score cell and the subtitle step aside. */
+[data-battle='on'] .dojo-tricks-score { display: none; }
+[data-battle='on'] .app-subtitle { display: none; }
+/* The scoreboard is the board in a battle, and the turn bubble needs the gap beside the coach: heat, combo, Teach me
+   and the key legend step aside (the trick cards still show heat; a lesson would end the battle anyway). */
+[data-battle='on'] .dojo-tricks-heat-box,
+[data-battle='on'] .dojo-tricks-combo,
+[data-battle='on'] .dojo-tutorial-toggle,
+[data-battle='on'] .app-key-legend { display: none; }
+/* The free-play beatmatch status makes way for the turn bubble. */
+[data-battle='on'] .app-sync .dojo-sync-status { display: none; }
+
+/* The coach's turn bubble beside him: whose turn and what to do, with chips for time, Dare and Sync. */
+.dojo-battle-turn {
+  box-sizing: border-box;
+  display: grid;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px var(--space-2) 5px;
+  background: var(--color-card);
+  border: var(--line-thin) solid var(--color-ink);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-ink);
+  font-size: var(--text-1);
+  line-height: 1.25;
+  pointer-events: none;
+}
+.dojo-battle-turn[hidden] { display: none; }
+.dojo-battle-turn-head {
+  font-family: var(--font-display);
+  font-size: var(--text-4);
+  font-stretch: var(--stretch-title);
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.dojo-battle-turn-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dojo-battle-turn[data-nasty] { border-color: var(--color-bad); box-shadow: 3px 3px 0 var(--color-bad); }
+.dojo-battle-turn[data-nasty] .dojo-battle-turn-line { color: var(--color-bad); font-weight: 800; }
+.dojo-battle-turn-chips, .dojo-battle-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; }
+.dojo-battle-turn-chips:empty { display: none; }
+
+.dojo-battle-chip {
+  display: inline-block;
+  padding: 0 5px;
+  border: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dojo-battle-chip[data-kind='late'] { background: var(--color-bad); color: var(--color-on-ink); }
+.dojo-battle-chip[data-kind='dare'], .dojo-battle-chip[data-kind='dare-1'] { background: var(--color-tool-volume); }
+.dojo-battle-chip[data-kind='dare-2'] { background: var(--color-tool-crossfader); }
+.dojo-battle-chip[data-kind='sync'] { background: var(--color-tool-tempo); color: var(--color-on-tempo); }
+.dojo-battle-chip[data-kind='lives'] { background: var(--color-good); }
+
+/* The modal cards, over everything, like the survival card. */
+.dojo-battle-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-ink-faint);
+}
+.dojo-battle-modal[hidden] { display: none; }
+.dojo-battle-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(100%, 560px);
+  max-height: 100%;
+  box-shadow: var(--shadow-md);
+  animation: dojo-battle-drop var(--motion-base) var(--ease-bounce);
+}
+.dojo-battle-bar {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-tool-volume);
+  color: var(--color-ink);
+}
+.dojo-battle-card[data-kind='handover'] .dojo-battle-bar,
+.dojo-battle-card[data-kind='over'] .dojo-battle-bar { background: var(--color-brand); }
+.dojo-battle-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.dojo-battle-title {
+  margin: 0;
+  font-size: var(--text-6);
+  font-weight: 900;
+  font-stretch: var(--stretch-title);
+  line-height: var(--line-heading);
+  text-transform: uppercase;
+}
+.dojo-battle-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4);
+}
+.dojo-battle-text { margin: 0; font-size: var(--text-2); line-height: var(--line-body); }
+
+/* Setup: the two names and the Sync rule. */
+.dojo-battle-names { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.dojo-battle-field { display: flex; align-items: stretch; border: var(--line-thin) solid var(--color-ink); }
+.dojo-battle-field .dojo-battle-letter { min-width: 28px; font-size: var(--text-3); border-right: var(--line-thin) solid var(--color-ink); }
+.dojo-battle-input {
+  min-width: 0;
+  flex: 1;
+  padding: var(--space-2);
+  border: 0;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-3);
+  font-weight: 700;
+}
+.dojo-battle-rules { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: var(--space-2); border: var(--line-thin) solid var(--color-ink); }
+.dojo-battle-rules legend { padding: 0 var(--space-1); font-size: var(--text-1); font-weight: 800; letter-spacing: var(--tracking-label); text-transform: uppercase; }
+.dojo-battle-rule { font-size: var(--text-2); cursor: pointer; }
+
+/* The pick card's list. */
+.dojo-battle-picks { display: grid; min-height: 0; max-height: min(46dvh, 360px); overflow: auto; border: var(--line-thin) solid var(--color-ink); }
+.dojo-battle-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 32px auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border: 0;
+  border-bottom: var(--line-thin) solid var(--color-ink);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.dojo-battle-pick:last-child { border-bottom: 0; }
+.dojo-battle-pick[aria-selected='true'] { background: var(--color-tool-volume); font-weight: 800; }
+.dojo-battle-pick:disabled { color: var(--color-ink-soft); cursor: default; }
+.dojo-battle-pick-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dojo-battle-pick-bpm, .dojo-battle-pick-key, .dojo-battle-pick-why { font-family: var(--font-mono); font-size: var(--text-1); }
+.dojo-battle-pick-why { justify-self: end; }
+.dojo-battle-pick .dojo-battle-chip { justify-self: end; }
+.dojo-battle-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.dojo-battle-clock { font-family: var(--font-mono); font-size: var(--text-1); font-weight: 700; }
+
+.dojo-battle-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.dojo-battle-buttons .dojo-key, .dojo-battle-foot .dojo-key { margin-left: var(--space-1); }
+
+/* The win card: the Nasty that ended it, then the table. */
+.dojo-battle-why { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border: var(--line-thin) dashed var(--color-ink); }
+.dojo-battle-why p { margin: 0; font-size: var(--text-2); line-height: var(--line-body); }
+.dojo-battle-sticker { flex: none; display: flex; }
+.dojo-battle-sticker img { width: 56px; height: auto; }
+.dojo-battle-table { width: 100%; border-collapse: collapse; font-size: var(--text-2); }
+.dojo-battle-table th, .dojo-battle-table td { padding: 5px 4px; border-bottom: var(--line-thin) solid var(--color-ink); text-align: left; }
+.dojo-battle-table th { font-family: var(--font-mono); font-size: var(--text-1); text-transform: uppercase; }
+.dojo-battle-table td:first-child { font-weight: 800; }
+.dojo-battle-table td:last-child, .dojo-battle-table th:last-child { text-align: right; font-family: var(--font-mono); font-weight: 700; }
+.dojo-battle-table tr[data-won] { background: var(--color-tool-volume); }
+
+@keyframes dojo-battle-drop {
+  from { opacity: 0; transform: translateY(-16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dojo-battle-card { animation: none; }
+}
+/* Narrow screens: a slimmer scoreboard. */
+@media (max-width: 759px), (orientation: landscape) and (max-height: 380px) {
+  .dojo-battle-player { min-width: 64px; max-width: 96px; padding: 1px var(--space-1); }
+  .dojo-battle-points { font-size: var(--text-4); }
+  .dojo-battle-vs { font-size: var(--text-2); }
+  .dojo-battle-pick { grid-template-columns: minmax(0, 1fr) 56px auto; }
+  .dojo-battle-pick-key { display: none; }
+}
+/* No keyboard on touch screens: no key caps on the cards' buttons. */
+@media (hover: none) and (pointer: coarse) {
+  .dojo-battle-buttons .dojo-key, .dojo-battle-foot .dojo-key, .app-battle .dojo-key { display: none; }
+}

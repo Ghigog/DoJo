@@ -22,7 +22,7 @@ test('Auto mix: P puts the coach’s shades on, he plays a sample and mixes the 
   await page.mouse.click(5, 5); // a first gesture unlocks audio
   await page.keyboard.press('p');
   await expect(page.locator('.app-coach .coach-shades')).toBeVisible();
-  await expect(page.locator('.app-auto-mix')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.app-auto-mix:not(.app-survival, .app-battle)')).toHaveAttribute('aria-pressed', 'true');
   // A sample goes on deck A and the next one waits on deck B.
   await expect.poll(async () => (await decks(page)).a, { timeout: 30_000 }).toBe(true);
   await expect.poll(() => line(page), { timeout: 30_000 }).toMatch(/ in \d+ bars?$/);
@@ -52,13 +52,13 @@ test('Auto mix: P puts the coach’s shades on, he plays a sample and mixes the 
 test('Auto mix: a touch on the mixer hands the mix back, the music playing on', async ({ page }) => {
   await page.goto('/?e2e');
   await page.mouse.click(5, 5);
-  await page.locator('.app-auto-mix').click();
+  await page.locator('.app-auto-mix:not(.app-survival, .app-battle)').click();
   await expect.poll(async () => (await decks(page)).a, { timeout: 30_000 }).toBe(true);
   await expect(page.locator('.app-coach .coach-shades')).toBeVisible();
   await page.locator('[data-coach="crossfader"]').click();
   await expect(page.locator('.app-coach .coach-shades')).toHaveCount(0);
   await expect(page.locator('.dojo-auto-mix-status')).toBeHidden();
-  await expect(page.locator('.app-auto-mix')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.app-auto-mix:not(.app-survival, .app-battle)')).toHaveAttribute('aria-pressed', 'false');
   expect((await decks(page)).a).toBe(true);
   // P takes it again.
   await page.keyboard.press('p');

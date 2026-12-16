@@ -32,6 +32,8 @@ export type ShortcutAction =
   | { type: 'autoMix' }
   /** V: a survival set (a rising points goal), or ends it. */
   | { type: 'survival' }
+  /** B: a battle (two DJs take turns mixing into each other's picks), or ends it. */
+  | { type: 'battle' }
   | { type: 'sheet' }
   | { type: 'closeSheet' };
 
@@ -73,12 +75,13 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: ['H'], action: 'Show / hide the key hints on the controls' },
   { keys: ['P'], action: 'Auto mix: the coach mixes by himself (touch any control to take it back)' },
   { keys: ['V'], action: 'Survival: keep up with a rising points goal, or end the set' },
+  { keys: ['B'], action: 'Battle: two DJs take turns mixing into each other\'s picks, or end it' },
   { keys: ['?'], action: 'Show / hide this sheet' },
   { keys: ['Esc'], action: 'Close this sheet' },
 ];
 
 /** Glide keys only act on the first keydown: a tap, not a hold, speeds them up. */
-const NO_REPEAT = new Set([' ', 's', 'x', 'p', '-', '1', '2', 'c', 'g', 'h', '?', 'q', 'e', 'l']);
+const NO_REPEAT = new Set([' ', 's', 'x', 'p', 'v', 'b', '-', '1', '2', 'c', 'g', 'h', '?', 'q', 'e', 'l']);
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const GLIDE_KEYS: Record<string, { target: GlideTarget; direction: -1 | 1 }> = {
   a: { target: 'crossfader', direction: -1 }, d: { target: 'crossfader', direction: 1 },
@@ -118,6 +121,7 @@ function actionForKey(key: string, shift = false, alt = false): ShortcutAction |
     case ' ': return { type: 'togglePlay' };
     case 'p': return { type: 'autoMix' };
     case 'v': return { type: 'survival' };
+    case 'b': return { type: 'battle' };
     case 's': return { type: 'cue' };
     case 'x': return { type: 'jumpToCue' };
     case '-': return { type: 'sync' };
@@ -181,9 +185,10 @@ export interface ShortcutsOptions {
   /** P: auto mix on or off. */
   onAutoMix?: () => void;
   onSurvival?: () => void;
+  onBattle?: () => void;
 }
 
-export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints, onAutoMix, onSurvival }: ShortcutsOptions) {
+export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onHints, onAutoMix, onSurvival, onBattle }: ShortcutsOptions) {
   let active: DeckId = 'A';
   let cueHeld: ShortcutDeck | null = null;
   let nudgeHeld: { deck: ShortcutDeck; key: string } | null = null;
@@ -280,6 +285,7 @@ export function createShortcuts({ decks, crossfader, mixer, sheet, onGenres, onH
       case 'hints': onHints?.(); break;
       case 'autoMix': onAutoMix?.(); break;
       case 'survival': onSurvival?.(); break;
+      case 'battle': onBattle?.(); break;
       case 'sheet': sheet.toggle(); break;
       case 'closeSheet': sheet.close(); break;
     }
