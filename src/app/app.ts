@@ -51,6 +51,10 @@ import { createTutorial } from '../ui/tutorial/tutorial';
 import { createCoachMarks } from '../ui/tutorial/coach-marks';
 import { PICK_STEPS, pendingTargets, targetsFor } from '../game/tutorial/targets';
 import { trackFocusSource } from '../ui/focus-source';
+import { createAutoMix, type AutoMixView } from '../game/automix/automix';
+import type { Part, TrackChoice } from '../game/automix/plan';
+import { createAutoMixButton, createAutoMixStatus } from '../ui/auto-mix/auto-mix';
+import { resolveShortcut } from './shortcuts';
 
 /** Room beside the coach (px) from which its bubble is laid out in columns, one short strip. */
 const COACH_ROOM_WIDE = 520;
@@ -123,7 +127,7 @@ export function createApp(root: HTMLElement): void {
     // call, a lesson) or there's no gap beside him: then the trick card carries it.
     onTip: (tip) => {
       const room = coachSlot.dataset.syncRoom;
-      if (!room || room === 'none' || !coachCall.el.hidden || tutor.isOn()) return false;
+      if (!room || room === 'none' || !coachCall.el.hidden || tutor.isOn() || autoMix.isOn()) return false;
       coachSay.say(tip);
       return true;
     },
@@ -214,7 +218,8 @@ export function createApp(root: HTMLElement): void {
       probe.events.push({ ...e, at: clock(), beatA: s ? beatAt(s.decks.A) : null, beatB: s ? beatAt(s.decks.B) : null });
     }
     // In a lesson nothing scores and no trick bars show: the popup stays quiet and the coach's steps say what to do.
-    if (!tutor.isOn()) {
+    // Nor while the coach mixes by himself (Nico: no scoring in auto mix).
+    if (!tutor.isOn() && !autoMix.isOn()) {
       tricks.handle(e);
       // "Synced!" comes from the guide once the kicks lock, not from Marsta! landing (★ lands with them 1/8 beat apart).
       if (e.type === 'progress') sync.progress(e.items);
@@ -226,6 +231,7 @@ export function createApp(root: HTMLElement): void {
     engine.note(e);
     tutor.note(e);
     caller.note(e);
+    autoMix.note(e);
   };
   const clock = () => performance.now() / 1000;
   const sampled = {
@@ -426,9 +432,12 @@ export function createApp(root: HTMLElement): void {
     {
       sample: (snap) => {
         if (probe) probe.snap = snap;
-        // A lesson is practice: tricks still earn its stars, but the set score and heat stay put.
-        if (tutor.isOn() !== practising) {
-          practising = tutor.isOn();
+        // A lesson starting takes the decks back from auto mix.
+        if (tutor.isOn() && autoMix.isOn()) autoMix.stop();
+        // A lesson is practice: tricks still earn its stars, but the set score and heat stay put. Auto mix scores
+        // nothing either.
+        if ((tutor.isOn() || autoMix.isOn()) !== practising) {
+          practising = tutor.isOn() || autoMix.isOn();
           engine.setPractice(practising);
           if (practising) {
             tricks.clear();
@@ -444,8 +453,9 @@ export function createApp(root: HTMLElement): void {
         matchViews.B.sample(snap);
         lastSnap = snap;
         if (markView) marks.set(pendingTargets(markView.trick, markView.stepId, markView.out, snap));
-        caller.setPaused(tutor.isOn());
+        caller.setPaused(tutor.isOn() || autoMix.isOn());
         caller.sample(snap);
+        autoMix.sample(snap);
       },
     },
     { players: sampled, decks, mixer, latency: heardLatency, selected: () => shortcuts?.getActive() ?? 'A' },
@@ -759,6 +769,86 @@ export function createApp(root: HTMLElement): void {
   }
   const mixerPanel = createMixerPanel({ mixer, onActivate: (id) => shortcuts.activate(id) });
 
+  // Auto mix (P, or the header's switch): the coach puts his shades on and mixes from the crates by himself,
+  // moving the real controls. Any touch on a deck, the mixer or a crate hands the mix back (Nico).
+  /** Each track auto mix may pick, by its choice id: its crate, the track and its album (for the record's colours). */
+  let choices = new Map<string, { crateId: string; track: Album['tracks'][number]; album: Album }>();
+  const autoMixButton = createAutoMixButton({ onToggle: () => toggleAutoMix() });
+  const autoMixStatus = createAutoMixStatus();
+  const autoMix = createAutoMix({
+    hands: {
+      tracks() {
+        choices = new Map();
+        const list: TrackChoice[] = [];
+        for (const e of registry.list()) {
+          for (const album of e.crate.state().albums) {
+            for (const track of album.tracks) {
+              const id = `${e.crate.id}\n${track.key}`;
+              choices.set(id, { crateId: e.crate.id, track, album });
+              list.push({ id, title: track.title, bpm: track.bpm, key: track.musicKey });
+            }
+          }
+        }
+        return list;
+      },
+      load(deck, id) {
+        const choice = choices.get(id);
+        if (choice) loadPick(deck, { source: { id: choice.crateId }, track: choice.track, album: choice.album });
+      },
+      control: (part: Part, deck) =>
+        part === 'crossfader'
+          ? mixerPanel.crossfader
+          : part === 'fader'
+            ? mixerPanel.channels[deck].volume
+            : mixerPanel.channels[deck].eq[part],
+      togglePlay: (deck) => decks[deck].togglePlay(),
+      cueAt(deck, seconds) {
+        players[deck].seek(seconds);
+        players[deck].setCue();
+      },
+      setTempo: (deck, percent) => decks[deck].setTempo(percent),
+      nudge: (deck, direction) => decks[deck].nudge(direction),
+      later: (ms, fn) => void window.setTimeout(fn, ms),
+    },
+    onChange: (view: AutoMixView) => {
+      const was = autoMixButton.el.getAttribute('aria-pressed') === 'true';
+      autoMixButton.setOn(view.on);
+      autoMixStatus.render(view);
+      coach?.setShades(view.on);
+      if (view.on && !was) {
+        // He takes over: lessons, calls and tips make way, and nothing scores while he plays.
+        if (tutor.isOn()) tutor.stop();
+        caller.dismiss();
+        tricks.clear();
+        sync.clear();
+        coachSay.clear();
+        closeCrates();
+      }
+    },
+  });
+  function toggleAutoMix() {
+    if (!autoMix.isOn()) start();
+    autoMix.toggle();
+  }
+  // Hands back: a press or scroll on a deck, the mixer or a crate, or any deck or mixer key.
+  const handBack = (e: Event) => {
+    if (!e.isTrusted || !autoMix.isOn()) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('.app-stage, .dojo-crate')) autoMix.stop();
+  };
+  document.addEventListener('pointerdown', handBack, true);
+  document.addEventListener('wheel', handBack, { capture: true, passive: true });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!e.isTrusted || !autoMix.isOn()) return;
+      const action = resolveShortcut(e, false);
+      const fxKey = !e.ctrlKey && !e.metaKey && !e.altKey && ['t', 'y'].includes(e.key.toLowerCase());
+      if (fxKey || (action && !['autoMix', 'sheet', 'closeSheet', 'hints', 'genres'].includes(action.type))) autoMix.stop();
+    },
+    true,
+  );
+
   const sheet = createShortcutSheet({ rows: genres ? SHORTCUTS : SHORTCUTS.filter((r) => !r.keys.includes('G')) });
   shortcuts = createShortcuts({
     decks: { A: deckA, B: deckB },
@@ -767,6 +857,7 @@ export function createApp(root: HTMLElement): void {
     sheet,
     ...(genres ? { onGenres: (side: 'A' | 'B') => (genres.isOpen() ? genres.close() : openGenres(side)) } : {}),
     onHints: () => hints.toggle(),
+    onAutoMix: () => toggleAutoMix(),
   });
   shortcuts.install();
   // Hold T / Y: deck A / B's effect under the mouse; tap: Bypass.
@@ -852,21 +943,23 @@ export function createApp(root: HTMLElement): void {
     getLevel: () => mixer.getLevel(),
     isPlaying: () => players.A.state === 'playing' || players.B.state === 'playing',
     belt: beltFor(tutor.progress()),
-    // A tap on the coach: a random call for the mix between the decks.
-    onTap: () => caller.request(),
+    // A tap on the coach: a random call for the mix between the decks (not while he mixes himself).
+    onTap: () => {
+      if (!autoMix.isOn()) caller.request();
+    },
   });
   const coachSlot = document.createElement('div');
   coachSlot.className = 'app-coach';
   const syncSlot = document.createElement('div');
   syncSlot.className = 'app-sync';
-  syncSlot.append(coachSay.el, sync.el);
+  syncSlot.append(coachSay.el, sync.el, autoMixStatus.el);
   coachSlot.append(coach.el, syncSlot, tutorial.bubble, coachCall.el);
   const boardSync = document.createElement('div');
   boardSync.className = 'app-sync-board';
   popsHost.append(boardSync);
   const tools = document.createElement('div');
   tools.className = 'app-tools';
-  tools.append(tutorial.button, keyLegend, allKeys, keyList, sounds.el);
+  tools.append(tutorial.button, keyLegend, allKeys, keyList, autoMixButton.el, sounds.el);
   header.append(brand, coachSlot, tools);
   // The coach's bubble grows sideways rather than down over the mixer. Where the header has room beside the coach
   // it is one short strip from the coach to the header's right edge; where it hasn't, it hangs under the header
@@ -894,6 +987,7 @@ export function createApp(root: HTMLElement): void {
     // No gap beside the coach (phones, narrow windows): it lies over the score board instead, like the trick popup.
     const host = side === 'none' ? boardSync : syncSlot;
     if (sync.el.parentElement !== host) host.append(sync.el);
+    if (autoMixStatus.el.parentElement !== host) host.append(autoMixStatus.el);
     coachSlot.style.setProperty('--sync-width', `${Math.max(0, Math.min(SYNC_MAX, side === 'left' ? leftRoom : rightRoom))}px`);
   };
   // Measured again whenever a bubble shows (it goes from no size to some), and when the window or header resizes.
